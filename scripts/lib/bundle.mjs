@@ -85,5 +85,16 @@ export function bundle(entryFile, { root = process.cwd(), read = (file) => readF
     );
   }
   parts.push('', `return ${variable(entry)}.run();`, '');
-  return parts.join('\n');
+  return asciiOnly(parts.join('\n'));
+}
+
+/**
+ * Writes every non-ASCII character as a \uXXXX escape. The code then survives
+ * any copy and paste, including tools that read the file in a legacy Windows
+ * code page and turn "ä" into "Ã¤". The escape means the same character in
+ * strings, regular expressions, template literals and identifiers, and is
+ * harmless in comments.
+ */
+export function asciiOnly(code) {
+  return code.replace(/[^\x00-\x7f]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }

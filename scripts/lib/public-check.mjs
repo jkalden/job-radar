@@ -149,6 +149,10 @@ export function checkWorkflow(path, content) {
   if (workflow.staticData && Object.keys(workflow.staticData).length > 0) {
     findings.push(finding('workflow-static-data', 'staticData is not empty'));
   }
+  // The CLI export lists the owner's project, including name and e-mail.
+  if (Array.isArray(workflow.shared) && workflow.shared.length > 0) {
+    findings.push(finding('workflow-sharing-data', 'shared lists the local owner'));
+  }
   if (workflow.meta?.instanceId) {
     findings.push(finding('workflow-instance-id', 'meta.instanceId identifies the local n8n instance'));
   }

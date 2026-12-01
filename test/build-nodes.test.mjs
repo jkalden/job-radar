@@ -43,7 +43,7 @@ test('built Arbeitnow node gives the same result as the library, inside an n8n-l
     $input: { all: () => [{ json: page }] },
     $: (nodeName) => {
       requestedNodes.push(nodeName);
-      return { first: () => ({ json: scope }) };
+      return { first: () => ({ json: { data: scope } }) };
     },
   });
   assert.deepEqual(requestedNodes, ['Scope config']);
@@ -63,7 +63,7 @@ test('built rules, digest and error nodes run inside the sandbox', async () => {
         { json: {} }, // the empty item of "Always Output Data"
       ],
     },
-    $: fromNode(criteria),
+    $: fromNode({ data: criteria }),
   });
   assert.deepEqual(rules, [
     { json: { job_id: '1', outcome: 'rules_passed', rule_reasons: [] } },
@@ -98,7 +98,7 @@ test('built rules, digest and error nodes run inside the sandbox', async () => {
 test('built scoring nodes (Run Once for Each Item) work with paired items', async () => {
   const criteria = readJson('../config/criteria.example.json');
   const models = readJson('../config/models.json');
-  const configNodes = { 'Criteria config': criteria, 'Models config': models };
+  const configNodes = { 'Criteria config': { data: criteria }, 'Models config': { data: models } };
   const node = (pairedItems) => (name) => ({
     first: () => ({ json: configNodes[name] }),
     get item() {
@@ -165,6 +165,17 @@ test('bundle orders modules by dependency and rewrites imports', () => {
   assert.ok(code.indexOf('// ---- lib/math.js') < code.indexOf('// ---- nodes/demo.js'));
   assert.ok(!/^\s*(import|export)\b/m.test(code));
   assert.equal(new Function(code)(), 42);
+});
+
+test('built code is plain ASCII and still means the same', () => {
+  for (const name of ['arbeitnow-normalize', 'apply-rules', 'format-digest', 'format-error', 'build-haiku-request']) {
+    const code = bundle(resolve(`src/nodes/${name}.js`));
+    assert.ok(!/[^\x00-\x7f]/.test(code), `${name} contains non-ASCII characters`);
+  }
+  const source = "export function run() {\n  // Grüße\n  return ['Müller – ß €'.replace(/ü/g, 'ue'), `ö${'ä'}`, /[’]/.test('’')];\n}\n";
+  const code = bundle(resolve('/virtual/nodes/demo.js'), { root: resolve('/virtual'), read: () => source });
+  assert.ok(!/[^\x00-\x7f]/.test(code));
+  assert.deepEqual(new Function(code)(), ['Mueller – ß €', 'öä', true]);
 });
 
 test('bundle refuses what it cannot handle', () => {
