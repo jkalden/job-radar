@@ -95,6 +95,65 @@ test('built rules, digest and error nodes run inside the sandbox', async () => {
   assert.deepEqual(error, [{ json: { text: '<b>⚠️ Job-Radar: Fehler</b>\nWorkflow: Fetch Arbeitnow\nNode: HTTP Request\nMeldung: boom\nAusführung: 5' } }]);
 });
 
+test('built scoring nodes (Run Once for Each Item) work with paired items', async () => {
+  const criteria = readJson('../config/criteria.example.json');
+  const models = readJson('../config/models.json');
+  const configNodes = { 'Criteria config': criteria, 'Models config': models };
+  const node = (pairedItems) => (name) => ({
+    first: () => ({ json: configNodes[name] }),
+    get item() {
+      if (!(name in pairedItems)) throw new Error(`unexpected node reference: ${name}`);
+      return { json: pairedItems[name] };
+    },
+  });
+  const job = { job_id: '7', title: 'AI Automation Engineer', company: 'Musterwerk', description: 'n8n und Claude.', previous_api_errors: 0 };
+
+  const haikuRequest = (await runLikeN8n(bundle(resolve('src/nodes/build-haiku-request.js')), { $input: { item: { json: job } }, $: node({}) })).json;
+  assert.equal(haikuRequest.step, 'haiku');
+  assert.equal(haikuRequest.request_body.model, 'claude-haiku-5-5');
+
+  const broken = { type: 'message', model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'not json' }], stop_reason: 'end_turn', usage: { input_tokens: 900, output_tokens: 100 } };
+  const haikuChecked = (
+    await runLikeN8n(bundle(resolve('src/nodes/check-haiku-answer.js')), {
+      $input: { item: { json: broken } },
+      $: node({ 'Build Haiku request': haikuRequest }),
+    })
+  ).json;
+  assert.equal(haikuChecked.decision, 'next_step');
+  assert.equal(haikuChecked.record.attempt.status, 'invalid');
+
+  // The IF node passes on the rows of "Save Haiku attempt"; the data comes from the paired item.
+  const sonnetRequest = (
+    await runLikeN8n(bundle(resolve('src/nodes/build-sonnet-request.js')), {
+      $input: { item: { json: { job_id: '7', decision: 'next_step', final_saved: false } } },
+      $: node({ 'Check Haiku answer': haikuChecked }),
+    })
+  ).json;
+  assert.equal(sonnetRequest.request_body.model, 'claude-sonnet-5-5');
+  assert.equal(sonnetRequest.attempts.length, 1);
+
+  const answer = {
+    fit: 8,
+    remote_share: 'full_remote',
+    work_focus: 'building',
+    salary_at_least_50k_eur: 'unknown',
+    key_requirements: ['n8n'],
+    skill_tags: ['n8n'],
+    reason: 'Passt.',
+    confidence: 'high',
+    injection_suspected: false,
+  };
+  const sonnetChecked = (
+    await runLikeN8n(bundle(resolve('src/nodes/check-sonnet-answer.js')), {
+      $input: { item: { json: { ...broken, model: 'claude-sonnet-5-5', content: [{ type: 'text', text: JSON.stringify(answer) }] } } },
+      $: node({ 'Build Sonnet request': sonnetRequest }),
+    })
+  ).json;
+  assert.equal(sonnetChecked.decision, 'final');
+  assert.deepEqual(sonnetChecked.record.final.evaluation, answer);
+  assert.equal(sonnetChecked.record.final.model, 'claude-sonnet-5-5');
+});
+
 test('bundle orders modules by dependency and rewrites imports', () => {
   const files = {
     [resolve('/virtual/nodes/demo.js')]: "import { double as twice } from '../lib/math.js';\nexport function run() {\n  return twice(21);\n}\n",

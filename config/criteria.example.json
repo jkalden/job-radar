@@ -24,5 +24,24 @@
     "head of",
     "director"
   ],
-  "exclude_text_keywords": []
+  "exclude_text_keywords": [],
+  "profile": {
+    "summary": "Builds AI automations and LLM integrations. Wants to work focused and hands-on, not in front of clients or a classroom.",
+    "must": [
+      "Permanent employment",
+      "Remote, ideally 100 %",
+      "Annual salary of at least 50,000 EUR"
+    ],
+    "wants": [
+      "Most of the time spent building: workflows, integrations, automations",
+      "LLMs and Claude in practical use",
+      "Workflow tools such as n8n or Make",
+      "Python or TypeScript"
+    ],
+    "avoids": [
+      "Roles centred on client meetings, pre-sales or account management",
+      "Roles centred on training, teaching or workshops",
+      "Mostly people management"
+    ]
+  }
 }
