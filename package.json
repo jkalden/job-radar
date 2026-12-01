@@ -1,0 +1,16 @@
+{
+  "name": "job-radar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Personal job radar for AI automation roles, built with n8n and Postgres.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "init-env": "node scripts/init-env.mjs",
+    "test": "node --test",
+    "scan": "node scripts/scan.mjs --all",
+    "scan:staged": "node scripts/scan.mjs --staged"
+  }
+}
