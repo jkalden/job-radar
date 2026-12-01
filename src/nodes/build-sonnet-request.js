@@ -7,6 +7,6 @@
 import { buildStepItem } from '../lib/scoring-flow.js';
 
 export function run() {
-  const config = { criteria: $('Criteria config').first().json, models: $('Models config').first().json };
+  const config = { criteria: $('Criteria config').first().json.data, models: $('Models config').first().json.data };
   return { json: buildStepItem($('Check Haiku answer').item.json, 'sonnet', config) };
 }

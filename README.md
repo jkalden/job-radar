@@ -42,10 +42,18 @@ n8n is then available at <http://localhost:5678>. All ports bind to `127.0.0.1` 
 | `db/migrations/` | Schema as plain SQL (dbmate): `docker compose run --rm dbmate up` |
 | `db/queries/` | The SQL used by the Postgres nodes, one file per node |
 | `test/` | `node:test` unit tests; `test/fixtures/` holds invented data only |
+| `workflows/` | Cleaned n8n workflow exports (`npm run export-workflows`) |
+| `docs/` | Learning notes, one section per stage |
 
 Code nodes cannot import files, so `npm run build` bundles each entry with its
-imports into one script. A test runs the built code in a sandbox that offers only
-what n8n's task runner provides (no `URL`, no `require`).
+imports into one script, written in plain ASCII so copy and paste cannot mangle
+umlauts. A test runs the built code in a sandbox that offers only what n8n's task
+runner provides (no `URL`, no `require`).
+
+`npm run export-workflows` exports the workflows whose name starts with two digits
+from the running n8n and keeps only name, nodes, connections and settings. The raw
+export also contains the owner's name and e-mail, instance ids and timestamps; that
+never reaches the repository.
 
 ## Keeping the repository safe to publish
 
@@ -60,7 +68,7 @@ npm test                              # unit tests, including the scanner's own
 
 The scan combines [gitleaks](https://github.com/gitleaks/gitleaks) with project-specific
 checks: secrets, e-mail addresses, local user paths, a private denylist, and n8n workflow
-exports that still contain pinned data or literal credentials.
+exports that still contain pinned data, owner details or literal credentials.
 
 ## Data sources and attribution
 
