@@ -9,6 +9,7 @@
   },
   "scripts": {
     "init-env": "node scripts/init-env.mjs",
+    "build": "node scripts/build-nodes.mjs",
     "test": "node --test",
     "scan": "node scripts/scan.mjs --all",
     "scan:staged": "node scripts/scan.mjs --staged"

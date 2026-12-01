@@ -31,6 +31,22 @@ docker compose up -d    # starts Postgres, n8n and the task runner
 
 n8n is then available at <http://localhost:5678>. All ports bind to `127.0.0.1` only.
 
+## Repository layout
+
+| Path | Content |
+|---|---|
+| `src/lib/` | Pure functions: normalizing, URL cleaning, duplicate keys, market scope, rules, Telegram formatting |
+| `src/nodes/` | One small entry per n8n Code node; the only files that use n8n globals |
+| `dist/` | Built Code node code (`npm run build`, not committed): paste into the Code node |
+| `config/` | Market scope and criteria; mounted read-only into n8n at `/config` |
+| `db/migrations/` | Schema as plain SQL (dbmate): `docker compose run --rm dbmate up` |
+| `db/queries/` | The SQL used by the Postgres nodes, one file per node |
+| `test/` | `node:test` unit tests; `test/fixtures/` holds invented data only |
+
+Code nodes cannot import files, so `npm run build` bundles each entry with its
+imports into one script. A test runs the built code in a sandbox that offers only
+what n8n's task runner provides (no `URL`, no `require`).
+
 ## Keeping the repository safe to publish
 
 Real job postings and real mails never enter this repository, only invented test data.
