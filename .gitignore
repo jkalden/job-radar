@@ -1,0 +1,27 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Private data: real alert mails, real job postings, personal settings
+private/
+.private-denylist
+config/criteria.json
+backups/
+exports/
+*.dump
+*.bak
+*.sql.gz
+
+# Build output and dependencies
+node_modules/
+dist/
+
+# Local tooling
+.claude/settings.local.json
+.DS_Store
+Thumbs.db

@@ -1,0 +1,5 @@
+# Copy to .private-denylist (git-ignored) and list one term per line.
+# The scan fails if any staged file contains one of these terms (case-insensitive).
+# Use it for things that must never appear in this public repository, e.g.
+# a private e-mail address, a phone number, a street name, a current employer.
+# Lines starting with # are comments.

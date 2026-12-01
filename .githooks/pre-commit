@@ -1,0 +1,4 @@
+#!/bin/sh
+# Blocks the commit unless the staged files pass the public-safety scan
+# (custom checks + gitleaks). Enabled with: git config core.hooksPath .githooks
+exec node scripts/scan.mjs --staged

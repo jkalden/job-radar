@@ -1,0 +1,4 @@
+# Shell scripts run inside Linux containers and in Git's sh: they need LF endings.
+* text=auto eol=lf
+*.sh text eol=lf
+.githooks/* text eol=lf
