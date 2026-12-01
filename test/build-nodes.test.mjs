@@ -51,6 +51,50 @@ test('built Arbeitnow node gives the same result as the library, inside an n8n-l
   assert.equal(items.length, 4);
 });
 
+test('built rules, digest and error nodes run inside the sandbox', async () => {
+  const criteria = readJson('../config/criteria.example.json');
+  const fromNode = (data) => () => ({ first: () => ({ json: data }) });
+
+  const rules = await runLikeN8n(bundle(resolve('src/nodes/apply-rules.js')), {
+    $input: {
+      all: () => [
+        { json: { job_id: '1', title: 'AI Automation Engineer', remote_model: 'remote', employment_type: 'permanent' } },
+        { json: { job_id: '2', title: 'KI-Trainer', remote_model: 'onsite', employment_type: 'permanent' } },
+        { json: {} }, // the empty item of "Always Output Data"
+      ],
+    },
+    $: fromNode(criteria),
+  });
+  assert.deepEqual(rules, [
+    { json: { job_id: '1', outcome: 'rules_passed', rule_reasons: [] } },
+    {
+      json: {
+        job_id: '2',
+        outcome: 'rules_rejected',
+        rule_reasons: [
+          { rule: 'remote_model', detail: 'onsite' },
+          { rule: 'title_keyword', detail: 'trainer*' },
+        ],
+      },
+    },
+  ]);
+
+  const digestCode = bundle(resolve('src/nodes/format-digest.js'));
+  const due = fromNode({ digest_date: '2026-11-30', digest_date_label: '30.11.2026', due: true });
+  const empty = await runLikeN8n(digestCode, { $input: { all: () => [{ json: {} }] }, $: due });
+  assert.deepEqual(empty, [{ json: { text: '<b>Job-Radar · 30.11.2026</b>\nKeine neuen passenden Stellen.' } }]);
+  const one = await runLikeN8n(digestCode, {
+    $input: { all: () => [{ json: { job_id: '1', title: 'LLM Engineer', url: 'https://jobs.example.com/1' } }] },
+    $: due,
+  });
+  assert.equal(one[0].json.text, '<b>Job-Radar · 30.11.2026</b>\n1 neue passende Stelle\n\n<b>1. <a href="https://jobs.example.com/1">LLM Engineer</a></b>');
+
+  const error = await runLikeN8n(bundle(resolve('src/nodes/format-error.js')), {
+    $input: { first: () => ({ json: { workflow: { name: 'Fetch Arbeitnow' }, execution: { id: 5, lastNodeExecuted: 'HTTP Request', error: { message: 'boom' } } } }) },
+  });
+  assert.deepEqual(error, [{ json: { text: '<b>⚠️ Job-Radar: Fehler</b>\nWorkflow: Fetch Arbeitnow\nNode: HTTP Request\nMeldung: boom\nAusführung: 5' } }]);
+});
+
 test('bundle orders modules by dependency and rewrites imports', () => {
   const files = {
     [resolve('/virtual/nodes/demo.js')]: "import { double as twice } from '../lib/math.js';\nexport function run() {\n  return twice(21);\n}\n",
