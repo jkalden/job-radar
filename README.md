@@ -1,21 +1,23 @@
 # job-radar
 
 A personal job radar for AI automation roles. It collects new postings every day,
-removes duplicates across sources, scores them against my criteria with a
+removes duplicates across sources, ranks them against my profile with a local
+hybrid search (full text + vectors), scores the best candidates with a
 rules → small model → larger model chain, sends a morning digest to Telegram and
 tracks the market over time (new postings per week, how long they stay online,
 which skills are in demand).
 
 Built with [n8n](https://n8n.io) and Postgres, running locally in Docker Compose.
 
-> **Status:** work in progress, stage 0 of 9 (foundation). See [PLAN.md](PLAN.md) (German).
+> **Status:** work in progress, stage 3 of 11 (semantic matching). See [PLAN.md](PLAN.md) (German).
 
 ## Stack
 
 | Part | Choice |
 |---|---|
 | Orchestration | n8n 2.x, Code nodes in a separate task runner container |
-| Storage | Postgres 17, plain SQL migrations (dbmate) |
+| Storage | Postgres 17 with pgvector, plain SQL migrations (dbmate) |
+| Embeddings | multilingual-e5-small via onnxruntime in a local container: no API, no cost, no data leaves the machine |
 | Scoring | Claude Haiku, escalating to Claude Sonnet when the answer is invalid or uncertain |
 | Notifications | Telegram |
 | Code node logic | Plain `.js` files in this repository, unit-tested with `node:test` |
@@ -26,7 +28,9 @@ Requirements: Docker Desktop, Node.js 22+, Git.
 
 ```sh
 npm run init-env        # creates .env with random secrets (never committed)
-docker compose up -d    # starts Postgres, n8n and the task runner
+npm run model:download  # embedding model, ~470 MB, pinned revision, SHA-256 checked
+docker compose up -d    # starts Postgres, n8n, the task runner and the embedder
+docker compose run --rm dbmate up   # applies the migrations
 ```
 
 n8n is then available at <http://localhost:5678>. All ports bind to `127.0.0.1` only.
@@ -38,7 +42,8 @@ n8n is then available at <http://localhost:5678>. All ports bind to `127.0.0.1` 
 | `src/lib/` | Pure functions: normalizing, URL cleaning, duplicate keys, market scope, rules, Telegram formatting |
 | `src/nodes/` | One small entry per n8n Code node; the only files that use n8n globals |
 | `dist/` | Built Code node code (`npm run build`, not committed) |
-| `config/` | Market scope and criteria; mounted read-only into n8n at `/config` |
+| `config/` | Market scope, criteria and search profile; mounted read-only into n8n at `/config`. `criteria.json` and `profile.json` are personal and stay local; the repo has `*.example.json` |
+| `embedder/` | The local embedding service (Python, onnxruntime), reachable only inside Docker |
 | `db/migrations/` | Schema as plain SQL (dbmate): `docker compose run --rm dbmate up` |
 | `db/queries/` | The SQL used by the Postgres nodes, one file per node |
 | `workflows/` | The n8n workflows as JSON, the source of truth for what runs |

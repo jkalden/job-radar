@@ -1,6 +1,6 @@
 # Job-Radar – Plan
 
-Stand: 02.12.2026 · Status: **Stufe 0 bis 2 fertig. Stufe 3 (semantischer Abgleich) freigegeben am 02.12.2026, Schritt 1 läuft:** die Stichprobe für deine Handbewertung liegt in `private/labels.csv`.
+Stand: 02.12.2026 · Status: **Stufe 0 bis 2 fertig. Stufe 3 (semantischer Abgleich) freigegeben am 02.12.2026: Schritt 2 und 3 fertig, Schritt 1 wartet auf deine Handbewertung, Schritt 4 (Suche und Messung) baue ich erst danach.**
 
 **Änderung vom 02.12.2026:** Du lernst n8n in einem eigenen Kurs. Ich baue das Projekt ab jetzt vollständig, auch die Workflows. Lernteile und Abfragen sind aus dem Plan gestrichen. Von dir brauche ich nur noch, was nur du tun kannst: Zugänge anlegen, Stellen von Hand bewerten, Ergebnisse prüfen, Freigaben geben.
 
@@ -191,7 +191,8 @@ Reihenfolge, damit die Messung nicht nachträglich an die Suche angepasst wird:
 - **Kosten je Tag:** Embeddings kosten nichts. Für die Modelle zählt ab Stufe 5 die echte Summe aus `evaluation_attempts`; zum Vergleich rechne ich hoch, was die Bewertung *aller* Kandidaten gekostet hätte.
 - **Echte Stellen und das öffentliche Repo:** Deine Bewertungen gehören zu echten Anzeigen und bleiben in `private/`. In die README kommen nur die Kennzahlen; dort steht offen, dass die Messung auf 30 nicht veröffentlichten Stellen beruht und nicht nachgerechnet werden kann. Bei 30 Stellen ist ein Unterschied von ein, zwei Treffern Zufall; die README sagt das.
 - **Was die Vorauswahl bringt:** Gemessen kommen etwa 200 Stellen pro Tag durch die Regeln. Alle mit Haiku zu bewerten kostet grob 0,2 $ am Tag (etwa 0,1 Cent pro Stelle), dazu Sonnet für unsichere Fälle. Die Vorauswahl spart also einige Dollar im Monat; wichtiger ist, dass die Morgenmeldung (höchstens 30 Stellen) eine sinnvolle Reihenfolge braucht, und eine belegte Aussage, welche Suche für Stellenanzeigen taugt.
-- **Von dir:** die 30 Bewertungen, Durchsicht von `config/profile.json`.
+- **Stand 02.12.:** Postgres läuft auf `pgvector/pgvector:0.8.7-pg17-trixie` (Postgres 17.12 und glibc wie vorher, Sicherung vor dem Wechsel in `backups/`). Der Dienst `embedder` läuft, der Abruf-Workflow berechnet nach jedem Lauf Embeddings für neue Stellen und für das Profil. Alle 525 Stellen sind eingebettet; bei 325 wurde ein Anforderungsteil gefunden, bei den übrigen zählt der Textanfang. Die Stichprobe (30 aus 352 Stellen, Startwert 20261202) ist gezogen.
+- **Von dir:** die 30 Bewertungen in `private/labels.csv`; Durchsicht von `config/profile.json` (Profiltext und Suchbegriffe), bevor gemessen wird. Beides legt die Messung fest, danach ändere ich daran nichts mehr.
 - **Fertig, wenn:** jede Stelle ein Embedding hat, die Tabelle mit allen drei Methoden in der README steht und feststeht, wie viele Kandidaten pro Tag an die Modelle gehen.
 
 ### Stufe 4 – Morgenmeldung (1 Sitzung)

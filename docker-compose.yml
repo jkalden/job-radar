@@ -8,7 +8,9 @@ volumes:
 
 services:
   postgres:
-    image: postgres:17
+    # Postgres 17 with the pgvector extension (same Postgres and glibc version
+    # as the plain postgres:17 image it replaced, so the data volume is unchanged).
+    image: pgvector/pgvector:0.8.7-pg17-trixie
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -74,6 +76,15 @@ services:
       N8N_RUNNERS_TASK_BROKER_URI: http://n8n:5679
     depends_on:
       - n8n
+
+  # Local text embeddings (multilingual-e5-small via ONNX). No published port:
+  # only n8n reaches it, at http://embedder:8000. Model files: see README.
+  embedder:
+    build: ./embedder
+    image: job-radar-embedder:1
+    restart: unless-stopped
+    volumes:
+      - ./models/multilingual-e5-small:/models/multilingual-e5-small:ro
 
   # Migrations. Not started by `docker compose up`; run on demand:
   #   docker compose run --rm dbmate up

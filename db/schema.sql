@@ -16,6 +16,20 @@ SET client_min_messages = warning;
 SET row_security = off;
 
 --
+-- Name: vector; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
+
+
+--
+-- Name: EXTENSION vector; Type: COMMENT; Schema: -; Owner: -
+--
+
+COMMENT ON EXTENSION vector IS 'vector data type and ivfflat and hnsw access methods';
+
+
+--
 -- Name: jsonb_text_array(jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -223,6 +237,22 @@ CREATE TABLE public.evaluations (
 
 
 --
+-- Name: job_search; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.job_search (
+    job_id bigint NOT NULL,
+    model text NOT NULL,
+    match_text text NOT NULL,
+    fts_text text NOT NULL,
+    fts tsvector GENERATED ALWAYS AS (to_tsvector('simple'::regconfig, fts_text)) STORED,
+    requirements_found boolean NOT NULL,
+    embedding public.vector(384) NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: job_sources; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -381,6 +411,35 @@ CREATE TABLE public.schema_migrations (
 
 
 --
+-- Name: search_profiles; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.search_profiles (
+    id bigint NOT NULL,
+    model text NOT NULL,
+    profile_hash text NOT NULL,
+    query_text text NOT NULL,
+    search_terms text[] NOT NULL,
+    embedding public.vector(384) NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: search_profiles_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.search_profiles ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.search_profiles_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: sources; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -418,6 +477,14 @@ ALTER TABLE ONLY public.evaluation_attempts
 
 ALTER TABLE ONLY public.evaluations
     ADD CONSTRAINT evaluations_pkey PRIMARY KEY (job_id);
+
+
+--
+-- Name: job_search job_search_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.job_search
+    ADD CONSTRAINT job_search_pkey PRIMARY KEY (job_id);
 
 
 --
@@ -493,6 +560,22 @@ ALTER TABLE ONLY public.schema_migrations
 
 
 --
+-- Name: search_profiles search_profiles_model_profile_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.search_profiles
+    ADD CONSTRAINT search_profiles_model_profile_hash_key UNIQUE (model, profile_hash);
+
+
+--
+-- Name: search_profiles search_profiles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.search_profiles
+    ADD CONSTRAINT search_profiles_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: sources sources_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -512,6 +595,13 @@ CREATE INDEX evaluation_attempts_created_idx ON public.evaluation_attempts USING
 --
 
 CREATE INDEX evaluation_attempts_job_idx ON public.evaluation_attempts USING btree (job_id);
+
+
+--
+-- Name: job_search_fts_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX job_search_fts_idx ON public.job_search USING gin (fts);
 
 
 --
@@ -563,6 +653,14 @@ ALTER TABLE ONLY public.evaluation_attempts
 
 ALTER TABLE ONLY public.evaluations
     ADD CONSTRAINT evaluations_job_id_fkey FOREIGN KEY (job_id) REFERENCES public.jobs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: job_search job_search_job_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.job_search
+    ADD CONSTRAINT job_search_job_id_fkey FOREIGN KEY (job_id) REFERENCES public.jobs(id) ON DELETE CASCADE;
 
 
 --
@@ -629,4 +727,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261130130000'),
     ('20261130140000'),
     ('20261201120000'),
-    ('20261202120000');
+    ('20261202120000'),
+    ('20261202140000');
