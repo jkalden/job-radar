@@ -351,6 +351,7 @@ CREATE TABLE public.runs (
     items_in_scope integer,
     jobs_new integer,
     error text,
+    n8n_execution_id text,
     CONSTRAINT runs_check CHECK (((status = 'running'::text) = (finished_at IS NULL))),
     CONSTRAINT runs_status_check CHECK ((status = ANY (ARRAY['running'::text, 'success'::text, 'failed'::text])))
 );
@@ -535,6 +536,13 @@ CREATE INDEX notification_jobs_job_idx ON public.notification_jobs USING btree (
 
 
 --
+-- Name: runs_execution_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX runs_execution_idx ON public.runs USING btree (n8n_execution_id) WHERE (status = 'running'::text);
+
+
+--
 -- Name: runs_source_started_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -619,4 +627,6 @@ ALTER TABLE ONLY public.runs
 INSERT INTO public.schema_migrations (version) VALUES
     ('20261130120000'),
     ('20261130130000'),
-    ('20261130140000');
+    ('20261130140000'),
+    ('20261201120000'),
+    ('20261202120000');

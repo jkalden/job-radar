@@ -1,5 +1,6 @@
 {
   "name": "01 Fetch Arbeitnow",
+  "active": true,
   "nodes": [
     {
       "parameters": {},
@@ -9,6 +10,7 @@
         -32,
         0
       ],
+      "id": "dd45457a-0408-4f37-9e18-36d05aad4514",
       "name": "When clicking ‘Execute workflow’"
     },
     {
@@ -22,7 +24,7 @@
               "paginationCompleteWhen": "other",
               "completeExpression": "={{ !$response.body.links.next }}",
               "limitPagesFetched": true,
-              "maxRequests": 3,
+              "maxRequests": 6,
               "requestInterval": 1000
             }
           }
@@ -34,7 +36,10 @@
         864,
         96
       ],
-      "name": "HTTP Request"
+      "id": "1b78b262-ccff-4b11-9fe5-648b84dde4cf",
+      "name": "HTTP Request",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -47,6 +52,7 @@
         416,
         96
       ],
+      "id": "3c7a56e7-3617-4ed3-b520-94fa926d8a26",
       "name": "Read/Write Files from Disk"
     },
     {
@@ -60,11 +66,12 @@
         640,
         96
       ],
+      "id": "016319b4-3a2b-4234-bb43-22a0353f976f",
       "name": "Scope config"
     },
     {
       "parameters": {
-        "jsCode": "// Generated from src/nodes/arbeitnow-normalize.js by `npm run build`.\n// Do not edit here: change the files under src/ and build again.\n\n// ---- src/lib/canonical-url.js\nconst __src_lib_canonical_url = (() => {\n// Reduces a job link to a stable form: the same posting should always give\n// the same URL, and nothing that identifies a click or a person is kept.\n//\n// Parsed by hand on purpose: the n8n Code node sandbox has no `URL` and no\n// `URLSearchParams` (see getNativeVariables in n8n's js-task-runner).\n\nconst TRACKING_PARAMS = new Set([\n  'gclid',\n  'fbclid',\n  'msclkid',\n  'dclid',\n  'yclid',\n  'igshid',\n  'mc_cid',\n  'mc_eid',\n  '_hsenc',\n  '_hsmi',\n  'ref',\n  'refid',\n  'referrer',\n  'trk',\n  'trackingid',\n  'source',\n  'src',\n  'gh_src',\n  'lever-source',\n]);\n\n//                  scheme       authority   path      query          fragment\nconst URL_PARTS = /^(https?):\\/\\/([^/?#]*)([^?#]*)(?:\\?([^#]*))?(?:#.*)?$/i;\nconst HOST_LABEL = '[\\\\p{L}\\\\p{N}](?:[\\\\p{L}\\\\p{N}-]*[\\\\p{L}\\\\p{N}])?';\nconst HOST = new RegExp(`^${HOST_LABEL}(?:\\\\.${HOST_LABEL})*$`, 'u');\n\nfunction paramName(pair) {\n  const name = pair.split('=', 1)[0].replace(/\\+/g, ' ');\n  try {\n    return decodeURIComponent(name).toLowerCase();\n  } catch {\n    return name.toLowerCase();\n  }\n}\n\nfunction isTracking(name) {\n  return name.startsWith('utm_') || TRACKING_PARAMS.has(name);\n}\n\n/**\n * Returns the cleaned URL, or null when the input is not an http(s) URL.\n * Removes credentials, the fragment and tracking parameters, sorts the\n * remaining parameters and drops a trailing slash.\n */\nfunction canonicalUrl(raw) {\n  if (typeof raw !== 'string') return null;\n  const input = raw.trim();\n  if (/\\s/.test(input)) return null;\n  const match = URL_PARTS.exec(input);\n  if (!match) return null;\n\n  const scheme = match[1].toLowerCase();\n  // Everything before the last \"@\" is \"user:password\": never keep it.\n  const authority = match[2].slice(match[2].lastIndexOf('@') + 1).toLowerCase();\n  const [, host, port] = /^(.*?)(?::(\\d*))?$/.exec(authority);\n  if (!HOST.test(host)) return null;\n  const defaultPort = scheme === 'https' ? '443' : '80';\n  const hostAndPort = port && port !== defaultPort ? `${host}:${port}` : host;\n\n  const path = match[3].replace(/\\/+$/, '') || '/';\n\n  const query = (match[4] ?? '')\n    .split('&')\n    .filter((pair) => pair !== '' && !isTracking(paramName(pair)))\n    .map((pair) => [paramName(pair), pair])\n    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))\n    .map(([, pair]) => pair);\n\n  return `${scheme}://${hostAndPort}${path}${query.length > 0 ? `?${query.join('&')}` : ''}`;\n}\nreturn { canonicalUrl };\n})();\n\n// ---- src/lib/text.js\nconst __src_lib_text = (() => {\n// Text helpers shared by the normalizers. Pure functions, no n8n globals.\n\nconst NAMED_ENTITIES = new Map([\n  ['amp', '&'],\n  ['lt', '<'],\n  ['gt', '>'],\n  ['quot', '\"'],\n  ['apos', \"'\"],\n  ['nbsp', ' '],\n  ['auml', '\\u00e4'],\n  ['ouml', '\\u00f6'],\n  ['uuml', '\\u00fc'],\n  ['Auml', '\\u00c4'],\n  ['Ouml', '\\u00d6'],\n  ['Uuml', '\\u00dc'],\n  ['szlig', '\\u00df'],\n  ['euro', '\\u20ac'],\n  ['ndash', '\\u2013'],\n  ['mdash', '\\u2014'],\n  ['hellip', '\\u2026'],\n]);\n\n/** Collapses all whitespace to single spaces. Non-strings become ''. */\nfunction squash(value) {\n  return typeof value === 'string' ? value.replace(/\\s+/g, ' ').trim() : '';\n}\n\n/** Decodes numeric entities and the named ones that show up in job postings. One pass only. */\nfunction decodeEntities(text) {\n  return text.replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (match, body) => {\n    if (body[0] !== '#') return NAMED_ENTITIES.get(body) ?? match;\n    const code = /^#x/i.test(body) ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);\n    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;\n  });\n}\n\n/**\n * Turns an HTML job description into plain text with line breaks.\n * This is not a sanitizer: the result is only ever used as plain text\n * (keyword matching, model input), never rendered as HTML.\n */\nfunction htmlToText(html) {\n  if (typeof html !== 'string') return '';\n  const text = html\n    .replace(/<(script|style)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, ' ')\n    .replace(/<!--[\\s\\S]*?-->/g, ' ')\n    .replace(/<li\\b[^>]*>/gi, '\\n- ')\n    .replace(/<\\/?(p|div|br|h[1-6]|ul|ol|li|tr|table|section|article|header|footer|blockquote)\\b[^>]*>/gi, '\\n')\n    .replace(/<[^>]+>/g, ' ');\n  return decodeEntities(text)\n    .replace(/[^\\S\\n]+/g, ' ')\n    .replace(/ ?\\n ?/g, '\\n')\n    .replace(/\\n{3,}/g, '\\n\\n')\n    .trim();\n}\n\n/**\n * Lowercases and reduces text to plain ASCII-like letters for comparisons:\n * \"M\\u00fcller\" and \"Mueller\" become the same, accents are dropped.\n */\nfunction fold(value) {\n  return squash(value)\n    .normalize('NFC')\n    .toLowerCase()\n    .replace(/\\u00e4/g, 'ae')\n    .replace(/\\u00f6/g, 'oe')\n    .replace(/\\u00fc/g, 'ue')\n    .replace(/\\u00df/g, 'ss')\n    .normalize('NFKD')\n    .replace(/\\p{M}/gu, '');\n}\nreturn { squash, decodeEntities, htmlToText, fold };\n})();\n\n// ---- src/lib/dedupe-key.js\nconst __src_lib_dedupe_key = (() => {\nconst { fold } = __src_lib_text;\n// Builds the key that recognizes the same posting across sources:\n// normalized company + normalized title. Location is deliberately not part\n// of it, because sources spell locations too differently (\"Berlin\",\n// \"Berlin, Deutschland\", \"Remote\"). Trade-off: the same title at the same\n// company in two cities counts as one posting.\n\n// Legal forms that sources add or leave out at will.\nconst LEGAL_FORMS = new Set([\n  'gmbh',\n  'mbh',\n  'ggmbh',\n  'ag',\n  'se',\n  'kg',\n  'kgaa',\n  'ohg',\n  'ug',\n  'haftungsbeschraenkt',\n  'gbr',\n  'ev',\n  'eg',\n  'co',\n  'inc',\n  'ltd',\n  'limited',\n  'llc',\n  'plc',\n  'corp',\n  'bv',\n  'nv',\n  'sa',\n  'sas',\n  'sarl',\n  'srl',\n]);\n\n// (m/w/d), (w/m/d), (f/m/x), m|w|d ... with or without brackets.\nconst GENDER_LETTERS = /\\(?(?<![\\p{L}\\p{N}])(?:[mwfdx]\\s*[/|,]\\s*){1,3}[mwfdx](?![\\p{L}\\p{N}])\\)?/gu;\nconst GENDER_WORDS = /\\(\\s*(?:all genders|alle geschlechter|gn|divers)\\s*\\)/g;\n// Entwickler:in, Entwickler*innen, Entwickler/in, Entwickler/-in\nconst GENDER_SUFFIX = /(?<=\\p{L})[*:_/]-?in(?:nen)?(?![\\p{L}\\p{N}])/gu;\n\nfunction normalizeCompany(company) {\n  const tokens = fold(company)\n    .replace(/[.'\\u2019]/g, '') // \"e.V.\" -> \"ev\", \"Co.\" -> \"co\"\n    .replace(/[^\\p{L}\\p{N}]+/gu, ' ')\n    .trim()\n    .split(' ')\n    .filter(Boolean);\n  // Strip legal forms from the end, but never the whole name.\n  while (tokens.length > 1 && LEGAL_FORMS.has(tokens.at(-1))) tokens.pop();\n  return tokens.join(' ');\n}\n\nfunction normalizeTitle(title) {\n  return fold(title)\n    .replace(GENDER_LETTERS, ' ')\n    .replace(GENDER_WORDS, ' ')\n    .replace(GENDER_SUFFIX, '')\n    .replace(/[^\\p{L}\\p{N}+#]+/gu, ' ') // keep \"c++\" and \"c#\" apart\n    .trim();\n}\n\n/** Returns \"company|title\", or null when either part is empty. */\nfunction dedupeKey(company, title) {\n  const companyPart = normalizeCompany(company);\n  const titlePart = normalizeTitle(title);\n  return companyPart && titlePart ? `${companyPart}|${titlePart}` : null;\n}\nreturn { normalizeCompany, normalizeTitle, dedupeKey };\n})();\n\n// ---- src/lib/normalize.js\nconst __src_lib_normalize = (() => {\nconst { canonicalUrl } = __src_lib_canonical_url;\nconst { dedupeKey } = __src_lib_dedupe_key;\nconst { fold, htmlToText, squash } = __src_lib_text;\n// Turns a posting from a source into the one format the rest of the\n// pipeline works with. Field names are snake_case on purpose: they match the\n// Postgres columns, so the n8n Postgres node needs no renaming step.\n//\n//   source, source_job_id, company, title, location,\n//   remote_model     'remote' | 'hybrid' | 'onsite' | 'unknown'\n//   employment_type  'permanent' | 'fixed_term' | 'freelance' | 'internship'\n//                    | 'working_student' | 'other' | 'unknown'\n//   salary_min, salary_max, salary_currency, salary_period (null if not given)\n//   url (canonical), description (plain text), tags, posted_at (ISO), dedupe_key\n\n// Checked in this order per label; patterns run on folded text (\"\\u00e4\" -> \"ae\").\nconst EMPLOYMENT_PATTERNS = [\n  ['working_student', /werkstudent|working student/],\n  ['internship', /praktik|internship|convention de stage/],\n  ['freelance', /freelanc|freiberuf|selbststaendig|self-employed|independent contractor/],\n  ['other', /minijob|apprentice|ausbildung|trainee|temporary|^contract$/],\n  ['permanent', /unbefristet|permanent|indefinite|open-ended|\\bcdi\\b|onbepaalde tijd|festanstellung/],\n  ['fixed_term', /befristet|fixed[- ]term|\\bcdd\\b/],\n];\n\n/**\n * Maps free-text labels (\"Unbefristeter arbeitsvertrag\", \"fulltime fixed term\")\n * to one employment type. Labels that say nothing about the contract\n * (\"Full Time\", \"Mid\") are ignored; contradicting labels give 'unknown'.\n */\nfunction employmentType(labels) {\n  const found = new Set();\n  for (const label of Array.isArray(labels) ? labels : []) {\n    const text = fold(label);\n    const match = EMPLOYMENT_PATTERNS.find(([, pattern]) => pattern.test(text));\n    if (match) found.add(match[0]);\n  }\n  return found.size === 1 ? [...found][0] : 'unknown';\n}\n\nfunction isoFromUnixSeconds(seconds) {\n  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return null;\n  const date = new Date(seconds * 1000);\n  return Number.isNaN(date.getTime()) ? null : date.toISOString();\n}\n\n/**\n * One entry of the Arbeitnow job board API -> unified job.\n * Returns null when title, link or id is missing: such an entry cannot be\n * stored or linked. The caller counts these.\n */\nfunction normalizeArbeitnow(raw) {\n  const title = squash(raw?.title);\n  const url = canonicalUrl(raw?.url);\n  const sourceJobId = squash(raw?.slug);\n  if (!title || !url || !sourceJobId) return null;\n\n  const company = squash(raw.company_name);\n  return {\n    source: 'arbeitnow',\n    source_job_id: sourceJobId,\n    company: company || null,\n    title,\n    location: squash(raw.location) || null,\n    // `remote: false` only means \"not flagged as remote\"; it can still be hybrid.\n    remote_model: raw.remote === true ? 'remote' : 'unknown',\n    employment_type: employmentType(raw.job_types),\n    salary_min: null,\n    salary_max: null,\n    salary_currency: null,\n    salary_period: null,\n    url,\n    description: htmlToText(raw.description),\n    tags: (Array.isArray(raw.tags) ? raw.tags : []).map(squash).filter(Boolean),\n    posted_at: isoFromUnixSeconds(raw.created_at),\n    // Without a company there is nothing to match across sources.\n    dedupe_key: dedupeKey(company, title) ?? `arbeitnow:${sourceJobId}`,\n  };\n}\nreturn { employmentType, normalizeArbeitnow };\n})();\n\n// ---- src/lib/keywords.js\nconst __src_lib_keywords = (() => {\nconst { fold, squash } = __src_lib_text;\n// Keyword matching on whole words, used for the market scope and later for\n// the rules and the skill tagger.\n//\n//   \"ki\"               matches \"KI-Entwickler\", not \"Kiel\"\n//   \"automatisier*\"    matches any word that starts with it\n//   \"*automatisierung\" matches any word that ends with it (\"Prozessautomatisierung\")\n//   \"prompt engineer\"  also matches \"Prompt-Engineer\"\n//\n// Matching ignores case, umlaut spelling and accents (see fold in text.js).\n\nconst WORD_CHAR = '[\\\\p{L}\\\\p{N}]';\n\nfunction escapeRegex(text) {\n  return text.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n}\n\nfunction compile(keyword) {\n  const raw = squash(keyword);\n  const core = fold(raw.replace(/^\\*+|\\*+$/g, ''));\n  const parts = core.split(/[\\s-]+/).filter(Boolean).map(escapeRegex);\n  if (parts.length === 0) return null;\n  const left = raw.startsWith('*') ? '' : `(?<!${WORD_CHAR})`;\n  const right = raw.endsWith('*') ? '' : `(?!${WORD_CHAR})`;\n  return { keyword: raw, pattern: new RegExp(left + parts.join('[\\\\s-]+') + right, 'u') };\n}\n\n/**\n * Compiles a keyword list once and returns a function that lists the\n * keywords found in a text, in the order of the list.\n */\nfunction createMatcher(keywords) {\n  const compiled = (Array.isArray(keywords) ? keywords : []).map(compile).filter(Boolean);\n  return (text) => {\n    const folded = fold(text);\n    return compiled.filter(({ pattern }) => pattern.test(folded)).map(({ keyword }) => keyword);\n  };\n}\nreturn { createMatcher };\n})();\n\n// ---- src/lib/scope.js\nconst __src_lib_scope = (() => {\nconst { createMatcher } = __src_lib_keywords;\n// Market scope: does a posting belong to the field we observe at all?\n// This is the broad filter that decides what gets stored. Whether a job\n// fits personally is a different question, answered later by rules and model.\n//\n// Config (config/scope.json):\n//   title_keywords          a hit in the title is enough (\"ki\", \"ai\": too\n//                           common in running text to count there)\n//   text_keywords           a hit in title, tags or description is enough\n//   exclude_title_keywords  a hit in the title removes the posting again\n//                           (e.g. industrial automation: \"sps\", \"plc\")\n\n/** Returns a function job -> { in_scope, matched }. */\nfunction createScopeFilter(scope) {\n  const inTitle = createMatcher(scope?.title_keywords);\n  const inText = createMatcher(scope?.text_keywords);\n  const excluded = createMatcher(scope?.exclude_title_keywords);\n\n  return (job) => {\n    const title = job.title ?? '';\n    const text = [title, (job.tags ?? []).join(' '), job.description ?? ''].join(' ');\n    const matched = [...new Set([...inTitle(title), ...inText(text)])];\n    return { in_scope: matched.length > 0 && excluded(title).length === 0, matched };\n  };\n}\nreturn { createScopeFilter };\n})();\n\n// ---- src/lib/collect.js\nconst __src_lib_collect = (() => {\nconst { normalizeArbeitnow } = __src_lib_normalize;\nconst { createScopeFilter } = __src_lib_scope;\n// Source response -> list of unified jobs that are inside the market scope.\n\n/**\n * @param pages  response bodies of the Arbeitnow API, one per page\n * @param scope  content of config/scope.json\n * @returns unified jobs with an extra `scope_keywords` field\n *\n * Throws when a page does not look like an API response. An error page must\n * not be mistaken for \"no jobs today\": later stages treat missing jobs as gone.\n */\nfunction collectArbeitnow(pages, scope) {\n  const inScope = createScopeFilter(scope);\n  const jobs = [];\n  pages.forEach((page, index) => {\n    if (!Array.isArray(page?.data)) throw new Error(`Arbeitnow page ${index + 1}: no \"data\" array in the response`);\n    for (const entry of page.data) {\n      const job = normalizeArbeitnow(entry);\n      if (!job) continue;\n      const { in_scope: isInScope, matched } = inScope(job);\n      if (isInScope) jobs.push({ ...job, scope_keywords: matched });\n    }\n  });\n  return jobs;\n}\nreturn { collectArbeitnow };\n})();\n\n// ---- src/nodes/arbeitnow-normalize.js\nconst __src_nodes_arbeitnow_normalize = (() => {\nconst { collectArbeitnow } = __src_lib_collect;\n// Code node \"Normalize Arbeitnow\". Mode: Run Once for All Items.\n//\n// Input:  one item per API page, as the HTTP Request node returns them.\n// Needs:  a node named \"Scope config\" (\"Extract from File\", JSON) whose first\n//         item holds config/scope.json under `data`.\n// Output: one item per posting inside the market scope, in the unified format.\n//\n// This file is the only place that touches n8n's globals ($input, $). They\n// are used directly, with the node name as a plain string: n8n reads the code\n// before running it to decide which nodes' data the Code node needs.\n// The logic lives in src/lib and is tested there.\n\nfunction run() {\n  const pages = $input.all().map((item) => item.json);\n  const scope = $('Scope config').first().json.data;\n  return collectArbeitnow(pages, scope).map((job) => ({ json: job }));\n}\nreturn { run };\n})();\n\nreturn __src_nodes_arbeitnow_normalize.run();\n"
+        "jsCode": "// Generated from src/nodes/arbeitnow-normalize.js by `npm run build`.\n// Do not edit here: change the files under src/ and build again.\n\n// ---- src/lib/canonical-url.js\nconst __src_lib_canonical_url = (() => {\n// Reduces a job link to a stable form: the same posting should always give\n// the same URL, and nothing that identifies a click or a person is kept.\n//\n// Parsed by hand on purpose: the n8n Code node sandbox has no `URL` and no\n// `URLSearchParams` (see getNativeVariables in n8n's js-task-runner).\n\nconst TRACKING_PARAMS = new Set([\n  'gclid',\n  'fbclid',\n  'msclkid',\n  'dclid',\n  'yclid',\n  'igshid',\n  'mc_cid',\n  'mc_eid',\n  '_hsenc',\n  '_hsmi',\n  'ref',\n  'refid',\n  'referrer',\n  'trk',\n  'trackingid',\n  'source',\n  'src',\n  'gh_src',\n  'lever-source',\n]);\n\n//                  scheme       authority   path      query          fragment\nconst URL_PARTS = /^(https?):\\/\\/([^/?#]*)([^?#]*)(?:\\?([^#]*))?(?:#.*)?$/i;\nconst HOST_LABEL = '[\\\\p{L}\\\\p{N}](?:[\\\\p{L}\\\\p{N}-]*[\\\\p{L}\\\\p{N}])?';\nconst HOST = new RegExp(`^${HOST_LABEL}(?:\\\\.${HOST_LABEL})*$`, 'u');\n\nfunction paramName(pair) {\n  const name = pair.split('=', 1)[0].replace(/\\+/g, ' ');\n  try {\n    return decodeURIComponent(name).toLowerCase();\n  } catch {\n    return name.toLowerCase();\n  }\n}\n\nfunction isTracking(name) {\n  return name.startsWith('utm_') || TRACKING_PARAMS.has(name);\n}\n\n/**\n * Returns the cleaned URL, or null when the input is not an http(s) URL.\n * Removes credentials, the fragment and tracking parameters, sorts the\n * remaining parameters and drops a trailing slash.\n */\nfunction canonicalUrl(raw) {\n  if (typeof raw !== 'string') return null;\n  const input = raw.trim();\n  if (/\\s/.test(input)) return null;\n  const match = URL_PARTS.exec(input);\n  if (!match) return null;\n\n  const scheme = match[1].toLowerCase();\n  // Everything before the last \"@\" is \"user:password\": never keep it.\n  const authority = match[2].slice(match[2].lastIndexOf('@') + 1).toLowerCase();\n  const [, host, port] = /^(.*?)(?::(\\d*))?$/.exec(authority);\n  if (!HOST.test(host)) return null;\n  const defaultPort = scheme === 'https' ? '443' : '80';\n  const hostAndPort = port && port !== defaultPort ? `${host}:${port}` : host;\n\n  const path = match[3].replace(/\\/+$/, '') || '/';\n\n  const query = (match[4] ?? '')\n    .split('&')\n    .filter((pair) => pair !== '' && !isTracking(paramName(pair)))\n    .map((pair) => [paramName(pair), pair])\n    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))\n    .map(([, pair]) => pair);\n\n  return `${scheme}://${hostAndPort}${path}${query.length > 0 ? `?${query.join('&')}` : ''}`;\n}\nreturn { canonicalUrl };\n})();\n\n// ---- src/lib/text.js\nconst __src_lib_text = (() => {\n// Text helpers shared by the normalizers. Pure functions, no n8n globals.\n\nconst NAMED_ENTITIES = new Map([\n  ['amp', '&'],\n  ['lt', '<'],\n  ['gt', '>'],\n  ['quot', '\"'],\n  ['apos', \"'\"],\n  ['nbsp', ' '],\n  ['auml', '\\u00e4'],\n  ['ouml', '\\u00f6'],\n  ['uuml', '\\u00fc'],\n  ['Auml', '\\u00c4'],\n  ['Ouml', '\\u00d6'],\n  ['Uuml', '\\u00dc'],\n  ['szlig', '\\u00df'],\n  ['euro', '\\u20ac'],\n  ['ndash', '\\u2013'],\n  ['mdash', '\\u2014'],\n  ['hellip', '\\u2026'],\n]);\n\n/** Collapses all whitespace to single spaces. Non-strings become ''. */\nfunction squash(value) {\n  return typeof value === 'string' ? value.replace(/\\s+/g, ' ').trim() : '';\n}\n\n/** Decodes numeric entities and the named ones that show up in job postings. One pass only. */\nfunction decodeEntities(text) {\n  return text.replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (match, body) => {\n    if (body[0] !== '#') return NAMED_ENTITIES.get(body) ?? match;\n    const code = /^#x/i.test(body) ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);\n    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;\n  });\n}\n\n/**\n * Turns an HTML job description into plain text with line breaks.\n * This is not a sanitizer: the result is only ever used as plain text\n * (keyword matching, model input), never rendered as HTML.\n */\nfunction htmlToText(html) {\n  if (typeof html !== 'string') return '';\n  const text = html\n    .replace(/<(script|style)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, ' ')\n    .replace(/<!--[\\s\\S]*?-->/g, ' ')\n    .replace(/<li\\b[^>]*>/gi, '\\n- ')\n    .replace(/<\\/?(p|div|br|h[1-6]|ul|ol|li|tr|table|section|article|header|footer|blockquote)\\b[^>]*>/gi, '\\n')\n    .replace(/<[^>]+>/g, ' ');\n  return decodeEntities(text)\n    .replace(/[^\\S\\n]+/g, ' ')\n    .replace(/ ?\\n ?/g, '\\n')\n    .replace(/\\n{3,}/g, '\\n\\n')\n    .trim();\n}\n\n/**\n * Lowercases and reduces text to plain ASCII-like letters for comparisons:\n * \"M\\u00fcller\" and \"Mueller\" become the same, accents are dropped.\n */\nfunction fold(value) {\n  return squash(value)\n    .normalize('NFC')\n    .toLowerCase()\n    .replace(/\\u00e4/g, 'ae')\n    .replace(/\\u00f6/g, 'oe')\n    .replace(/\\u00fc/g, 'ue')\n    .replace(/\\u00df/g, 'ss')\n    .normalize('NFKD')\n    .replace(/\\p{M}/gu, '');\n}\nreturn { squash, decodeEntities, htmlToText, fold };\n})();\n\n// ---- src/lib/dedupe-key.js\nconst __src_lib_dedupe_key = (() => {\nconst { fold } = __src_lib_text;\n// Builds the key that recognizes the same posting across sources:\n// normalized company + normalized title. Location is deliberately not part\n// of it, because sources spell locations too differently (\"Berlin\",\n// \"Berlin, Deutschland\", \"Remote\"). Trade-off: the same title at the same\n// company in two cities counts as one posting.\n\n// Legal forms that sources add or leave out at will.\nconst LEGAL_FORMS = new Set([\n  'gmbh',\n  'mbh',\n  'ggmbh',\n  'ag',\n  'se',\n  'kg',\n  'kgaa',\n  'ohg',\n  'ug',\n  'haftungsbeschraenkt',\n  'gbr',\n  'ev',\n  'eg',\n  'co',\n  'inc',\n  'ltd',\n  'limited',\n  'llc',\n  'plc',\n  'corp',\n  'bv',\n  'nv',\n  'sa',\n  'sas',\n  'sarl',\n  'srl',\n]);\n\n// (m/w/d), (w/m/d), (f/m/x), m|w|d ... with or without brackets.\nconst GENDER_LETTERS = /\\(?(?<![\\p{L}\\p{N}])(?:[mwfdx]\\s*[/|,]\\s*){1,3}[mwfdx](?![\\p{L}\\p{N}])\\)?/gu;\nconst GENDER_WORDS = /\\(\\s*(?:all genders|alle geschlechter|gn|divers)\\s*\\)/g;\n// Entwickler:in, Entwickler*innen, Entwickler/in, Entwickler/-in\nconst GENDER_SUFFIX = /(?<=\\p{L})[*:_/]-?in(?:nen)?(?![\\p{L}\\p{N}])/gu;\n\nfunction normalizeCompany(company) {\n  const tokens = fold(company)\n    .replace(/[.'\\u2019]/g, '') // \"e.V.\" -> \"ev\", \"Co.\" -> \"co\"\n    .replace(/[^\\p{L}\\p{N}]+/gu, ' ')\n    .trim()\n    .split(' ')\n    .filter(Boolean);\n  // Strip legal forms from the end, but never the whole name.\n  while (tokens.length > 1 && LEGAL_FORMS.has(tokens.at(-1))) tokens.pop();\n  return tokens.join(' ');\n}\n\nfunction normalizeTitle(title) {\n  return fold(title)\n    .replace(GENDER_LETTERS, ' ')\n    .replace(GENDER_WORDS, ' ')\n    .replace(GENDER_SUFFIX, '')\n    .replace(/[^\\p{L}\\p{N}+#]+/gu, ' ') // keep \"c++\" and \"c#\" apart\n    .trim();\n}\n\n/** Returns \"company|title\", or null when either part is empty. */\nfunction dedupeKey(company, title) {\n  const companyPart = normalizeCompany(company);\n  const titlePart = normalizeTitle(title);\n  return companyPart && titlePart ? `${companyPart}|${titlePart}` : null;\n}\nreturn { normalizeCompany, normalizeTitle, dedupeKey };\n})();\n\n// ---- src/lib/normalize.js\nconst __src_lib_normalize = (() => {\nconst { canonicalUrl } = __src_lib_canonical_url;\nconst { dedupeKey } = __src_lib_dedupe_key;\nconst { fold, htmlToText, squash } = __src_lib_text;\n// Turns a posting from a source into the one format the rest of the\n// pipeline works with. Field names are snake_case on purpose: they match the\n// Postgres columns, so the n8n Postgres node needs no renaming step.\n//\n//   source, source_job_id, company, title, location,\n//   remote_model     'remote' | 'hybrid' | 'onsite' | 'unknown'\n//   employment_type  'permanent' | 'fixed_term' | 'freelance' | 'internship'\n//                    | 'working_student' | 'other' | 'unknown'\n//   salary_min, salary_max, salary_currency, salary_period (null if not given)\n//   url (canonical), description (plain text), tags, posted_at (ISO), dedupe_key\n\n// Checked in this order per label; patterns run on folded text (\"\\u00e4\" -> \"ae\").\nconst EMPLOYMENT_PATTERNS = [\n  ['working_student', /werkstudent|working student/],\n  ['internship', /praktik|internship|convention de stage/],\n  ['freelance', /freelanc|freiberuf|selbststaendig|self-employed|independent contractor/],\n  ['other', /minijob|apprentice|ausbildung|trainee|temporary|^contract$/],\n  ['permanent', /unbefristet|permanent|indefinite|open-ended|\\bcdi\\b|onbepaalde tijd|festanstellung/],\n  ['fixed_term', /befristet|fixed[- ]term|\\bcdd\\b/],\n];\n\n/**\n * Maps free-text labels (\"Unbefristeter arbeitsvertrag\", \"fulltime fixed term\")\n * to one employment type. Labels that say nothing about the contract\n * (\"Full Time\", \"Mid\") are ignored; contradicting labels give 'unknown'.\n */\nfunction employmentType(labels) {\n  const found = new Set();\n  for (const label of Array.isArray(labels) ? labels : []) {\n    const text = fold(label);\n    const match = EMPLOYMENT_PATTERNS.find(([, pattern]) => pattern.test(text));\n    if (match) found.add(match[0]);\n  }\n  return found.size === 1 ? [...found][0] : 'unknown';\n}\n\nfunction isoFromUnixSeconds(seconds) {\n  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return null;\n  const date = new Date(seconds * 1000);\n  return Number.isNaN(date.getTime()) ? null : date.toISOString();\n}\n\n/**\n * One entry of the Arbeitnow job board API -> unified job.\n * Returns null when title, link or id is missing: such an entry cannot be\n * stored or linked. The caller counts these.\n */\nfunction normalizeArbeitnow(raw) {\n  const title = squash(raw?.title);\n  const url = canonicalUrl(raw?.url);\n  const sourceJobId = squash(raw?.slug);\n  if (!title || !url || !sourceJobId) return null;\n\n  const company = squash(raw.company_name);\n  return {\n    source: 'arbeitnow',\n    source_job_id: sourceJobId,\n    company: company || null,\n    title,\n    location: squash(raw.location) || null,\n    // `remote: false` only means \"not flagged as remote\"; it can still be hybrid.\n    remote_model: raw.remote === true ? 'remote' : 'unknown',\n    employment_type: employmentType(raw.job_types),\n    salary_min: null,\n    salary_max: null,\n    salary_currency: null,\n    salary_period: null,\n    url,\n    description: htmlToText(raw.description),\n    tags: (Array.isArray(raw.tags) ? raw.tags : []).map(squash).filter(Boolean),\n    posted_at: isoFromUnixSeconds(raw.created_at),\n    // Without a company there is nothing to match across sources.\n    dedupe_key: dedupeKey(company, title) ?? `arbeitnow:${sourceJobId}`,\n  };\n}\nreturn { employmentType, normalizeArbeitnow };\n})();\n\n// ---- src/lib/keywords.js\nconst __src_lib_keywords = (() => {\nconst { fold, squash } = __src_lib_text;\n// Keyword matching on whole words, used for the market scope and later for\n// the rules and the skill tagger.\n//\n//   \"ki\"               matches \"KI-Entwickler\", not \"Kiel\"\n//   \"automatisier*\"    matches any word that starts with it\n//   \"*automatisierung\" matches any word that ends with it (\"Prozessautomatisierung\")\n//   \"prompt engineer\"  also matches \"Prompt-Engineer\"\n//\n// Matching ignores case, umlaut spelling and accents (see fold in text.js).\n\nconst WORD_CHAR = '[\\\\p{L}\\\\p{N}]';\n\nfunction escapeRegex(text) {\n  return text.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n}\n\nfunction compile(keyword) {\n  const raw = squash(keyword);\n  const core = fold(raw.replace(/^\\*+|\\*+$/g, ''));\n  const parts = core.split(/[\\s-]+/).filter(Boolean).map(escapeRegex);\n  if (parts.length === 0) return null;\n  const left = raw.startsWith('*') ? '' : `(?<!${WORD_CHAR})`;\n  const right = raw.endsWith('*') ? '' : `(?!${WORD_CHAR})`;\n  return { keyword: raw, pattern: new RegExp(left + parts.join('[\\\\s-]+') + right, 'u') };\n}\n\n/**\n * Compiles a keyword list once and returns a function that lists the\n * keywords found in a text, in the order of the list.\n */\nfunction createMatcher(keywords) {\n  const compiled = (Array.isArray(keywords) ? keywords : []).map(compile).filter(Boolean);\n  return (text) => {\n    const folded = fold(text);\n    return compiled.filter(({ pattern }) => pattern.test(folded)).map(({ keyword }) => keyword);\n  };\n}\nreturn { createMatcher };\n})();\n\n// ---- src/lib/scope.js\nconst __src_lib_scope = (() => {\nconst { createMatcher } = __src_lib_keywords;\n// Market scope: does a posting belong to the field we observe at all?\n// This is the broad filter that decides what gets stored. Whether a job\n// fits personally is a different question, answered later by rules and model.\n//\n// Config (config/scope.json):\n//   title_keywords          a hit in the title is enough (\"ki\", \"ai\": too\n//                           common in running text to count there)\n//   text_keywords           a hit in title, tags or description is enough\n//   exclude_title_keywords  a hit in the title removes the posting again\n//                           (e.g. industrial automation: \"sps\", \"plc\")\n\n/** Returns a function job -> { in_scope, matched }. */\nfunction createScopeFilter(scope) {\n  const inTitle = createMatcher(scope?.title_keywords);\n  const inText = createMatcher(scope?.text_keywords);\n  const excluded = createMatcher(scope?.exclude_title_keywords);\n\n  return (job) => {\n    const title = job.title ?? '';\n    const text = [title, (job.tags ?? []).join(' '), job.description ?? ''].join(' ');\n    const matched = [...new Set([...inTitle(title), ...inText(text)])];\n    return { in_scope: matched.length > 0 && excluded(title).length === 0, matched };\n  };\n}\nreturn { createScopeFilter };\n})();\n\n// ---- src/lib/collect.js\nconst __src_lib_collect = (() => {\nconst { normalizeArbeitnow } = __src_lib_normalize;\nconst { createScopeFilter } = __src_lib_scope;\n// Source response -> list of unified jobs that are inside the market scope.\n\n/**\n * @param pages  response bodies of the Arbeitnow API, one per page\n * @param scope  content of config/scope.json\n * @returns unified jobs with an extra `scope_keywords` field\n *\n * Throws when a page does not look like an API response. An error page must\n * not be mistaken for \"no jobs today\": later stages treat missing jobs as gone.\n */\nfunction collectArbeitnow(pages, scope) {\n  const inScope = createScopeFilter(scope);\n  const jobs = [];\n  pages.forEach((page, index) => {\n    if (!Array.isArray(page?.data)) throw new Error(`Arbeitnow page ${index + 1}: no \"data\" array in the response`);\n    for (const entry of page.data) {\n      const job = normalizeArbeitnow(entry);\n      if (!job) continue;\n      const { in_scope: isInScope, matched } = inScope(job);\n      if (isInScope) jobs.push({ ...job, scope_keywords: matched });\n    }\n  });\n  return jobs;\n}\nreturn { collectArbeitnow };\n})();\n\n// ---- src/nodes/arbeitnow-normalize.js\nconst __src_nodes_arbeitnow_normalize = (() => {\nconst { collectArbeitnow } = __src_lib_collect;\n// Code node \"Normalize Arbeitnow\". Mode: Run Once for All Items.\n//\n// Input:  one item per API page, as the HTTP Request node returns them.\n// Needs:  a node named \"Scope config\" (\"Extract from File\", JSON) whose first\n//         item holds config/scope.json under `data`.\n// Output: one item per posting inside the market scope, in the unified format.\n// Fails:  when hundreds of postings arrive and not one is in scope. That points\n//         to a changed API format or a broken scope file, and failing sends it\n//         to the error workflow instead of ending the run silently.\n//\n// This file is the only place that touches n8n's globals ($input, $). They\n// are used directly, with the node name as a plain string: n8n reads the code\n// before running it to decide which nodes' data the Code node needs.\n// The logic lives in src/lib and is tested there.\n\nfunction run() {\n  const pages = $input.all().map((item) => item.json);\n  const scope = $('Scope config').first().json.data;\n  const jobs = collectArbeitnow(pages, scope);\n  const fetched = pages.reduce((sum, page) => sum + page.data.length, 0);\n  if (jobs.length === 0 && fetched > 0) {\n    throw new Error(`None of ${fetched} postings is in scope: check the API format and config/scope.json`);\n  }\n  return jobs.map((job) => ({ json: job }));\n}\nreturn { run };\n})();\n\nreturn __src_nodes_arbeitnow_normalize.run();\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -72,6 +79,7 @@
         1088,
         96
       ],
+      "id": "80445f3a-c5f9-4a67-b319-ff4222e5531c",
       "name": "Normalize Arbeitnow"
     },
     {
@@ -88,6 +96,7 @@
         1536,
         96
       ],
+      "id": "103dc508-5152-4dc6-9c41-c95d6b8956ff",
       "name": "Finish run",
       "executeOnce": true,
       "credentials": {
@@ -99,9 +108,9 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "INSERT INTO runs (source_id) VALUES ($1)\nRETURNING id AS run_id, started_at;",
+        "query": "WITH stale AS (\n  UPDATE runs SET status = 'failed', finished_at = now(), error = 'never finished'\n  WHERE source_id = $1 AND status = 'running' AND started_at < now() - interval '1 hour'\n)\nINSERT INTO runs (source_id, n8n_execution_id) VALUES ($1, $2)\nRETURNING id AS run_id, started_at;",
         "options": {
-          "queryReplacement": "arbeitnow"
+          "queryReplacement": "{{ 'arbeitnow' }}, {{ $execution.id }}"
         }
       },
       "type": "n8n-nodes-base.postgres",
@@ -110,6 +119,7 @@
         192,
         96
       ],
+      "id": "d67dd11f-ae28-417f-bf07-6ce3e982f2e6",
       "name": "Start run",
       "credentials": {
         "postgres": {
@@ -131,6 +141,7 @@
         1312,
         96
       ],
+      "id": "dbb5fc9b-fad0-4977-8c18-cdbb221ef277",
       "name": "Upsert job",
       "credentials": {
         "postgres": {
@@ -154,7 +165,128 @@
         -32,
         192
       ],
+      "id": "cd3b8224-8d58-43c0-b300-0f1673654522",
       "name": "Schedule Trigger"
+    },
+    {
+      "id": "0a0dff7f-e81a-472b-9c61-8504f073276a",
+      "name": "Instance started",
+      "type": "n8n-nodes-base.n8nTrigger",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        384
+      ],
+      "parameters": {
+        "events": [
+          "init"
+        ]
+      }
+    },
+    {
+      "id": "d90d94b1-93de-4abb-bb96-a7786ceab99b",
+      "name": "Fetch missed?",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        192,
+        384
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH settings AS (\n  SELECT tz.value AS tz, ft.value::time AS fetch_time\n  FROM app_settings tz, app_settings ft\n  WHERE tz.key = 'timezone' AND ft.key = 'fetch_time'\n)\nSELECT $1::text AS source_id\nFROM settings s\nWHERE (now() AT TIME ZONE s.tz)::time >= s.fetch_time\n  AND NOT EXISTS (\n    SELECT 1 FROM runs r\n    WHERE r.source_id = $1\n      AND r.status = 'success'\n      AND (r.started_at AT TIME ZONE s.tz)::date = (now() AT TIME ZONE s.tz)::date\n  )\n  AND NOT EXISTS (\n    SELECT 1 FROM runs r\n    WHERE r.source_id = $1\n      AND r.started_at > now() - interval '1 hour'\n  );",
+        "options": {
+          "queryReplacement": "={{ 'arbeitnow' }}"
+        }
+      }
+    },
+    {
+      "id": "49d5e7f7-742b-4d71-91e5-958d1a3cc721",
+      "name": "Read criteria file",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        96
+      ],
+      "parameters": {
+        "fileSelector": "/config/criteria.json",
+        "options": {}
+      }
+    },
+    {
+      "id": "e5fbfe17-feb8-45ea-a9f1-a3b8575702d2",
+      "name": "Criteria config",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        1984,
+        96
+      ],
+      "parameters": {
+        "operation": "fromJson",
+        "options": {}
+      }
+    },
+    {
+      "id": "a72a3670-d967-4145-b1ea-0859158259ce",
+      "name": "Jobs to evaluate",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2208,
+        96
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT j.id AS job_id,\n       j.title,\n       j.company,\n       j.location,\n       j.remote_model,\n       j.employment_type,\n       j.salary_min,\n       j.salary_max,\n       j.salary_currency,\n       j.salary_period,\n       j.description\nFROM jobs j\nWHERE NOT EXISTS (SELECT 1 FROM evaluations e WHERE e.job_id = j.id)\nORDER BY j.id;",
+        "options": {}
+      }
+    },
+    {
+      "id": "aca2a07a-2331-46e4-b159-1ca50971858b",
+      "name": "Apply rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2432,
+        96
+      ],
+      "parameters": {
+        "jsCode": "// Generated from src/nodes/apply-rules.js by `npm run build`.\n// Do not edit here: change the files under src/ and build again.\n\n// ---- src/lib/text.js\nconst __src_lib_text = (() => {\n// Text helpers shared by the normalizers. Pure functions, no n8n globals.\n\nconst NAMED_ENTITIES = new Map([\n  ['amp', '&'],\n  ['lt', '<'],\n  ['gt', '>'],\n  ['quot', '\"'],\n  ['apos', \"'\"],\n  ['nbsp', ' '],\n  ['auml', '\\u00e4'],\n  ['ouml', '\\u00f6'],\n  ['uuml', '\\u00fc'],\n  ['Auml', '\\u00c4'],\n  ['Ouml', '\\u00d6'],\n  ['Uuml', '\\u00dc'],\n  ['szlig', '\\u00df'],\n  ['euro', '\\u20ac'],\n  ['ndash', '\\u2013'],\n  ['mdash', '\\u2014'],\n  ['hellip', '\\u2026'],\n]);\n\n/** Collapses all whitespace to single spaces. Non-strings become ''. */\nfunction squash(value) {\n  return typeof value === 'string' ? value.replace(/\\s+/g, ' ').trim() : '';\n}\n\n/** Decodes numeric entities and the named ones that show up in job postings. One pass only. */\nfunction decodeEntities(text) {\n  return text.replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (match, body) => {\n    if (body[0] !== '#') return NAMED_ENTITIES.get(body) ?? match;\n    const code = /^#x/i.test(body) ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);\n    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;\n  });\n}\n\n/**\n * Turns an HTML job description into plain text with line breaks.\n * This is not a sanitizer: the result is only ever used as plain text\n * (keyword matching, model input), never rendered as HTML.\n */\nfunction htmlToText(html) {\n  if (typeof html !== 'string') return '';\n  const text = html\n    .replace(/<(script|style)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, ' ')\n    .replace(/<!--[\\s\\S]*?-->/g, ' ')\n    .replace(/<li\\b[^>]*>/gi, '\\n- ')\n    .replace(/<\\/?(p|div|br|h[1-6]|ul|ol|li|tr|table|section|article|header|footer|blockquote)\\b[^>]*>/gi, '\\n')\n    .replace(/<[^>]+>/g, ' ');\n  return decodeEntities(text)\n    .replace(/[^\\S\\n]+/g, ' ')\n    .replace(/ ?\\n ?/g, '\\n')\n    .replace(/\\n{3,}/g, '\\n\\n')\n    .trim();\n}\n\n/**\n * Lowercases and reduces text to plain ASCII-like letters for comparisons:\n * \"M\\u00fcller\" and \"Mueller\" become the same, accents are dropped.\n */\nfunction fold(value) {\n  return squash(value)\n    .normalize('NFC')\n    .toLowerCase()\n    .replace(/\\u00e4/g, 'ae')\n    .replace(/\\u00f6/g, 'oe')\n    .replace(/\\u00fc/g, 'ue')\n    .replace(/\\u00df/g, 'ss')\n    .normalize('NFKD')\n    .replace(/\\p{M}/gu, '');\n}\nreturn { squash, decodeEntities, htmlToText, fold };\n})();\n\n// ---- src/lib/keywords.js\nconst __src_lib_keywords = (() => {\nconst { fold, squash } = __src_lib_text;\n// Keyword matching on whole words, used for the market scope and later for\n// the rules and the skill tagger.\n//\n//   \"ki\"               matches \"KI-Entwickler\", not \"Kiel\"\n//   \"automatisier*\"    matches any word that starts with it\n//   \"*automatisierung\" matches any word that ends with it (\"Prozessautomatisierung\")\n//   \"prompt engineer\"  also matches \"Prompt-Engineer\"\n//\n// Matching ignores case, umlaut spelling and accents (see fold in text.js).\n\nconst WORD_CHAR = '[\\\\p{L}\\\\p{N}]';\n\nfunction escapeRegex(text) {\n  return text.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n}\n\nfunction compile(keyword) {\n  const raw = squash(keyword);\n  const core = fold(raw.replace(/^\\*+|\\*+$/g, ''));\n  const parts = core.split(/[\\s-]+/).filter(Boolean).map(escapeRegex);\n  if (parts.length === 0) return null;\n  const left = raw.startsWith('*') ? '' : `(?<!${WORD_CHAR})`;\n  const right = raw.endsWith('*') ? '' : `(?!${WORD_CHAR})`;\n  return { keyword: raw, pattern: new RegExp(left + parts.join('[\\\\s-]+') + right, 'u') };\n}\n\n/**\n * Compiles a keyword list once and returns a function that lists the\n * keywords found in a text, in the order of the list.\n */\nfunction createMatcher(keywords) {\n  const compiled = (Array.isArray(keywords) ? keywords : []).map(compile).filter(Boolean);\n  return (text) => {\n    const folded = fold(text);\n    return compiled.filter(({ pattern }) => pattern.test(folded)).map(({ keyword }) => keyword);\n  };\n}\nreturn { createMatcher };\n})();\n\n// ---- src/lib/rules.js\nconst __src_lib_rules = (() => {\nconst { createMatcher } = __src_lib_keywords;\n// Fixed rules: the free first step of the scoring chain. They only reject\n// what is clearly outside the criteria. \"unknown\" never rejects: a posting\n// that does not say whether it is remote goes on to the model.\n//\n// Criteria come from config/criteria.json (see config/criteria.example.json).\n\nconst EMPLOYMENT_TYPES = ['permanent', 'fixed_term', 'freelance', 'internship', 'working_student', 'other', 'unknown'];\nconst REMOTE_MODELS = ['remote', 'hybrid', 'onsite', 'unknown'];\n\nfunction checkedList(criteria, key, allowed) {\n  const list = criteria?.[key] ?? [];\n  if (!Array.isArray(list)) throw new Error(`criteria.${key} must be a list`);\n  const unknown = list.filter((value) => !allowed.includes(value));\n  // A typo here would silently switch a rule off.\n  if (unknown.length > 0) throw new Error(`criteria.${key}: unknown value(s) ${unknown.join(', ')}. Allowed: ${allowed.join(', ')}`);\n  return new Set(list);\n}\n\n/**\n * Compiles the criteria once and returns a function\n * job -> { outcome: 'rules_rejected' | 'rules_passed', reasons: [{ rule, detail }] }.\n * All matching rules are reported, not just the first.\n */\nfunction createRules(criteria) {\n  const rejectEmployment = checkedList(criteria, 'reject_employment_types', EMPLOYMENT_TYPES);\n  const rejectRemote = checkedList(criteria, 'reject_remote_models', REMOTE_MODELS);\n  const excludedInTitle = createMatcher(criteria?.exclude_title_keywords);\n  const excludedInText = createMatcher(criteria?.exclude_text_keywords);\n  const salaryMin = criteria?.salary_min_eur_per_year ?? null;\n  if (salaryMin !== null && !Number.isFinite(salaryMin)) throw new Error('criteria.salary_min_eur_per_year must be a number');\n\n  return (job) => {\n    const reasons = [];\n    const title = job.title ?? '';\n\n    if (rejectEmployment.has(job.employment_type)) reasons.push({ rule: 'employment_type', detail: job.employment_type });\n    if (rejectRemote.has(job.remote_model)) reasons.push({ rule: 'remote_model', detail: job.remote_model });\n    for (const keyword of excludedInTitle(title)) reasons.push({ rule: 'title_keyword', detail: keyword });\n    for (const keyword of excludedInText(`${title} ${job.description ?? ''}`)) reasons.push({ rule: 'text_keyword', detail: keyword });\n\n    // Only a stated yearly EUR maximum below the minimum is \"clearly too low\".\n    const salaryMax = Number(job.salary_max);\n    if (salaryMin !== null && job.salary_max != null && job.salary_period === 'year' && job.salary_currency === 'EUR' && salaryMax < salaryMin) {\n      reasons.push({ rule: 'salary', detail: `max ${salaryMax} < ${salaryMin}` });\n    }\n\n    return { outcome: reasons.length > 0 ? 'rules_rejected' : 'rules_passed', reasons };\n  };\n}\nreturn { createRules };\n})();\n\n// ---- src/nodes/apply-rules.js\nconst __src_nodes_apply_rules = (() => {\nconst { createRules } = __src_lib_rules;\n// Code node \"Apply rules\". Mode: Run Once for All Items.\n//\n// Input:  one item per job that has no evaluation yet (db/queries/jobs-to-evaluate.sql).\n// Needs:  a node named \"Criteria config\" (\"Extract from File\", JSON) whose first\n//         item holds config/criteria.json under `data`.\n// Output: one item per job: { job_id, outcome, rule_reasons }.\n\nfunction run() {\n  const check = createRules($('Criteria config').first().json.data);\n  return $input\n    .all()\n    .filter((item) => item.json.job_id != null) // \"Always Output Data\" sends one empty item when there are no jobs\n    .map((item) => {\n      const { outcome, reasons } = check(item.json);\n      return { json: { job_id: item.json.job_id, outcome, rule_reasons: reasons } };\n    });\n}\nreturn { run };\n})();\n\nreturn __src_nodes_apply_rules.run();\n"
+      }
+    },
+    {
+      "id": "832732d1-73f0-47c9-b641-40352687d5ab",
+      "name": "Save rule result",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2656,
+        96
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO evaluations (job_id, outcome, rule_reasons)\nVALUES ($1::bigint, $2, $3::jsonb)\nON CONFLICT (job_id) DO NOTHING\nRETURNING job_id, outcome;",
+        "options": {
+          "queryReplacement": "={{ $json.job_id }}, {{ $json.outcome }}, {{ JSON.stringify($json.rule_reasons) }}"
+        }
+      }
     }
   ],
   "connections": {
@@ -245,10 +377,93 @@
           }
         ]
       ]
+    },
+    "Instance started": {
+      "main": [
+        [
+          {
+            "node": "Fetch missed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch missed?": {
+      "main": [
+        [
+          {
+            "node": "Start run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finish run": {
+      "main": [
+        [
+          {
+            "node": "Read criteria file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read criteria file": {
+      "main": [
+        [
+          {
+            "node": "Criteria config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criteria config": {
+      "main": [
+        [
+          {
+            "node": "Jobs to evaluate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jobs to evaluate": {
+      "main": [
+        [
+          {
+            "node": "Apply rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply rules": {
+      "main": [
+        [
+          {
+            "node": "Save rule result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
     "executionOrder": "v1",
-    "binaryMode": "separate"
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": {
+      "name": "99 Error Report"
+    },
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
   }
 }

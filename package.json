@@ -10,9 +10,13 @@
   "scripts": {
     "init-env": "node scripts/init-env.mjs",
     "build": "node scripts/build-nodes.mjs",
+    "check": "node scripts/build-nodes.mjs --check",
     "export-workflows": "node scripts/export-workflows.mjs",
+    "import-workflows": "node scripts/import-workflows.mjs",
     "test": "node --test",
     "scan": "node scripts/scan.mjs --all",
-    "scan:staged": "node scripts/scan.mjs --staged"
+    "scan:staged": "node scripts/scan.mjs --staged",
+    "labels:sample": "node scripts/sample-labels.mjs sample",
+    "labels:freeze": "node scripts/sample-labels.mjs freeze"
   }
 }

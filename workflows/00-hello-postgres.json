@@ -1,5 +1,6 @@
 {
   "name": "00 Hello Postgres",
+  "active": false,
   "nodes": [
     {
       "parameters": {},
@@ -9,6 +10,7 @@
         -272,
         -32
       ],
+      "id": "e0b417cb-01d0-4028-9ada-6ce9d97a690c",
       "name": "When clicking ‘Execute workflow’"
     },
     {
@@ -23,6 +25,7 @@
         -48,
         -32
       ],
+      "id": "62e62b84-af6a-4a7f-9503-0bc10ba2711c",
       "name": "Execute a SQL query",
       "credentials": {
         "postgres": {
@@ -50,6 +53,7 @@
         176,
         -32
       ],
+      "id": "f07ef75b-3e6c-4cc9-af86-31ab6d2fb7cb",
       "name": "Edit Fields"
     }
   ],

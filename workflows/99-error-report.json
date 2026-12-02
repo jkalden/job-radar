@@ -1,0 +1,146 @@
+{
+  "name": "99 Error Report",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "cd3a7d00-6159-4c2c-a098-33db5221306d",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generated from src/nodes/format-error.js by `npm run build`.\n// Do not edit here: change the files under src/ and build again.\n\n// ---- src/lib/telegram.js\nconst __src_lib_telegram = (() => {\n// Builds Telegram messages (parse_mode \"HTML\"). Everything that comes from a\n// posting, a model or an error is untrusted text: it is escaped and shortened\n// here, and links are only taken from the stored URL.\n\nconst MAX_MESSAGE_LENGTH = 4000; // Telegram allows 4096\nconst MAX_LINK_LENGTH = 1500;\n\nconst REMOTE_LABELS = { remote: 'remote', hybrid: 'hybrid', onsite: 'vor Ort' };\nconst EMPLOYMENT_LABELS = {\n  permanent: 'Festanstellung',\n  fixed_term: 'befristet',\n  freelance: 'freiberuflich',\n  internship: 'Praktikum',\n  working_student: 'Werkstudent',\n};\n\nfunction escapeHtml(value) {\n  return String(value ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;');\n}\n\n/** Shortens to at most `max` characters, on one line. */\nfunction truncate(value, max) {\n  const text = String(value ?? '').replace(/\\s+/g, ' ').trim();\n  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}\\u2026`;\n}\n\n/**\n * Cuts query string and fragment off every URL in a text. Error messages can\n * quote request URLs, and links from alert mails carry tracking or login tokens.\n */\nfunction redactUrls(value) {\n  return String(value ?? '').replace(/(https?:\\/\\/[^\\s?#\"'<>]+)[?#][^\\s\"'<>]*/gi, '$1?\\u2026');\n}\n\nfunction jobBlock(job, number) {\n  const title = escapeHtml(truncate(job.title, 150) || '(ohne Titel)');\n  const url = typeof job.url === 'string' && /^https?:\\/\\//i.test(job.url) && job.url.length <= MAX_LINK_LENGTH ? job.url : null;\n  const heading = url ? `<a href=\"${escapeHtml(url)}\">${title}</a>` : title;\n\n  const facts = [\n    truncate(job.company, 80),\n    truncate(job.location, 80),\n    REMOTE_LABELS[job.remote_model],\n    EMPLOYMENT_LABELS[job.employment_type],\n  ].filter(Boolean);\n\n  const lines = [`<b>${number}. ${heading}</b>`];\n  if (facts.length > 0) lines.push(escapeHtml(facts.join(' \\u00b7 ')));\n  // From stage 3 on: fit and reason come from the model, so the reason is escaped like any posting text.\n  const fit = Number(job.fit);\n  if (Number.isInteger(fit) && fit >= 1 && fit <= 10) {\n    const reason = truncate(job.reason, 300);\n    lines.push(`Passung ${fit}/10${reason ? ` \\u2013 ${escapeHtml(reason)}` : ''}`);\n  }\n  return lines.join('\\n');\n}\n\n/**\n * Morning digest. Returns one or more message texts; a long list is split\n * between postings. With no jobs it still returns a message: silence in the\n * morning should mean \"something is broken\", not \"nothing new\".\n */\nfunction formatDigest({ dateLabel, jobs }) {\n  const title = `Job-Radar \\u00b7 ${escapeHtml(truncate(dateLabel, 40))}`;\n  if (jobs.length === 0) return [`<b>${title}</b>\\nKeine neuen passenden Stellen.`];\n\n  const summary = jobs.length === 1 ? '1 neue passende Stelle' : `${jobs.length} neue passende Stellen`;\n  const groups = [[]];\n  let length = 0;\n  jobs.forEach((job, index) => {\n    const block = jobBlock(job, index + 1);\n    if (groups.at(-1).length > 0 && length + block.length + 2 > MAX_MESSAGE_LENGTH - 200) {\n      groups.push([]);\n      length = 0;\n    }\n    groups.at(-1).push(block);\n    length += block.length + 2;\n  });\n\n  return groups.map((blocks, index) => {\n    const part = groups.length > 1 ? ` (${index + 1}/${groups.length})` : '';\n    const header = index === 0 ? `<b>${title}${part}</b>\\n${summary}` : `<b>${title}${part}</b>`;\n    return [header, ...blocks].join('\\n\\n');\n  });\n}\n\n/** Error report for the error workflow. Input: the item of n8n's Error Trigger. */\nfunction formatError(event) {\n  const execution = event?.execution ?? {};\n  const lines = [\n    '<b>\\u26a0\\ufe0f Job-Radar: Fehler</b>',\n    `Workflow: ${escapeHtml(truncate(event?.workflow?.name, 100) || 'unbekannt')}`,\n    `Node: ${escapeHtml(truncate(execution.lastNodeExecuted, 100) || 'unbekannt')}`,\n    `Meldung: ${escapeHtml(truncate(redactUrls(execution.error?.message), 500) || 'keine')}`,\n  ];\n  if (execution.id != null) lines.push(`Ausf\\u00fchrung: ${escapeHtml(truncate(String(execution.id), 40))}`);\n  return lines.join('\\n');\n}\nreturn { escapeHtml, truncate, redactUrls, formatDigest, formatError };\n})();\n\n// ---- src/nodes/format-error.js\nconst __src_nodes_format_error = (() => {\nconst { formatError } = __src_lib_telegram;\n// Code node \"Format error\" in the error workflow. Mode: Run Once for All Items.\n//\n// Input:  the item of the Error Trigger node.\n// Output: one item: { text } for the Telegram node.\n\nfunction run() {\n  return [{ json: { text: formatError($input.first().json) } }];\n}\nreturn { run };\n})();\n\nreturn __src_nodes_format_error.run();\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "e25ddd6b-7571-4f10-b9cb-d63d12e13744",
+      "name": "Format error"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $('Format error').first().json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "d0a7f209-86db-42e9-8738-85b4f011abbb",
+      "name": "Send a text message",
+      "webhookId": "660d996c-cbdc-4c32-a3f9-0b27d0c5b2dd",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT value AS chat_id FROM app_settings WHERE key = 'telegram_chat_id';",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        448,
+        0
+      ],
+      "id": "17261ff9-48a8-4664-85f3-00f59e65b782",
+      "name": "Telegram chat",
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE runs\nSET status = 'failed', finished_at = now(), error = left($2, 2000)\nWHERE n8n_execution_id = $1::text AND status = 'running'\nRETURNING id AS run_id, source_id, status;",
+        "options": {
+          "queryReplacement": "={{ $('Error Trigger').first().json.execution.id }}, {{ $('Error Trigger').first().json.execution.error.message }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        896,
+        0
+      ],
+      "id": "a9ab2c58-ffcc-4d0b-b20e-8638323c08cd",
+      "name": "Mark run failed",
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format error": {
+      "main": [
+        [
+          {
+            "node": "Telegram chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram chat": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a text message": {
+      "main": [
+        [
+          {
+            "node": "Mark run failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
