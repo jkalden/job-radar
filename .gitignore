@@ -9,8 +9,10 @@
 
 # Private data: real alert mails, real job postings, personal settings
 private/
+models/
 .private-denylist
 config/criteria.json
+config/profile.json
 backups/
 exports/
 *.dump
