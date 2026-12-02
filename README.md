@@ -37,23 +37,32 @@ n8n is then available at <http://localhost:5678>. All ports bind to `127.0.0.1` 
 |---|---|
 | `src/lib/` | Pure functions: normalizing, URL cleaning, duplicate keys, market scope, rules, Telegram formatting |
 | `src/nodes/` | One small entry per n8n Code node; the only files that use n8n globals |
-| `dist/` | Built Code node code (`npm run build`, not committed): paste into the Code node |
+| `dist/` | Built Code node code (`npm run build`, not committed) |
 | `config/` | Market scope and criteria; mounted read-only into n8n at `/config` |
 | `db/migrations/` | Schema as plain SQL (dbmate): `docker compose run --rm dbmate up` |
 | `db/queries/` | The SQL used by the Postgres nodes, one file per node |
+| `workflows/` | The n8n workflows as JSON, the source of truth for what runs |
+| `scripts/` | Build, workflow import/export, publish-safety scan, label sampling |
 | `test/` | `node:test` unit tests; `test/fixtures/` holds invented data only |
-| `workflows/` | Cleaned n8n workflow exports (`npm run export-workflows`) |
-| `docs/` | Learning notes, one section per stage |
 
 Code nodes cannot import files, so `npm run build` bundles each entry with its
 imports into one script, written in plain ASCII so copy and paste cannot mangle
-umlauts. A test runs the built code in a sandbox that offers only what n8n's task
-runner provides (no `URL`, no `require`).
+umlauts, and puts it into the matching Code node in `workflows/` (the first line
+of the node's code names its source). `npm run check` fails when a workflow holds
+outdated code. A test runs the built code in a sandbox that offers only what n8n's
+task runner provides (no `URL`, no `require`).
 
-`npm run export-workflows` exports the workflows whose name starts with two digits
-from the running n8n and keeps only name, nodes, connections and settings. The raw
-export also contains the owner's name and e-mail, instance ids and timestamps; that
-never reaches the repository.
+```sh
+npm run build                 # bundle Code node code into dist/ and workflows/
+npm run import-workflows      # import workflows/ into the running n8n, publish the active ones
+npm run export-workflows      # export the project workflows from n8n back into workflows/
+```
+
+Workflows are stored without local ids: credentials and the error workflow are
+referenced by name and resolved on import, so the files work on another n8n
+instance once credentials with the same names exist. The raw n8n export also
+contains the owner's name and e-mail, version ids and timestamps; the export
+script drops them before anything reaches the repository.
 
 ## Keeping the repository safe to publish
 

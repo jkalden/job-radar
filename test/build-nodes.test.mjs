@@ -49,6 +49,16 @@ test('built Arbeitnow node gives the same result as the library, inside an n8n-l
   assert.deepEqual(requestedNodes, ['Scope config']);
   assert.deepEqual(items, collectArbeitnow([page], scope).map((job) => ({ json: job })));
   assert.equal(items.length, 4);
+
+  // Postings arrive, none is in scope: fail loudly instead of ending silently.
+  const nothingMatches = { title_keywords: ['no-such-word'], text_keywords: [], exclude_title_keywords: [] };
+  await assert.rejects(
+    runLikeN8n(code, { $input: { all: () => [{ json: page }] }, $: () => ({ first: () => ({ json: { data: nothingMatches } }) }) }),
+    /None of 6 postings is in scope/,
+  );
+  // An empty page is not an error.
+  const empty = await runLikeN8n(code, { $input: { all: () => [{ json: { data: [] } }] }, $: () => ({ first: () => ({ json: { data: scope } }) }) });
+  assert.deepEqual(empty, []);
 });
 
 test('built rules, digest and error nodes run inside the sandbox', async () => {
