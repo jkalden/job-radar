@@ -1,19 +1,32 @@
 // Exports the project's n8n workflows into workflows/, cleaned for the repo.
 //
-//   npm run export-workflows
+//   npm run export-workflows              skips files with uncommitted changes
+//   npm run export-workflows -- --force   overwrites them too
 //
+// workflows/ is the source of truth. The export is for taking over edits made
+// in the n8n editor; it must not silently replace a repo change that was not
+// imported yet, so files with uncommitted changes are left alone by default.
 // Uses the n8n CLI inside the running container. Only workflows whose name
 // starts with a two-digit number ("01 Fetch Arbeitnow") are project workflows;
 // anything else in the local n8n stays out. The raw export (which contains the
 // owner's e-mail) only exists in a temporary folder and is deleted afterwards.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { cleanWorkflow, PROJECT_WORKFLOW, workflowFileName } from './lib/clean-workflow.mjs';
 import { compose } from './lib/stack.mjs';
 
 const CONTAINER_DIR = '/tmp/job-radar-export';
 const OUT_DIR = 'workflows';
+const force = process.argv.includes('--force');
+const uncommitted = new Set(
+  execFileSync('git', ['status', '--porcelain', '--', OUT_DIR])
+    .toString('utf8')
+    .split(/\r?\n/)
+    .filter((line) => /^(.M|M.|A.|\?\?)/.test(line))
+    .map((line) => line.slice(3).trim()),
+);
 
 const raw = mkdtempSync(join(tmpdir(), 'job-radar-export-'));
 try {
@@ -41,6 +54,10 @@ try {
     const name = workflowFileName(workflow.name);
     if (written.has(name)) throw new Error(`two workflows map to ${name}: "${written.get(name)}" and "${workflow.name}"`);
     written.set(name, workflow.name);
+    if (!force && uncommitted.has(`${OUT_DIR}/${name}`)) {
+      console.log(`skipped (uncommitted changes in ${OUT_DIR}/${name}; import them or use --force): ${workflow.name}`);
+      continue;
+    }
     writeFileSync(join(OUT_DIR, name), `${JSON.stringify(cleanWorkflow(workflow, { workflowNames }), null, 2)}\n`);
     // n8n 2.x runs the published version; the export holds the saved draft.
     const state = !workflow.active

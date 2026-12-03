@@ -1,0 +1,55 @@
+{
+  "apiVersion": "2.4.1",
+  "friendlyNotice": "Invented test data, shaped like the Jobicy Jobs API.",
+  "jobCount": 4,
+  "hasMore": false,
+  "nextCursor": null,
+  "success": true,
+  "statusCode": 200,
+  "jobs": [
+    {
+      "id": 900001,
+      "url": "https://jobicy.com/jobs/900001-ai-automation-engineer?utm_source=api",
+      "jobTitle": "AI Automation Engineer (n8n &amp; LLMs)",
+      "companyName": "Musterwerk Labs",
+      "jobIndustry": ["Engineering"],
+      "jobTypeSlugs": ["full-time"],
+      "jobGeo": "Europe",
+      "jobLevel": "Senior",
+      "jobDescription": "<p>We build automations.</p><h3>Requirements</h3><ul><li>n8n</li><li>Claude</li></ul>",
+      "pubDate": "2026-12-01T09:15:00+00:00",
+      "salaryMin": 70000,
+      "salaryMax": 90000,
+      "salaryCurrency": "eur",
+      "salaryPeriod": "yearly"
+    },
+    {
+      "id": 900002,
+      "url": "https://jobicy.com/jobs/900002-accountant",
+      "jobTitle": "Accountant",
+      "companyName": "Beispiel Finance",
+      "jobIndustry": ["Accounting"],
+      "jobTypeSlugs": ["full-time"],
+      "jobGeo": "USA",
+      "jobDescription": "<p>Bookkeeping and reports.</p>",
+      "pubDate": "2026-12-01T10:00:00+00:00"
+    },
+    {
+      "id": 900003,
+      "url": "https://jobicy.com/jobs/900003-workflow-consultant",
+      "jobTitle": "Workflow Automation Contractor",
+      "companyName": "Demo GmbH",
+      "jobTypeSlugs": ["contract"],
+      "jobGeo": "Anywhere",
+      "jobDescription": "<p>Zapier and Make projects.</p>",
+      "pubDate": "not a date",
+      "salaryMin": "",
+      "salaryMax": null
+    },
+    {
+      "id": 900004,
+      "jobTitle": "No link, cannot be stored",
+      "companyName": "Ohne Link AG"
+    }
+  ]
+}

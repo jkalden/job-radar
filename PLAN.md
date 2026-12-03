@@ -1,12 +1,13 @@
 # Job-Radar – Plan
 
-Stand: 02.12.2026 · Status: **Stufe 0 bis 2 fertig. Stufe 3 (semantischer Abgleich) freigegeben am 02.12.2026: Schritt 2 und 3 fertig, Schritt 1 wartet auf deine Handbewertung, Schritt 4 (Suche und Messung) baue ich erst danach.**
+Stand: 02.12.2026 · Status: **Stufe 0 bis 2 fertig. Stufe 3 (semantischer Abgleich) freigegeben am 02.12.2026: Schritt 2 und 3 fertig, Schritt 1 wartet auf deine Handbewertung, Schritt 4 (Suche und Messung) baue ich erst danach. Vorgezogen, weil sie nicht von den Bewertungen abhängen: Morgenmeldung (gebaut, noch nicht aktiv) und Jobicy aus Stufe 9.**
 
 **Änderung vom 02.12.2026:** Du lernst n8n in einem eigenen Kurs. Ich baue das Projekt ab jetzt vollständig, auch die Workflows. Lernteile und Abfragen sind aus dem Plan gestrichen. Von dir brauche ich nur noch, was nur du tun kannst: Zugänge anlegen, Stellen von Hand bewerten, Ergebnisse prüfen, Freigaben geben.
 
 Stand der Umsetzung:
-- Arbeitnow wird täglich um 7:00 abgerufen (6 Seiten), ein verpasster Abruf wird beim Start von n8n nachgeholt, Fehler kommen per Telegram, jeder Lauf steht in `runs`. Danach bewerten die festen Regeln jede neue Stelle einmal.
-- Code, Migrationen und SQL für Morgenmeldung und Bewertungskette sind gebaut und getestet, aber noch nicht in n8n eingehängt. Die Modellaufrufe sind nur mit erfundenen API-Antworten getestet.
+- Tagesablauf: 7:00 Arbeitnow (6 Seiten), 7:07 Jobicy (7-Tage-Feed, etwa 17 Seiten), 7:20 `04 Process New Jobs` (Regeln und Embeddings für alle neuen Stellen), 7:30 Morgenmeldung (`03 Morning Digest`, noch nicht aktiv). Jeder Schritt wird beim Start von n8n nachgeholt, wenn er verpasst wurde. Fehler kommen per Telegram, jeder Abruf steht in `runs`.
+- Die Morgenmeldung nennt bei jeder Stelle die Quelle und zeigt höchstens 30 Stellen der letzten drei Tage („N neue passende Stellen, hier die ersten 30"). Ich aktiviere sie, sobald die hybride Suche die Reihenfolge bestimmt; bis dahin wären es einfach die neuesten.
+- Code, Migrationen und SQL für die Bewertungskette sind gebaut und getestet, aber noch nicht in n8n eingehängt. Die Modellaufrufe sind nur mit erfundenen API-Antworten getestet.
 - Workflows liegen in `workflows/`. `npm run build` setzt den Code-Node-Code ein, `npm run check` prüft das, `npm run import-workflows` spielt sie ein und veröffentlicht sie. n8n führt die *veröffentlichte* Fassung aus; `npm run export-workflows` warnt, wenn gespeicherte und veröffentlichte Fassung auseinanderlaufen.
 - Gemessen am 01./02.12.: Arbeitnow bringt etwa 250–300 Stellen pro Tag aus dem Marktausschnitt, davon bestehen etwa drei Viertel die Regeln. 900 Stellen (3 Seiten) deckten weniger als einen Tag ab, daher jetzt 6 Seiten.
 
@@ -229,7 +230,12 @@ Reihenfolge, damit die Messung nicht nachträglich an die Suche angepasst wird:
 - **Von dir:** je eine echte Mail pro Anbieter in `private/`.
 - **Fertig, wenn:** von jedem Anbieter eine echte Mail korrekt verarbeitet wurde und eine absichtlich verstümmelte Mail eine Warnung statt eines Absturzes erzeugt.
 
-### Stufe 9 – Weitere APIs und Duplikate über Quellen hinweg (1–2 Sitzungen)
+### Stufe 9 – Weitere APIs und Duplikate über Quellen hinweg (1–2 Sitzungen, Jobicy fertig)
+
+**Stand 02.12.:** Jobicy ist angeschlossen (Bedingungen am 02.12. neu gelesen: Speichern, Verarbeiten und KI-Bewertung sind ausdrücklich erlaubt; Quelle nennen und verlinken; höchstens stündlich, nie zur Minute 00). Erster Lauf: 1.629 Stellen, 577 im Marktausschnitt, 4 davon als dieselbe Stelle wie bei Arbeitnow erkannt. Offen, mit Entscheidung von dir:
+- **Remotive:** Die freie Schnittstelle liefert inzwischen nur noch 16 Stellen, unabhängig von Kategorie oder Suchwort, dazu 24 Stunden Verzögerung. Vorschlag: weglassen.
+- **Himalayas:** Die API-Seite erlaubt die Anzeige „nur auf Seiten und in Apps, die du betreibst", und die Nutzungsbedingungen verbieten einem persönlichen Agenten, Daten „in bulk" zu sammeln. Ob eine private Telegram-Nachricht und eine Marktstatistik darunter fallen, steht dort nicht. Vorschlag: nur die Suche mit unseren Stichwörtern nutzen (kein Abzug des ganzen Feeds), oder vorher bei Himalayas nachfragen.
+- **Wohnort-Beschränkung:** Bei Jobicy sind viele Remote-Stellen auf ein Land beschränkt (227 von 577 nur „USA"). Vorschlag: eine Regel, die Stellen aussortiert, deren Ortsangabe weder Deutschland, Europa/EU/EMEA noch „Anywhere/Worldwide" nennt.
 
 **Ergebnis:** Jobicy, Himalayas und Remotive sind angeschlossen (Abruf-Regeln je Quelle, z. B. Remotive höchstens 4-mal täglich). Dieselbe Stelle aus zwei Quellen ergibt eine Zeile in `jobs` und zwei in `job_sources`.
 

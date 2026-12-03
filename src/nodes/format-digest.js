@@ -13,5 +13,7 @@ export function run() {
     .all()
     .map((item) => item.json)
     .filter((job) => job.job_id != null);
-  return formatDigest({ dateLabel, jobs }).map((text) => ({ json: { text } }));
+  // digest-jobs.sql adds the number of all candidates to every row.
+  const total = jobs.length > 0 ? Number(jobs[0].total_candidates) : 0;
+  return formatDigest({ dateLabel, jobs, total }).map((text) => ({ json: { text } }));
 }
