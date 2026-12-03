@@ -27,6 +27,13 @@ export function createRules(criteria) {
   const rejectRemote = checkedList(criteria, 'reject_remote_models', REMOTE_MODELS);
   const excludedInTitle = createMatcher(criteria?.exclude_title_keywords);
   const excludedInText = createMatcher(criteria?.exclude_text_keywords);
+  // Location: a posting is rejected only when its location names a place from
+  // the foreign list and nothing from the allowed list. "Germany, Spain, UK",
+  // "EMEA", "Remote (Europe)" and a location we cannot place ("Neno HQ") pass;
+  // "USA", "Canada, USA" and "Hybrid London" do not. For remote postings the
+  // location is usually where applicants must live.
+  const allowedPlaces = createMatcher(criteria?.location_allowed_keywords);
+  const foreignPlaces = createMatcher(criteria?.location_foreign_keywords);
   const salaryMin = criteria?.salary_min_eur_per_year ?? null;
   if (salaryMin !== null && !Number.isFinite(salaryMin)) throw new Error('criteria.salary_min_eur_per_year must be a number');
 
@@ -38,6 +45,12 @@ export function createRules(criteria) {
     if (rejectRemote.has(job.remote_model)) reasons.push({ rule: 'remote_model', detail: job.remote_model });
     for (const keyword of excludedInTitle(title)) reasons.push({ rule: 'title_keyword', detail: keyword });
     for (const keyword of excludedInText(`${title} ${job.description ?? ''}`)) reasons.push({ rule: 'text_keyword', detail: keyword });
+
+    const location = typeof job.location === 'string' ? job.location : '';
+    if (location && allowedPlaces(location).length === 0) {
+      const foreign = foreignPlaces(location);
+      if (foreign.length > 0) reasons.push({ rule: 'location', detail: foreign.join(', ') });
+    }
 
     // Only a stated yearly EUR maximum below the minimum is "clearly too low".
     const salaryMax = Number(job.salary_max);
