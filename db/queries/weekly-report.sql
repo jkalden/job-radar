@@ -1,0 +1,29 @@
+-- Postgres node "Report data" in 06 Weekly Report: everything the message
+-- shows, as one row. Every number comes from a market_* view
+-- (db/migrations/20261203100000_market_tracking.sql).
+-- $1: week start ('YYYY-MM-DD', a Monday, from weekly-report-due.sql)
+WITH week AS (
+  SELECT $1::date AS start
+), settings AS (
+  SELECT value::date AS market_start FROM app_settings WHERE key = 'market_start'
+)
+SELECT
+  to_char(w.start, 'IW')::integer AS iso_week,
+  to_char(w.start, 'DD.MM.') || '–' || to_char(w.start + 6, 'DD.MM.YYYY') AS period_label,
+  (SELECT row_to_json(x) FROM market_weekly x WHERE x.week_start = w.start) AS this_week,
+  (SELECT row_to_json(x) FROM market_weekly x
+   WHERE x.week_start = w.start - 7 AND x.week_start >= s.market_start) AS previous_week,
+  (SELECT COALESCE(json_agg(x ORDER BY x.week_start), '[]')
+   FROM (SELECT week_start, iso_week, new_jobs FROM market_weekly
+         WHERE week_start BETWEEN greatest(s.market_start, w.start - 49) AND w.start) x) AS trend,
+  (SELECT COALESCE(json_agg(x ORDER BY x.new_postings DESC, x.source_name), '[]')
+   FROM market_weekly_sources x WHERE x.week_start = w.start) AS sources,
+  (SELECT COALESCE(json_agg(x ORDER BY x.jobs DESC, x.skill), '[]')
+   FROM (SELECT skill, jobs, share FROM market_weekly_skills
+         WHERE week_start = w.start ORDER BY jobs DESC, skill LIMIT 10) x) AS skills,
+  (SELECT COALESCE(json_agg(x ORDER BY x.source_name), '[]') FROM market_lifetime_summary x) AS lifetimes,
+  (SELECT COALESCE(json_agg(src.name ORDER BY src.name), '[]')
+   FROM sources src
+   WHERE src.gone_signal = 'none'
+     AND EXISTS (SELECT 1 FROM market_postings p WHERE p.source_id = src.id AND p.week_start = w.start)) AS unmeasured_sources
+FROM week w, settings s;

@@ -42,7 +42,7 @@ n8n is then available at <http://localhost:5678>. All ports bind to `127.0.0.1` 
 | `src/lib/` | Pure functions: normalizing, URL cleaning, duplicate keys, market scope, rules, Telegram formatting |
 | `src/nodes/` | One small entry per n8n Code node; the only files that use n8n globals |
 | `dist/` | Built Code node code (`npm run build`, not committed) |
-| `config/` | Market scope, criteria and search profile; mounted read-only into n8n at `/config`. `criteria.json` and `profile.json` are personal and stay local; the repo has `*.example.json` |
+| `config/` | Market scope, skill dictionary, criteria and search profile; mounted read-only into n8n at `/config`. `criteria.json` and `profile.json` are personal and stay local; the repo has `*.example.json` |
 | `embedder/` | The local embedding service (Python, onnxruntime), reachable only inside Docker |
 | `db/migrations/` | Schema as plain SQL (dbmate): `docker compose run --rm dbmate up` |
 | `db/queries/` | The SQL used by the Postgres nodes, one file per node |
@@ -93,5 +93,29 @@ repository.
 
 | Source | Access | Terms followed |
 |---|---|---|
-| [Arbeitnow](https://www.arbeitnow.com) | Job Board API, once a day | Link back to Arbeitnow |
-| [Jobicy](https://jobicy.com) | Jobs API, once a day at minute 07 | Credit Jobicy with a link to the listing; at most hourly, never at minute 00 |
+| [Arbeitnow](https://www.arbeitnow.com) | Job Board API, newest 6 pages once a day | Link back to Arbeitnow |
+| [Jobicy](https://jobicy.com) | Jobs API and its batch status endpoint, once a day at minute 07 | Credit Jobicy with a link to the listing; at most hourly, never at minute 00 |
+
+## Market tracking
+
+Every Monday a Telegram report sums up the previous week: new jobs and postings
+per source, share of remote postings, the most requested skills and how long
+postings stay online. Every number comes from a SQL view (`market_*`, see
+`db/migrations/20261203100000_market_tracking.sql`); the report only formats them.
+
+- **Weeks** count postings by the source's own publication date, so a feed that
+  reaches seven days back fills a week completely whenever it is read first.
+  A job posted twice (two cities, two boards) counts once in the total.
+- **Skills** come from a fixed keyword dictionary (`config/skills.json`) applied
+  to the title, the tags and the requirements section of each posting, not
+  from a model: it costs nothing and covers every stored job. A company's
+  description of itself ("our agentic platform") does not count.
+- **Lifetimes** are measured only where the source says when a posting closes.
+  Jobicy has a status endpoint; open postings are checked daily, for up to 60 days.
+  The median uses a Kaplan–Meier estimate with late entry, because postings
+  that are still open and postings that were already online before the first
+  fetch would otherwise bias it. Arbeitnow gives no such signal: its list
+  holds about a week of postings on ~20 pages, the radar reads the newest 6,
+  and a posting missing from them has usually just moved further back.
+  Job alert mails will not give one either; the report says so instead of
+  guessing.

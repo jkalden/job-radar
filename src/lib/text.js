@@ -41,6 +41,13 @@ export function decodeEntities(text) {
  */
 export function htmlToText(html) {
   if (typeof html !== 'string') return '';
+  const once = stripHtml(html);
+  // Some postings arrive with their markup entity-encoded ("&lt;p&gt;"): the
+  // first pass decodes it into tags, a second pass removes them.
+  return /<\/?[a-z][a-z0-9]*\b[^>]*>/i.test(once) ? stripHtml(once) : once;
+}
+
+function stripHtml(html) {
   const text = html
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
     .replace(/<!--[\s\S]*?-->/g, ' ')

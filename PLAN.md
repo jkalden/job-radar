@@ -1,11 +1,11 @@
 # Job-Radar – Plan
 
-Stand: 02.12.2026 · Status: **Stufe 0 bis 2 fertig. Stufe 3 (semantischer Abgleich) freigegeben am 02.12.2026: Schritt 2 und 3 fertig, Schritt 1 wartet auf deine Handbewertung, Schritt 4 (Suche und Messung) baue ich erst danach. Vorgezogen, weil sie nicht von den Bewertungen abhängen: Morgenmeldung (gebaut, noch nicht aktiv) und Jobicy aus Stufe 9.**
+Stand: 03.12.2026 · Status: **Stufe 0 bis 2 fertig. Stufe 3 (semantischer Abgleich) freigegeben am 02.12.2026: Schritt 2 und 3 fertig, Schritt 1 wartet auf deine Handbewertung, Schritt 4 (Suche und Messung) baue ich erst danach. Vorgezogen, weil sie nicht von den Bewertungen abhängen: Morgenmeldung (gebaut, noch nicht aktiv), Jobicy aus Stufe 9 und Stufe 10 (Marktbeobachtung, Wochenbericht aktiv ab 07.12.).**
 
 **Änderung vom 02.12.2026:** Du lernst n8n in einem eigenen Kurs. Ich baue das Projekt ab jetzt vollständig, auch die Workflows. Lernteile und Abfragen sind aus dem Plan gestrichen. Von dir brauche ich nur noch, was nur du tun kannst: Zugänge anlegen, Stellen von Hand bewerten, Ergebnisse prüfen, Freigaben geben.
 
 Stand der Umsetzung:
-- Tagesablauf: 7:00 Arbeitnow (6 Seiten), 7:07 Jobicy (7-Tage-Feed, etwa 17 Seiten), 7:20 `04 Process New Jobs` (Regeln und Embeddings für alle neuen Stellen), 7:30 Morgenmeldung (`03 Morning Digest`, noch nicht aktiv). Jeder Schritt wird beim Start von n8n nachgeholt, wenn er verpasst wurde. Fehler kommen per Telegram, jeder Abruf steht in `runs`.
+- Tagesablauf: 7:00 Arbeitnow (6 Seiten), 7:07 Jobicy (7-Tage-Feed, etwa 17 Seiten, danach Statusabfrage aller offenen Jobicy-Stellen), 7:20 `04 Process New Jobs` (Regeln, Embeddings und Skills für alle neuen Stellen), 7:30 Morgenmeldung (`03 Morning Digest`, noch nicht aktiv), montags 7:45 Wochenbericht (`06 Weekly Report`). Jeder Schritt wird beim Start von n8n nachgeholt, wenn er verpasst wurde. Fehler kommen per Telegram, jeder Abruf steht in `runs`.
 - Die Morgenmeldung nennt bei jeder Stelle die Quelle und zeigt höchstens 30 Stellen der letzten drei Tage („N neue passende Stellen, hier die ersten 30"). Ich aktiviere sie, sobald die hybride Suche die Reihenfolge bestimmt; bis dahin wären es einfach die neuesten.
 - Code, Migrationen und SQL für die Bewertungskette sind gebaut und getestet, aber noch nicht in n8n eingehängt. Die Modellaufrufe sind nur mit erfundenen API-Antworten getestet.
 - Workflows liegen in `workflows/`. `npm run build` setzt den Code-Node-Code ein, `npm run check` prüft das, `npm run import-workflows` spielt sie ein und veröffentlicht sie. n8n führt die *veröffentlichte* Fassung aus; `npm run export-workflows` warnt, wenn gespeicherte und veröffentlichte Fassung auseinanderlaufen.
@@ -51,7 +51,7 @@ Vier Punkte weichen von deiner Vorgabe ab oder schränken sie ein. Die ersten be
 | LinkedIn, StepStone, Indeed | Alert-Mail | Nur Mails lesen, kein Seitenabruf | keins |
 | remotely.de, zuhausejobs.com | Alert-Mail | Kein RSS vorhanden (geprüft), kein Seitenabruf | keins |
 | Bundesagentur | Mail-Benachrichtigung | API nicht erlaubt, siehe 1.1 | keins |
-| Arbeitnow | API, ohne Schlüssel | Link zurück zu Arbeitnow; Zugriff widerrufbar | fehlt in der Gesamtliste |
+| Arbeitnow | API, ohne Schlüssel | Link zurück zu Arbeitnow; Zugriff widerrufbar | keins (siehe Stufe 10) |
 | Jobicy | API | Speichern erlaubt; höchstens stündlich, nicht zur vollen Stunde; Quelle nennen; Links bleiben auf Jobicy | eigener Status-Endpunkt |
 | Himalayas | API | Nur in eigenen Apps zeigen; Link zur Quelle; abgelaufene Stellen entfernen | Einzelabruf (410) und Ablaufdatum |
 | Remotive | API | Höchstens 4 Abrufe pro Tag; 24 h Verzögerung; Link zurück, Quelle nennen | fehlt in der Gesamtliste |
@@ -241,11 +241,18 @@ Reihenfolge, damit die Messung nicht nachträglich an die Suche angepasst wird:
 
 - **Fertig, wenn:** die Testfälle für Duplikate grün sind und eine Stichprobe echter Daten keine offensichtlichen Fehlverschmelzungen zeigt.
 
-### Stufe 10 – Marktbeobachtung und Wochenbericht (2 Sitzungen)
+### Stufe 10 – Marktbeobachtung und Wochenbericht (2 Sitzungen, gebaut am 03.12.)
+
+**Stand 03.12.:** Gebaut und eingespielt, der erste Bericht kommt am Montag, 07.12., für KW 49. Abweichungen vom ursprünglichen Plan:
+- **Arbeitnow ohne „verschwunden":** Die Liste umfasst etwa 20 Seiten (rund eine Woche), wir lesen die neuesten 6. Wer darin fehlt, ist meist nur nach hinten gerutscht. Die ganze Liste am Stück abzurufen löste am 03.12. nach etwa 16 Seiten den Bot-Schutz von Cloudflare aus; das umgehen wir nicht. Die Online-Dauer misst der Bericht deshalb nur für Jobicy (offizielle Statusabfrage, täglich, bis 60 Tage nach Veröffentlichung) und schreibt bei Arbeitnow „nicht messbar". Die Regel mit N erfolgreichen Läufen entfällt damit.
+- **Online-Dauer als Kaplan-Meier-Schätzung:** Noch offene Stellen und Stellen, die schon vor unserem ersten Abruf online waren, würden einen einfachen Mittelwert verzerren. Der Median erscheint erst, wenn die Hälfte geschlossen ist; bis dahin steht „noch nicht erreicht" im Bericht.
+- **Wochen nach Veröffentlichungsdatum der Quelle**, nicht nach unserem ersten Abruf. Die Statistik beginnt mit der Woche ab 30.11. (Einstellung `market_start`).
+- **Skills nur aus dem Anforderungsteil** der Anzeige, wenn einer gefunden wird. Über die ganze Beschreibung zählte Firmen-Werbetext mit (z. B. „AI agents" bei 45 % statt 21 % der Stellen).
+- **Nebenbei behoben:** 189 Arbeitnow-Beschreibungen kamen mit doppelt kodiertem HTML; die Tags blieben im Text und damit in Suchtext und Embeddings. Der Filter entfernt jetzt beide Schichten, die 189 Stellen sind repariert und neu eingebettet, kein Regel-Ergebnis hat sich dadurch geändert. Die Bewertungsliste in `private/` hat dieselben 30 Stellen, nur mit sauberen Auszügen.
 
 **Ergebnis:** Stellen aus API-Quellen werden als „verschwunden" markiert. Montags kommt ein Bericht per Telegram: neue Stellen pro Woche und Quelle, mittlere Online-Dauer, Anteil remote, häufigste Skills, Verlauf über die Wochen.
 
-- **Regel für „verschwunden":** N zählt nur Tage mit erfolgreichem Lauf der jeweiligen Quelle. Wenn dein Rechner eine Woche aus war, verschwindet dadurch nichts. Bei Jobicy und Himalayas zählt deren Status, nicht das Fehlen in der Liste.
+- **Regel für „verschwunden":** Nur der Status der Quelle zählt (Jobicy, später Himalayas), nicht das Fehlen in der Liste. Wenn dein Rechner eine Woche aus war, verschwindet dadurch nichts.
 - **Fertig, wenn:** der Bericht mit echten Daten kommt und jede Zahl darin auf eine nachlesbare SQL-Sicht zurückgeht.
 
 ### Stufe 11 – Veröffentlichung (1 Sitzung)

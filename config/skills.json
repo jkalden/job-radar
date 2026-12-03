@@ -1,0 +1,33 @@
+{
+  "_comment": "Skill dictionary for the weekly market report. A job counts for a skill when one of its keywords appears in the title, the tags or the description (whole words; * = word start or end, see src/lib/keywords.js). Changing this file re-tags all jobs on the next run of 04 Process New Jobs.",
+  "skills": [
+    { "name": "n8n", "keywords": ["n8n"] },
+    { "name": "Make", "keywords": ["make.com", "integromat"] },
+    { "name": "Zapier", "keywords": ["zapier"] },
+    { "name": "Power Automate", "keywords": ["power automate", "microsoft flow"] },
+    { "name": "UiPath", "keywords": ["uipath"] },
+    { "name": "RPA", "keywords": ["rpa", "robotic process automation"] },
+    { "name": "Python", "keywords": ["python"] },
+    { "name": "JavaScript/TypeScript", "keywords": ["javascript", "typescript", "node.js", "nodejs"] },
+    { "name": "SQL", "keywords": ["sql", "postgres*", "mysql"] },
+    { "name": "REST/APIs", "keywords": ["rest api*", "restful", "api integration*", "api-integration*", "webhook*"] },
+    { "name": "LLMs", "keywords": ["llm", "llms", "large language model*", "sprachmodell*"] },
+    { "name": "OpenAI/GPT", "keywords": ["openai", "chatgpt", "gpt-4*", "gpt-5*", "gpt"] },
+    { "name": "Claude/Anthropic", "keywords": ["claude", "anthropic"] },
+    { "name": "RAG", "keywords": ["rag", "retrieval augmented generation", "retrieval-augmented generation"] },
+    { "name": "LangChain/LlamaIndex", "keywords": ["langchain", "langgraph", "llamaindex", "llama index"] },
+    { "name": "AI agents", "keywords": ["ai agent*", "ki-agent*", "agentic", "multi-agent*"] },
+    { "name": "Prompt engineering", "keywords": ["prompt engineering", "prompt engineer*", "prompting"] },
+    { "name": "Vector databases", "keywords": ["vector database*", "vektordatenbank*", "pgvector", "pinecone", "weaviate", "qdrant", "chroma"] },
+    { "name": "Machine learning", "keywords": ["machine learning", "maschinelles lernen", "pytorch", "tensorflow", "scikit-learn"] },
+    { "name": "Docker/Kubernetes", "keywords": ["docker", "kubernetes", "k8s"] },
+    { "name": "AWS", "keywords": ["aws", "amazon web services"] },
+    { "name": "Azure", "keywords": ["azure"] },
+    { "name": "Google Cloud", "keywords": ["gcp", "google cloud"] },
+    { "name": "Salesforce", "keywords": ["salesforce"] },
+    { "name": "HubSpot", "keywords": ["hubspot"] },
+    { "name": "SAP", "keywords": ["sap"] },
+    { "name": "Excel/VBA", "keywords": ["excel", "vba"] },
+    { "name": "Low-code", "keywords": ["low code", "low-code", "no code", "no-code"] }
+  ]
+}
