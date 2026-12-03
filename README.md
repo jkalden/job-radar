@@ -47,7 +47,8 @@ n8n is then available at <http://localhost:5678>. All ports bind to `127.0.0.1` 
 | `db/migrations/` | Schema as plain SQL (dbmate): `docker compose run --rm dbmate up` |
 | `db/queries/` | The SQL used by the Postgres nodes, one file per node |
 | `workflows/` | The n8n workflows as JSON, the source of truth for what runs |
-| `scripts/` | Build, workflow import/export, publish-safety scan, label sampling |
+| `scripts/` | Build, workflow import/export, publish-safety scan, label sampling, eval, comparison with an agent search |
+| `eval/` | Invented test postings with expected outcomes for `npm run eval` |
 | `test/` | `node:test` unit tests; `test/fixtures/` holds invented data only |
 
 Code nodes cannot import files, so `npm run build` bundles each entry with its
@@ -62,6 +63,8 @@ npm run build                 # bundle Code node code into dist/ and workflows/
 npm run import-workflows      # import workflows/ into the running n8n, publish the active ones
 npm run export-workflows      # export the project workflows from n8n back into workflows/
 npm run rules:recheck         # apply changed criteria to jobs only the rules have judged (-- --apply writes)
+npm run eval                  # invented postings through market scope and rules, table of deviations
+npm run compare:agent -- private/agent-search/<list>   # does the radar know every job an agent search found?
 ```
 
 Workflows are stored without local ids: credentials and the error workflow are
