@@ -196,6 +196,23 @@ Reihenfolge, damit die Messung nicht nachträglich an die Suche angepasst wird:
 - **Von dir:** die 30 Bewertungen in `private/labels.csv`; Durchsicht von `config/profile.json` (Profiltext und Suchbegriffe), bevor gemessen wird. Beides legt die Messung fest, danach ändere ich daran nichts mehr.
 - **Fertig, wenn:** jede Stelle ein Embedding hat, die Tabelle mit allen drei Methoden in der README steht und feststeht, wie viele Kandidaten pro Tag an die Modelle gehen.
 
+### Vergleich mit deiner Agenten-Suche (neu am 03.12., gebaut)
+
+**Ziel (von dir):** Das Job-Radar findet mindestens alle Stellen, die deine agentenbasierte Suche in Claude findet.
+
+**So läuft der Vergleich:**
+1. Hänge an deine Suche in Claude diesen Satz an: *„Gib am Ende alle gefundenen Stellen zusätzlich als CSV-Block aus, eine Zeile pro Stelle, Trennzeichen Semikolon, Kopfzeile titel;firma;ort;url;quelle. url ist der direkte Link zur Anzeige.“*
+2. Speichere die Antwort (oder nur den CSV-Block) als Datei in `private/agent-search/`, z. B. `private/agent-search/2026-12-04.md`. Eine Markdown-Tabelle oder nur Links gehen auch, dann aber mit weniger Treffsicherheit.
+3. `npm run compare:agent -- private/agent-search/2026-12-04.md` (oder mir Bescheid geben). Der Bericht landet daneben als `.report.md`.
+
+**Was der Bericht zeigt:** wie viele Stellen der Agenten-Liste das Radar kennt (Abgleich über den Link, sonst über Firma und Titel), wie viele es anzeigen würde (Regeln bestanden), welche die Regeln aussortieren und mit welcher Regel, und für jede fehlende Stelle den Grund:
+- **nur per Mail-Alert erreichbar** (LinkedIn, StepStone, Indeed, XING, Bundesagentur): Diese Seiten ruft das Radar nicht ab (Nutzungsbedingungen). Abgedeckt erst mit Stufe 7/8, und nur so weit, wie deine Alerts die Stelle erfassen.
+- **außerhalb des Marktausschnitts**: angebundene Quelle, aber der Titel trifft kein Stichwort aus `config/scope.json`. Lösung: Stichwort ergänzen.
+- **angebundene Quelle, nicht abgerufen**: z. B. älter als unser Abruffenster oder bei Himalayas kein passender Suchbegriff. Lösung: Suchbegriffe oder Seitenzahl anpassen.
+- **Quelle nicht angebunden**: Karriereseiten und andere Börsen. Lösung je Fall: neue Quelle prüfen (Bedingungen) oder Alert einrichten.
+
+**Ehrlich vorab:** Ganz „alle“ ist erst erreichbar, wenn die Mail-Alerts laufen (Stufe 7/8), und auch dann nur für Stellen, zu denen ein Alert eine Mail schickt. Karriereseiten einzelner Firmen deckt das Radar nicht ab. Der Bericht macht jede Lücke sichtbar, damit wir gezielt nachbessern. Die Listen enthalten echte Stellen und bleiben in `private/`.
+
 ### Stufe 4 – Morgenmeldung (1 Sitzung)
 
 **Ergebnis:** Jeden Morgen um 7:30 kommt eine Telegram-Nachricht mit den neuen Stellen, die die Regeln bestehen, sortiert nach der hybriden Suche. Wenn der Rechner um 7:30 aus war, wird sie beim Start von n8n nachgeholt. Auch „0 neue Stellen" wird gemeldet, damit Schweigen ein Alarmsignal ist.
@@ -210,6 +227,8 @@ Reihenfolge, damit die Messung nicht nachträglich an die Suche angepasst wird:
 - **Fertig, wenn:** eine Stelle beim zweiten Lauf nicht erneut bewertet wird, eine absichtlich kaputte Haiku-Antwort bei Sonnet landet und die Kosten pro Aufruf in der Datenbank stehen.
 
 ### Stufe 6 – Testdaten und Messung der Bewertung (1–2 Sitzungen)
+
+**Stand 03.12.:** Der Datensatz ist gebaut: 32 erfundene Anzeigen in `eval/cases.json` (passend, klare Absagen, Grenzfälle, dünne Mail-Anzeigen, Injection-Versuche, versteckte Fehlpassungen wie Pre-Sales oder Schulung). `npm run eval` prüft Marktausschnitt und Regeln und gibt eine Tabelle aus: alle 32 wie erwartet. Der Test läuft auch in `npm test` mit, damit eine Regeländerung nichts unbemerkt kaputt macht. Für 21 Fälle steht schon die erwartete Modellbewertung (passt / passt nicht / unklar, Injection ja/nein); dieser Teil läuft mit, sobald die Bewertungskette in n8n hängt (Stufe 5). Durchsehen der erwarteten Bewertungen durch dich steht noch aus.
 
 **Ergebnis:** Etwa 30 erfundene Stellenanzeigen mit erwarteter Bewertung, darunter dünne Anzeigen im Mail-Stil und Injection-Versuche. Ein Befehl lässt sie durch die echte Kette laufen und schreibt eine Tabelle: Anteil Regeln/Haiku/Sonnet/unklar, Trefferquote, Kosten. Anders als in Stufe 3 sind die Daten erfunden und liegen im Repo, die Messung ist also für jeden nachrechenbar.
 

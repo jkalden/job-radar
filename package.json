@@ -19,6 +19,8 @@
     "labels:sample": "node scripts/sample-labels.mjs sample",
     "labels:freeze": "node scripts/sample-labels.mjs freeze",
     "model:download": "node scripts/download-model.mjs",
-    "rules:recheck": "node scripts/recheck-rules.mjs"
+    "rules:recheck": "node scripts/recheck-rules.mjs",
+    "compare:agent": "node scripts/compare-agent.mjs",
+    "eval": "node scripts/eval.mjs"
   }
 }
