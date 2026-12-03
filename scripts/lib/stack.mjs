@@ -19,6 +19,14 @@ export function n8nQuery(sql) {
   return query('"$POSTGRES_USER"', '"$N8N_DB_NAME"', sql);
 }
 
+/** Runs an SQL script in the job database as the app role (writes). */
+export function radarExecute(sql) {
+  return compose([
+    'exec', '-T', 'postgres', 'sh', '-c',
+    'psql -U "$RADAR_APP_USER" -d "$RADAR_DB_NAME" -q -v ON_ERROR_STOP=1 -f -',
+  ], { input: sql });
+}
+
 /** Runs one read-only query in the job database (role jobradar_ro). */
 export function radarQuery(sql) {
   return query('"$RADAR_RO_USER"', '"$RADAR_DB_NAME"', sql);

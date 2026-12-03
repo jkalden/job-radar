@@ -1,0 +1,58 @@
+{
+  "comments": "Invented data in the shape of the Himalayas search API (https://himalayas.app/jobs/api/search).",
+  "updatedAt": 1796290000,
+  "offset": 0,
+  "limit": 20,
+  "totalCount": 3,
+  "jobs": [
+    {
+      "title": "AI Automation Engineer (n8n)",
+      "excerpt": "Build workflows with n8n and LLMs.",
+      "companyName": "Musterwerk Automation GmbH",
+      "companySlug": "musterwerk-automation",
+      "companyLogo": "https://cdn.example.com/logo.png",
+      "employmentType": "Full Time",
+      "minSalary": 60000,
+      "maxSalary": 75000,
+      "salaryPeriod": "annual",
+      "seniority": ["Mid-level"],
+      "currency": "EUR",
+      "locationRestrictions": ["Austria", "Germany", "Switzerland", "Netherlands", "Spain"],
+      "timezoneRestrictions": [1],
+      "categories": ["N8n-Developer", "Automation-Engineer"],
+      "parentCategories": ["Developer"],
+      "description": "<h3>Dein Profil</h3><ul><li>Erfahrung mit n8n</li><li>Python</li></ul>",
+      "pubDate": 1796200000,
+      "expiryDate": 1801400000,
+      "applicationLink": "https://himalayas.app/companies/musterwerk-automation/jobs/ai-automation-engineer-n8n?utm_source=api",
+      "guid": "https://himalayas.app/companies/musterwerk-automation/jobs/ai-automation-engineer-n8n"
+    },
+    {
+      "title": "Freelance Prompt Writer",
+      "excerpt": "Short contract.",
+      "companyName": "Beispiel Labs",
+      "employmentType": "Contractor",
+      "minSalary": null,
+      "maxSalary": null,
+      "currency": "USD",
+      "locationRestrictions": [],
+      "categories": [],
+      "description": "<p>Write prompts for generative AI.</p>",
+      "pubDate": 1796100000,
+      "expiryDate": null,
+      "applicationLink": "https://himalayas.app/companies/beispiel-labs/jobs/freelance-prompt-writer?utm_source=api",
+      "guid": "https://himalayas.app/companies/beispiel-labs/jobs/freelance-prompt-writer"
+    },
+    {
+      "title": "Office Manager",
+      "companyName": "Beispiel Labs",
+      "employmentType": "Full Time",
+      "locationRestrictions": ["Germany"],
+      "description": "<p>Run the office.</p>",
+      "pubDate": 1796100000,
+      "expiryDate": 1801000000,
+      "applicationLink": "https://himalayas.app/companies/beispiel-labs/jobs/office-manager?utm_source=api",
+      "guid": "https://himalayas.app/companies/beispiel-labs/jobs/office-manager"
+    }
+  ]
+}

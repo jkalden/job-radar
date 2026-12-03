@@ -1,11 +1,11 @@
 # Job-Radar – Plan
 
-Stand: 03.12.2026 · Status: **Stufe 0 bis 2 fertig. Stufe 3 (semantischer Abgleich) freigegeben am 02.12.2026: Schritt 2 und 3 fertig, Schritt 1 wartet auf deine Handbewertung, Schritt 4 (Suche und Messung) baue ich erst danach. Vorgezogen, weil sie nicht von den Bewertungen abhängen: Morgenmeldung (gebaut, noch nicht aktiv), Jobicy aus Stufe 9 und Stufe 10 (Marktbeobachtung, Wochenbericht aktiv ab 07.12.).**
+Stand: 03.12.2026 · Status: **Stufe 0 bis 2 fertig. Stufe 3 (semantischer Abgleich) freigegeben am 02.12.2026: Schritt 2 und 3 fertig, Schritt 1 wartet auf deine Handbewertung, Schritt 4 (Suche und Messung) baue ich erst danach. Vorgezogen, weil sie nicht von den Bewertungen abhängen: Morgenmeldung (gebaut, noch nicht aktiv), Jobicy und Himalayas aus Stufe 9 (Himalayas wartet auf einen API-Schlüssel von dir) und Stufe 10 (Marktbeobachtung, Wochenbericht aktiv ab 07.12.). Seit 03.12. sortiert eine Wohnort-Regel Stellen aus, die an andere Länder gebunden sind.**
 
 **Änderung vom 02.12.2026:** Du lernst n8n in einem eigenen Kurs. Ich baue das Projekt ab jetzt vollständig, auch die Workflows. Lernteile und Abfragen sind aus dem Plan gestrichen. Von dir brauche ich nur noch, was nur du tun kannst: Zugänge anlegen, Stellen von Hand bewerten, Ergebnisse prüfen, Freigaben geben.
 
 Stand der Umsetzung:
-- Tagesablauf: 7:00 Arbeitnow (6 Seiten), 7:07 Jobicy (7-Tage-Feed, etwa 17 Seiten, danach Statusabfrage aller offenen Jobicy-Stellen), 7:20 `04 Process New Jobs` (Regeln, Embeddings und Skills für alle neuen Stellen), 7:30 Morgenmeldung (`03 Morning Digest`, noch nicht aktiv), montags 7:45 Wochenbericht (`06 Weekly Report`). Jeder Schritt wird beim Start von n8n nachgeholt, wenn er verpasst wurde. Fehler kommen per Telegram, jeder Abruf steht in `runs`.
+- Tagesablauf: 7:00 Arbeitnow (6 Seiten), 7:07 Jobicy (7-Tage-Feed, etwa 17 Seiten, danach Statusabfrage aller offenen Jobicy-Stellen), 7:12 Himalayas (Stichwortsuche, noch aus), 7:20 `04 Process New Jobs` (abgelaufene Himalayas-Stellen löschen, dann Regeln, Embeddings und Skills für alle neuen Stellen), 7:30 Morgenmeldung (`03 Morning Digest`, noch nicht aktiv), montags 7:45 Wochenbericht (`06 Weekly Report`). Jeder Schritt wird beim Start von n8n nachgeholt, wenn er verpasst wurde. Fehler kommen per Telegram, jeder Abruf steht in `runs`.
 - Die Morgenmeldung nennt bei jeder Stelle die Quelle und zeigt höchstens 30 Stellen der letzten drei Tage („N neue passende Stellen, hier die ersten 30"). Ich aktiviere sie, sobald die hybride Suche die Reihenfolge bestimmt; bis dahin wären es einfach die neuesten.
 - Code, Migrationen und SQL für die Bewertungskette sind gebaut und getestet, aber noch nicht in n8n eingehängt. Die Modellaufrufe sind nur mit erfundenen API-Antworten getestet.
 - Workflows liegen in `workflows/`. `npm run build` setzt den Code-Node-Code ein, `npm run check` prüft das, `npm run import-workflows` spielt sie ein und veröffentlicht sie. n8n führt die *veröffentlichte* Fassung aus; `npm run export-workflows` warnt, wenn gespeicherte und veröffentlichte Fassung auseinanderlaufen.
@@ -53,8 +53,8 @@ Vier Punkte weichen von deiner Vorgabe ab oder schränken sie ein. Die ersten be
 | Bundesagentur | Mail-Benachrichtigung | API nicht erlaubt, siehe 1.1 | keins |
 | Arbeitnow | API, ohne Schlüssel | Link zurück zu Arbeitnow; Zugriff widerrufbar | keins (siehe Stufe 10) |
 | Jobicy | API | Speichern erlaubt; höchstens stündlich, nicht zur vollen Stunde; Quelle nennen; Links bleiben auf Jobicy | eigener Status-Endpunkt |
-| Himalayas | API | Nur in eigenen Apps zeigen; Link zur Quelle; abgelaufene Stellen entfernen | Einzelabruf (410) und Ablaufdatum |
-| Remotive | API | Höchstens 4 Abrufe pro Tag; 24 h Verzögerung; Link zurück, Quelle nennen | fehlt in der Gesamtliste |
+| Himalayas | API, nur Stichwortsuche | Nur in eigenen Apps zeigen; Bewerbungslink unverändert; Quelle nennen und verlinken; abgelaufene Stellen entfernen | wird nicht gemessen: Stellen werden nach Ablauf gelöscht (siehe Stufe 9) |
+| Remotive | – | weggelassen am 03.12. (liefert nur noch 16 Stellen) | – |
 
 Alle Telegram-Nachrichten nennen deshalb die Quelle und verlinken auf die Seite der jeweiligen Börse. Die README bekommt einen Abschnitt „Data sources & attribution".
 
@@ -233,11 +233,11 @@ Reihenfolge, damit die Messung nicht nachträglich an die Suche angepasst wird:
 ### Stufe 9 – Weitere APIs und Duplikate über Quellen hinweg (1–2 Sitzungen, Jobicy fertig)
 
 **Stand 02.12.:** Jobicy ist angeschlossen (Bedingungen am 02.12. neu gelesen: Speichern, Verarbeiten und KI-Bewertung sind ausdrücklich erlaubt; Quelle nennen und verlinken; höchstens stündlich, nie zur Minute 00). Erster Lauf: 1.629 Stellen, 577 im Marktausschnitt, 4 davon als dieselbe Stelle wie bei Arbeitnow erkannt. Offen, mit Entscheidung von dir:
-- **Remotive:** Die freie Schnittstelle liefert inzwischen nur noch 16 Stellen, unabhängig von Kategorie oder Suchwort, dazu 24 Stunden Verzögerung. Vorschlag: weglassen.
-- **Himalayas:** Die API-Seite erlaubt die Anzeige „nur auf Seiten und in Apps, die du betreibst", und die Nutzungsbedingungen verbieten einem persönlichen Agenten, Daten „in bulk" zu sammeln. Ob eine private Telegram-Nachricht und eine Marktstatistik darunter fallen, steht dort nicht. Vorschlag: nur die Suche mit unseren Stichwörtern nutzen (kein Abzug des ganzen Feeds), oder vorher bei Himalayas nachfragen.
-- **Wohnort-Beschränkung:** Bei Jobicy sind viele Remote-Stellen auf ein Land beschränkt (227 von 577 nur „USA"). Vorschlag: eine Regel, die Stellen aussortiert, deren Ortsangabe weder Deutschland, Europa/EU/EMEA noch „Anywhere/Worldwide" nennt.
+- **Remotive:** weggelassen (deine Entscheidung vom 03.12.). Die freie Schnittstelle liefert nur noch 16 Stellen, mit 24 Stunden Verzögerung.
+- **Himalayas:** nur die Suche mit unseren Stichwörtern (deine Entscheidung vom 03.12.), gebaut als `07 Fetch Himalayas` um 7:12: 12 Suchbegriffe aus `config/scope.json`, gefiltert auf Stellen, die in Deutschland offen sind, je Suche höchstens die 60 neuesten. Die Bedingungen (am 03.12. gelesen) verlangen, abgelaufene Stellen zu entfernen. Deshalb löscht `04 Process New Jobs` sie täglich nach ihrem Ablaufdatum, und Himalayas bleibt aus der Marktstatistik heraus (sonst schrumpften alte Wochen nachträglich). Erster Testlauf: 333 Stellen im Marktausschnitt, 228 davon bestehen die Regeln. **Ohne Schlüssel bricht Himalayas nach wenigen Anfragen mit „Rate limit“ ab.** Der Workflow ist deshalb aus, bis du einen kostenlosen API-Schlüssel angelegt hast; danach hänge ich ihn ein und schalte ihn an.
+- **Wohnort-Regel:** gebaut (deine Entscheidung vom 03.12.). Eine Stelle fällt heraus, wenn ihr Ort ein Land oder eine Stadt aus der Ausland-Liste nennt und nichts aus der Inland-Liste (Deutschland, deutsche Städte und Länder, Europa/EU/EMEA, DACH, weltweit). Ein Ort, den die Listen nicht kennen, bleibt drin. Beide Listen stehen in `config/criteria.json`. Wirkung: 715 bisher bestandene Stellen fallen heraus (USA 179, London 80, Amsterdam 47, …), es bleiben 226. `npm run rules:recheck` wendet geänderte Kriterien auf schon geprüfte Stellen an (nur solche ohne Modellbewertung). Von der alten Stichprobe wären 23 der 30 Stellen herausgefallen; da noch nichts bewertet war, habe ich neu gezogen (30 aus 226, die alte Liste liegt daneben in `private/`). Himalayas-Stellen sind nicht in der Stichprobe, weil sie nach Ablauf gelöscht werden müssen.
 
-**Ergebnis:** Jobicy, Himalayas und Remotive sind angeschlossen (Abruf-Regeln je Quelle, z. B. Remotive höchstens 4-mal täglich). Dieselbe Stelle aus zwei Quellen ergibt eine Zeile in `jobs` und zwei in `job_sources`.
+**Ergebnis:** Jobicy und Himalayas sind angeschlossen (Abruf-Regeln je Quelle). Dieselbe Stelle aus zwei Quellen ergibt eine Zeile in `jobs` und zwei in `job_sources`.
 
 - **Fertig, wenn:** die Testfälle für Duplikate grün sind und eine Stichprobe echter Daten keine offensichtlichen Fehlverschmelzungen zeigt.
 
@@ -252,7 +252,7 @@ Reihenfolge, damit die Messung nicht nachträglich an die Suche angepasst wird:
 
 **Ergebnis:** Stellen aus API-Quellen werden als „verschwunden" markiert. Montags kommt ein Bericht per Telegram: neue Stellen pro Woche und Quelle, mittlere Online-Dauer, Anteil remote, häufigste Skills, Verlauf über die Wochen.
 
-- **Regel für „verschwunden":** Nur der Status der Quelle zählt (Jobicy, später Himalayas), nicht das Fehlen in der Liste. Wenn dein Rechner eine Woche aus war, verschwindet dadurch nichts.
+- **Regel für „verschwunden":** Nur der Status der Quelle zählt (Jobicy), nicht das Fehlen in der Liste. Wenn dein Rechner eine Woche aus war, verschwindet dadurch nichts.
 - **Fertig, wenn:** der Bericht mit echten Daten kommt und jede Zahl darin auf eine nachlesbare SQL-Sicht zurückgeht.
 
 ### Stufe 11 – Veröffentlichung (1 Sitzung)
@@ -299,5 +299,5 @@ Kein Rätselraten bei Wichtigem, aber diese Standardwerte habe ich gesetzt. Sag 
 - Arbeitnow, Bedingungen: https://arbeitnow.com/terms
 - Jobicy, API und Bedingungen: https://jobicy.com/jobs-rss-feed
 - Himalayas, API und Bedingungen: https://himalayas.app/api
-- Remotive, API und Bedingungen: https://github.com/remotive-com/remote-jobs-api
+- Himalayas, Nutzungsbedingungen (API-Abschnitt): https://himalayas.app/terms
 - Adzuna, Bedingungen: https://developer.adzuna.com/docs/terms_of_service

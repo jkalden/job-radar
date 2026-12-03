@@ -76,3 +76,14 @@ test('a typo in the criteria fails instead of silently disabling a rule', () => 
   assert.equal(createRules({})(job()).outcome, 'rules_passed');
   assert.equal(createRules(undefined)(job()).outcome, 'rules_passed');
 });
+
+test('location: rejects only postings tied to places elsewhere', () => {
+  const outcome = (location) => check(job({ location })).outcome;
+  for (const location of ['USA', 'Canada, USA', 'United Kingdom - Remote', 'Hybrid London', 'Paris, Île-de-France, France', 'Zürich', 'LATAM', 'Amsterdam; Eindhoven']) {
+    assert.equal(outcome(location), 'rules_rejected', location);
+  }
+  for (const location of ['Germany', 'München, Bayern, Deutschland', 'Berlin', 'Germany, Ireland, Spain, Sweden, UK', 'EMEA, USA', 'Remote (Europe)', 'Anywhere', 'Remote', 'Neno HQ', 'Worms', '', null]) {
+    assert.equal(outcome(location), 'rules_passed', String(location));
+  }
+  assert.deepEqual(check(job({ location: 'Canada, USA' })).reasons, [{ rule: 'location', detail: 'usa, canada' }]);
+});

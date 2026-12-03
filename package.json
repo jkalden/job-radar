@@ -18,6 +18,7 @@
     "scan:staged": "node scripts/scan.mjs --staged",
     "labels:sample": "node scripts/sample-labels.mjs sample",
     "labels:freeze": "node scripts/sample-labels.mjs freeze",
-    "model:download": "node scripts/download-model.mjs"
+    "model:download": "node scripts/download-model.mjs",
+    "rules:recheck": "node scripts/recheck-rules.mjs"
   }
 }

@@ -61,6 +61,7 @@ task runner provides (no `URL`, no `require`).
 npm run build                 # bundle Code node code into dist/ and workflows/
 npm run import-workflows      # import workflows/ into the running n8n, publish the active ones
 npm run export-workflows      # export the project workflows from n8n back into workflows/
+npm run rules:recheck         # apply changed criteria to jobs only the rules have judged (-- --apply writes)
 ```
 
 Workflows are stored without local ids: credentials and the error workflow are
@@ -95,6 +96,7 @@ repository.
 |---|---|---|
 | [Arbeitnow](https://www.arbeitnow.com) | Job Board API, newest 6 pages once a day | Link back to Arbeitnow |
 | [Jobicy](https://jobicy.com) | Jobs API and its batch status endpoint, once a day at minute 07 | Credit Jobicy with a link to the listing; at most hourly, never at minute 00 |
+| [Himalayas](https://himalayas.app) | Search API with a short keyword list (never the whole feed), jobs open in Germany, once a day | Name and link Himalayas; keep its application link unchanged; show jobs only in apps you operate; remove jobs once they expire, so they are deleted after their expiry date and stay out of the market statistics |
 
 ## Market tracking
 

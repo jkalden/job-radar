@@ -98,6 +98,37 @@ $$;
 
 
 --
+-- Name: remove_expired_postings(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.remove_expired_postings() RETURNS TABLE(postings_removed integer, jobs_removed integer)
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_job_ids bigint[];
+  v_jobs integer;
+BEGIN
+  WITH removed AS (
+    DELETE FROM job_sources js
+    USING sources s
+    WHERE s.id = js.source_id
+      AND s.remove_expired
+      AND COALESCE(js.expires_at, COALESCE(js.posted_at, js.first_seen_at) + interval '60 days') < now()
+    RETURNING js.job_id
+  )
+  SELECT array_agg(job_id) INTO v_job_ids FROM removed;
+
+  DELETE FROM jobs j
+  WHERE j.id = ANY (COALESCE(v_job_ids, '{}'))
+    AND NOT EXISTS (SELECT 1 FROM job_sources o WHERE o.job_id = j.id);
+  GET DIAGNOSTICS v_jobs = ROW_COUNT;
+
+  RETURN QUERY SELECT COALESCE(cardinality(v_job_ids), 0), v_jobs;
+END
+$$;
+
+
+--
 -- Name: upsert_job(jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -147,14 +178,16 @@ BEGIN
     UPDATE jobs j SET last_seen_at = now(), gone_at = NULL WHERE j.id = v_job_id;
   END IF;
 
-  INSERT INTO job_sources (job_id, source_id, source_job_id, url, posted_at)
-  VALUES (v_job_id, job->>'source', job->>'source_job_id', job->>'url', (job->>'posted_at')::timestamptz)
+  INSERT INTO job_sources (job_id, source_id, source_job_id, url, posted_at, expires_at)
+  VALUES (v_job_id, job->>'source', job->>'source_job_id', job->>'url', (job->>'posted_at')::timestamptz,
+          (job->>'expires_at')::timestamptz)
   ON CONFLICT (source_id, source_job_id) DO UPDATE
     SET last_seen_at = now(),
         gone_at = NULL,
         tracking_ended_at = NULL,
         url = EXCLUDED.url,
-        posted_at = COALESCE(job_sources.posted_at, EXCLUDED.posted_at);
+        posted_at = COALESCE(job_sources.posted_at, EXCLUDED.posted_at),
+        expires_at = EXCLUDED.expires_at;
 
   RETURN QUERY SELECT v_job_id, v_is_new;
 END
@@ -272,6 +305,7 @@ CREATE TABLE public.job_sources (
     posted_at timestamp with time zone,
     status_checked_at timestamp with time zone,
     tracking_ended_at timestamp with time zone,
+    expires_at timestamp with time zone,
     CONSTRAINT job_sources_check CHECK ((last_seen_at >= first_seen_at))
 );
 
@@ -349,6 +383,8 @@ CREATE TABLE public.sources (
     gone_signal text NOT NULL,
     homepage_url text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    in_market_stats boolean DEFAULT true NOT NULL,
+    remove_expired boolean DEFAULT false NOT NULL,
     CONSTRAINT sources_gone_signal_check CHECK ((gone_signal = ANY (ARRAY['missing_from_list'::text, 'status_endpoint'::text, 'none'::text]))),
     CONSTRAINT sources_kind_check CHECK ((kind = ANY (ARRAY['api'::text, 'mail'::text])))
 );
@@ -369,7 +405,8 @@ CREATE VIEW public.market_postings AS
      JOIN public.sources s ON ((s.id = js.source_id)))
      CROSS JOIN ( SELECT app_settings.value
            FROM public.app_settings
-          WHERE (app_settings.key = 'timezone'::text)) tz);
+          WHERE (app_settings.key = 'timezone'::text)) tz)
+  WHERE s.in_market_stats;
 
 
 --
@@ -905,4 +942,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261202120000'),
     ('20261202140000'),
     ('20261202160000'),
-    ('20261203100000');
+    ('20261203100000'),
+    ('20261203140000');

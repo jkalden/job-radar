@@ -51,5 +51,22 @@
     "mechatronik*",
     "gebäudeautomation",
     "building automation"
-  ]
+  ],
+  "himalayas_search": {
+    "country": "DE",
+    "queries": [
+      "n8n",
+      "make.com",
+      "zapier",
+      "power automate",
+      "ai automation",
+      "automation engineer",
+      "workflow automation",
+      "llm",
+      "generative ai",
+      "ai engineer",
+      "prompt engineer",
+      "rpa"
+    ]
+  }
 }
