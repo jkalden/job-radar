@@ -46,6 +46,8 @@ function jobBlock(job, number) {
     truncate(job.location, 80),
     REMOTE_LABELS[job.remote_model],
     EMPLOYMENT_LABELS[job.employment_type],
+    // Source terms ask for attribution: every posting names where it came from.
+    job.source_name ? `via ${truncate(job.source_name, 40)}` : null,
   ].filter(Boolean);
 
   const lines = [`<b>${number}. ${heading}</b>`];
@@ -63,12 +65,15 @@ function jobBlock(job, number) {
  * Morning digest. Returns one or more message texts; a long list is split
  * between postings. With no jobs it still returns a message: silence in the
  * morning should mean "something is broken", not "nothing new".
+ * `total` is the number of candidates when only the first ones are listed.
  */
-export function formatDigest({ dateLabel, jobs }) {
+export function formatDigest({ dateLabel, jobs, total = jobs.length }) {
   const title = `Job-Radar · ${escapeHtml(truncate(dateLabel, 40))}`;
   if (jobs.length === 0) return [`<b>${title}</b>\nKeine neuen passenden Stellen.`];
 
-  const summary = jobs.length === 1 ? '1 neue passende Stelle' : `${jobs.length} neue passende Stellen`;
+  const count = Number.isInteger(total) && total > jobs.length ? total : jobs.length;
+  const noun = count === 1 ? 'neue passende Stelle' : 'neue passende Stellen';
+  const summary = count > jobs.length ? `${count} ${noun}, hier die ersten ${jobs.length}` : `${count} ${noun}`;
   const groups = [[]];
   let length = 0;
   jobs.forEach((job, index) => {

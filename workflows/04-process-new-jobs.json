@@ -1,0 +1,529 @@
+{
+  "name": "04 Process New Jobs",
+  "active": true,
+  "nodes": [
+    {
+      "id": "ef90487a-4d74-4f99-8371-f62bc31b0a48",
+      "name": "Run by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "937b7676-5e57-4699-9bf9-6a36f1330075",
+      "name": "After the fetches",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        192
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7,
+              "triggerAtMinute": 20
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "91c331e5-7c61-4ade-9ad2-351b85b9f4f0",
+      "name": "Instance started",
+      "type": "n8n-nodes-base.n8nTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        384
+      ],
+      "parameters": {
+        "events": [
+          "init"
+        ]
+      }
+    },
+    {
+      "id": "e9fd0ab3-6757-4755-93b0-0b29f063dc5d",
+      "name": "Wait for fetches",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        384
+      ],
+      "webhookId": "8a419895-a70e-4ad5-bf52-f306f7e05641",
+      "parameters": {
+        "amount": 5,
+        "unit": "minutes"
+      }
+    },
+    {
+      "id": "37c73b1b-c2fa-4728-96d2-eeca9362e5b0",
+      "name": "Start",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        448,
+        192
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "49d5e7f7-742b-4d71-91e5-958d1a3cc721",
+      "name": "Read criteria file",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "fileSelector": "/config/criteria.json",
+        "options": {}
+      }
+    },
+    {
+      "id": "e5fbfe17-feb8-45ea-a9f1-a3b8575702d2",
+      "name": "Criteria config",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        96
+      ],
+      "parameters": {
+        "operation": "fromJson",
+        "options": {}
+      }
+    },
+    {
+      "id": "a72a3670-d967-4145-b1ea-0859158259ce",
+      "name": "Jobs to evaluate",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1120,
+        96
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT j.id AS job_id,\n       j.title,\n       j.company,\n       j.location,\n       j.remote_model,\n       j.employment_type,\n       j.salary_min,\n       j.salary_max,\n       j.salary_currency,\n       j.salary_period,\n       j.description\nFROM jobs j\nWHERE NOT EXISTS (SELECT 1 FROM evaluations e WHERE e.job_id = j.id)\nORDER BY j.id;",
+        "options": {}
+      }
+    },
+    {
+      "id": "aca2a07a-2331-46e4-b159-1ca50971858b",
+      "name": "Apply rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        96
+      ],
+      "parameters": {
+        "jsCode": "// Generated from src/nodes/apply-rules.js by `npm run build`.\n// Do not edit here: change the files under src/ and build again.\n\n// ---- src/lib/text.js\nconst __src_lib_text = (() => {\n// Text helpers shared by the normalizers. Pure functions, no n8n globals.\n\nconst NAMED_ENTITIES = new Map([\n  ['amp', '&'],\n  ['lt', '<'],\n  ['gt', '>'],\n  ['quot', '\"'],\n  ['apos', \"'\"],\n  ['nbsp', ' '],\n  ['auml', '\\u00e4'],\n  ['ouml', '\\u00f6'],\n  ['uuml', '\\u00fc'],\n  ['Auml', '\\u00c4'],\n  ['Ouml', '\\u00d6'],\n  ['Uuml', '\\u00dc'],\n  ['szlig', '\\u00df'],\n  ['euro', '\\u20ac'],\n  ['ndash', '\\u2013'],\n  ['mdash', '\\u2014'],\n  ['hellip', '\\u2026'],\n]);\n\n/** Collapses all whitespace to single spaces. Non-strings become ''. */\nfunction squash(value) {\n  return typeof value === 'string' ? value.replace(/\\s+/g, ' ').trim() : '';\n}\n\n/** Decodes numeric entities and the named ones that show up in job postings. One pass only. */\nfunction decodeEntities(text) {\n  return text.replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (match, body) => {\n    if (body[0] !== '#') return NAMED_ENTITIES.get(body) ?? match;\n    const code = /^#x/i.test(body) ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);\n    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;\n  });\n}\n\n/**\n * Turns an HTML job description into plain text with line breaks.\n * This is not a sanitizer: the result is only ever used as plain text\n * (keyword matching, model input), never rendered as HTML.\n */\nfunction htmlToText(html) {\n  if (typeof html !== 'string') return '';\n  const text = html\n    .replace(/<(script|style)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, ' ')\n    .replace(/<!--[\\s\\S]*?-->/g, ' ')\n    .replace(/<li\\b[^>]*>/gi, '\\n- ')\n    .replace(/<\\/?(p|div|br|h[1-6]|ul|ol|li|tr|table|section|article|header|footer|blockquote)\\b[^>]*>/gi, '\\n')\n    .replace(/<[^>]+>/g, ' ');\n  return decodeEntities(text)\n    .replace(/[^\\S\\n]+/g, ' ')\n    .replace(/ ?\\n ?/g, '\\n')\n    .replace(/\\n{3,}/g, '\\n\\n')\n    .trim();\n}\n\n/**\n * Lowercases and reduces text to plain ASCII-like letters for comparisons:\n * \"M\\u00fcller\" and \"Mueller\" become the same, accents are dropped.\n */\nfunction fold(value) {\n  return squash(value)\n    .normalize('NFC')\n    .toLowerCase()\n    .replace(/\\u00e4/g, 'ae')\n    .replace(/\\u00f6/g, 'oe')\n    .replace(/\\u00fc/g, 'ue')\n    .replace(/\\u00df/g, 'ss')\n    .normalize('NFKD')\n    .replace(/\\p{M}/gu, '');\n}\nreturn { squash, decodeEntities, htmlToText, fold };\n})();\n\n// ---- src/lib/keywords.js\nconst __src_lib_keywords = (() => {\nconst { fold, squash } = __src_lib_text;\n// Keyword matching on whole words, used for the market scope and later for\n// the rules and the skill tagger.\n//\n//   \"ki\"               matches \"KI-Entwickler\", not \"Kiel\"\n//   \"automatisier*\"    matches any word that starts with it\n//   \"*automatisierung\" matches any word that ends with it (\"Prozessautomatisierung\")\n//   \"prompt engineer\"  also matches \"Prompt-Engineer\"\n//\n// Matching ignores case, umlaut spelling and accents (see fold in text.js).\n\nconst WORD_CHAR = '[\\\\p{L}\\\\p{N}]';\n\nfunction escapeRegex(text) {\n  return text.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n}\n\nfunction compile(keyword) {\n  const raw = squash(keyword);\n  const core = fold(raw.replace(/^\\*+|\\*+$/g, ''));\n  const parts = core.split(/[\\s-]+/).filter(Boolean).map(escapeRegex);\n  if (parts.length === 0) return null;\n  const left = raw.startsWith('*') ? '' : `(?<!${WORD_CHAR})`;\n  const right = raw.endsWith('*') ? '' : `(?!${WORD_CHAR})`;\n  return { keyword: raw, pattern: new RegExp(left + parts.join('[\\\\s-]+') + right, 'u') };\n}\n\n/**\n * Compiles a keyword list once and returns a function that lists the\n * keywords found in a text, in the order of the list.\n */\nfunction createMatcher(keywords) {\n  const compiled = (Array.isArray(keywords) ? keywords : []).map(compile).filter(Boolean);\n  return (text) => {\n    const folded = fold(text);\n    return compiled.filter(({ pattern }) => pattern.test(folded)).map(({ keyword }) => keyword);\n  };\n}\nreturn { createMatcher };\n})();\n\n// ---- src/lib/rules.js\nconst __src_lib_rules = (() => {\nconst { createMatcher } = __src_lib_keywords;\n// Fixed rules: the free first step of the scoring chain. They only reject\n// what is clearly outside the criteria. \"unknown\" never rejects: a posting\n// that does not say whether it is remote goes on to the model.\n//\n// Criteria come from config/criteria.json (see config/criteria.example.json).\n\nconst EMPLOYMENT_TYPES = ['permanent', 'fixed_term', 'freelance', 'internship', 'working_student', 'other', 'unknown'];\nconst REMOTE_MODELS = ['remote', 'hybrid', 'onsite', 'unknown'];\n\nfunction checkedList(criteria, key, allowed) {\n  const list = criteria?.[key] ?? [];\n  if (!Array.isArray(list)) throw new Error(`criteria.${key} must be a list`);\n  const unknown = list.filter((value) => !allowed.includes(value));\n  // A typo here would silently switch a rule off.\n  if (unknown.length > 0) throw new Error(`criteria.${key}: unknown value(s) ${unknown.join(', ')}. Allowed: ${allowed.join(', ')}`);\n  return new Set(list);\n}\n\n/**\n * Compiles the criteria once and returns a function\n * job -> { outcome: 'rules_rejected' | 'rules_passed', reasons: [{ rule, detail }] }.\n * All matching rules are reported, not just the first.\n */\nfunction createRules(criteria) {\n  const rejectEmployment = checkedList(criteria, 'reject_employment_types', EMPLOYMENT_TYPES);\n  const rejectRemote = checkedList(criteria, 'reject_remote_models', REMOTE_MODELS);\n  const excludedInTitle = createMatcher(criteria?.exclude_title_keywords);\n  const excludedInText = createMatcher(criteria?.exclude_text_keywords);\n  const salaryMin = criteria?.salary_min_eur_per_year ?? null;\n  if (salaryMin !== null && !Number.isFinite(salaryMin)) throw new Error('criteria.salary_min_eur_per_year must be a number');\n\n  return (job) => {\n    const reasons = [];\n    const title = job.title ?? '';\n\n    if (rejectEmployment.has(job.employment_type)) reasons.push({ rule: 'employment_type', detail: job.employment_type });\n    if (rejectRemote.has(job.remote_model)) reasons.push({ rule: 'remote_model', detail: job.remote_model });\n    for (const keyword of excludedInTitle(title)) reasons.push({ rule: 'title_keyword', detail: keyword });\n    for (const keyword of excludedInText(`${title} ${job.description ?? ''}`)) reasons.push({ rule: 'text_keyword', detail: keyword });\n\n    // Only a stated yearly EUR maximum below the minimum is \"clearly too low\".\n    const salaryMax = Number(job.salary_max);\n    if (salaryMin !== null && job.salary_max != null && job.salary_period === 'year' && job.salary_currency === 'EUR' && salaryMax < salaryMin) {\n      reasons.push({ rule: 'salary', detail: `max ${salaryMax} < ${salaryMin}` });\n    }\n\n    return { outcome: reasons.length > 0 ? 'rules_rejected' : 'rules_passed', reasons };\n  };\n}\nreturn { createRules };\n})();\n\n// ---- src/nodes/apply-rules.js\nconst __src_nodes_apply_rules = (() => {\nconst { createRules } = __src_lib_rules;\n// Code node \"Apply rules\". Mode: Run Once for All Items.\n//\n// Input:  one item per job that has no evaluation yet (db/queries/jobs-to-evaluate.sql).\n// Needs:  a node named \"Criteria config\" (\"Extract from File\", JSON) whose first\n//         item holds config/criteria.json under `data`.\n// Output: one item per job: { job_id, outcome, rule_reasons }.\n\nfunction run() {\n  const check = createRules($('Criteria config').first().json.data);\n  return $input\n    .all()\n    .filter((item) => item.json.job_id != null) // \"Always Output Data\" sends one empty item when there are no jobs\n    .map((item) => {\n      const { outcome, reasons } = check(item.json);\n      return { json: { job_id: item.json.job_id, outcome, rule_reasons: reasons } };\n    });\n}\nreturn { run };\n})();\n\nreturn __src_nodes_apply_rules.run();\n"
+      }
+    },
+    {
+      "id": "832732d1-73f0-47c9-b641-40352687d5ab",
+      "name": "Save rule result",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1568,
+        96
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO evaluations (job_id, outcome, rule_reasons)\nVALUES ($1::bigint, $2, $3::jsonb)\nON CONFLICT (job_id) DO NOTHING\nRETURNING job_id, outcome;",
+        "options": {
+          "queryReplacement": "={{ $json.job_id }}, {{ $json.outcome }}, {{ JSON.stringify($json.rule_reasons) }}"
+        }
+      }
+    },
+    {
+      "id": "42e6abcd-fec9-4d9c-9dcc-4f8035a10d47",
+      "name": "Read profile file",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        320
+      ],
+      "parameters": {
+        "fileSelector": "/config/profile.json",
+        "options": {}
+      }
+    },
+    {
+      "id": "3c22438c-409b-4af2-92ad-2e96a61c440e",
+      "name": "Profile config",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        320
+      ],
+      "parameters": {
+        "operation": "fromJson",
+        "options": {}
+      }
+    },
+    {
+      "id": "0f22835b-a139-45f8-8c0c-85405c57df0f",
+      "name": "Embed profile",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        320
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "POST",
+        "url": "http://embedder:8000/embed",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ kind: 'query', texts: [$json.data.query_text] }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "id": "c2713073-d9bf-4055-8c3d-844b1ff8f784",
+      "name": "Save profile",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1344,
+        320
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH saved AS (\n  INSERT INTO search_profiles (model, profile_hash, query_text, search_terms, embedding)\n  VALUES ($1, md5($2 || chr(10) || $3), $2,\n          ARRAY(SELECT jsonb_array_elements_text($3::jsonb)), $4::vector)\n  ON CONFLICT (model, profile_hash) DO NOTHING\n  RETURNING id\n)\nSELECT $1::text AS model, (SELECT count(*) FROM saved)::integer AS profile_changed;",
+        "options": {
+          "queryReplacement": "={{ $json.model }}, {{ $('Profile config').first().json.data.query_text }}, {{ JSON.stringify($('Profile config').first().json.data.search_terms) }}, {{ JSON.stringify($json.vectors[0]) }}"
+        }
+      }
+    },
+    {
+      "id": "dbd199e0-93f7-44d1-9506-eae199bd1e9d",
+      "name": "Jobs to embed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1568,
+        320
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT j.id AS job_id, j.title, j.description\nFROM jobs j\nLEFT JOIN job_search s ON s.job_id = j.id\nWHERE s.job_id IS NULL OR s.model <> $1\nORDER BY j.id\nLIMIT 1000;",
+        "options": {
+          "queryReplacement": "={{ $json.model }}"
+        }
+      }
+    },
+    {
+      "id": "fff3ec9e-6c03-4beb-ba78-d650f96756f5",
+      "name": "Prepare embeddings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// Generated from src/nodes/prepare-embeddings.js by `npm run build`.\n// Do not edit here: change the files under src/ and build again.\n\n// ---- src/lib/text.js\nconst __src_lib_text = (() => {\n// Text helpers shared by the normalizers. Pure functions, no n8n globals.\n\nconst NAMED_ENTITIES = new Map([\n  ['amp', '&'],\n  ['lt', '<'],\n  ['gt', '>'],\n  ['quot', '\"'],\n  ['apos', \"'\"],\n  ['nbsp', ' '],\n  ['auml', '\\u00e4'],\n  ['ouml', '\\u00f6'],\n  ['uuml', '\\u00fc'],\n  ['Auml', '\\u00c4'],\n  ['Ouml', '\\u00d6'],\n  ['Uuml', '\\u00dc'],\n  ['szlig', '\\u00df'],\n  ['euro', '\\u20ac'],\n  ['ndash', '\\u2013'],\n  ['mdash', '\\u2014'],\n  ['hellip', '\\u2026'],\n]);\n\n/** Collapses all whitespace to single spaces. Non-strings become ''. */\nfunction squash(value) {\n  return typeof value === 'string' ? value.replace(/\\s+/g, ' ').trim() : '';\n}\n\n/** Decodes numeric entities and the named ones that show up in job postings. One pass only. */\nfunction decodeEntities(text) {\n  return text.replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (match, body) => {\n    if (body[0] !== '#') return NAMED_ENTITIES.get(body) ?? match;\n    const code = /^#x/i.test(body) ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);\n    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;\n  });\n}\n\n/**\n * Turns an HTML job description into plain text with line breaks.\n * This is not a sanitizer: the result is only ever used as plain text\n * (keyword matching, model input), never rendered as HTML.\n */\nfunction htmlToText(html) {\n  if (typeof html !== 'string') return '';\n  const text = html\n    .replace(/<(script|style)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, ' ')\n    .replace(/<!--[\\s\\S]*?-->/g, ' ')\n    .replace(/<li\\b[^>]*>/gi, '\\n- ')\n    .replace(/<\\/?(p|div|br|h[1-6]|ul|ol|li|tr|table|section|article|header|footer|blockquote)\\b[^>]*>/gi, '\\n')\n    .replace(/<[^>]+>/g, ' ');\n  return decodeEntities(text)\n    .replace(/[^\\S\\n]+/g, ' ')\n    .replace(/ ?\\n ?/g, '\\n')\n    .replace(/\\n{3,}/g, '\\n\\n')\n    .trim();\n}\n\n/**\n * Lowercases and reduces text to plain ASCII-like letters for comparisons:\n * \"M\\u00fcller\" and \"Mueller\" become the same, accents are dropped.\n */\nfunction fold(value) {\n  return squash(value)\n    .normalize('NFC')\n    .toLowerCase()\n    .replace(/\\u00e4/g, 'ae')\n    .replace(/\\u00f6/g, 'oe')\n    .replace(/\\u00fc/g, 'ue')\n    .replace(/\\u00df/g, 'ss')\n    .normalize('NFKD')\n    .replace(/\\p{M}/gu, '');\n}\nreturn { squash, decodeEntities, htmlToText, fold };\n})();\n\n// ---- src/lib/requirements.js\nconst __src_lib_requirements = (() => {\nconst { fold } = __src_lib_text;\n// Cuts the requirements out of a job description, for the semantic search.\n//\n// Descriptions come from htmlToText: headings stand on their own line with a\n// blank line before and after, list items follow a line holding only \"-\".\n// A requirements section starts at a heading such as \"Requirements\",\n// \"Dein Profil\" or \"What we're looking for\" and runs until the next heading\n// that is not about requirements. Without such a heading, the start of the\n// description is used instead.\n\nconst REQUIREMENT_HEADING = new RegExp(\n  [\n    'requirement', 'qualification', 'looking for', 'what you bring', 'you bring', 'who you are',\n    'about you', 'your profile', 'your background', 'your skills', 'skills', 'must[- ]?have',\n    'nice[- ]to[- ]have', \"you'?ll need\", 'you need', 'you have', 'what we need', 'what we expect',\n    'ideal candidate', 'kind of builder', 'experience',\n    'profil', 'anforderung', 'qualifikation', 'mitbring', 'bringst du', 'was du kannst',\n    'was wir erwarten', 'wir erwarten', 'dein hintergrund', 'deine erfahrung', 'kenntnisse',\n    'cherche', 'recherche', 'competences',\n  ].join('|'),\n);\n\n// Headings that contain a requirement word but describe the company.\nconst COMPANY_HEADING = /unternehmensprofil|firmenprofil|company profile|our profile|unser profil/;\n\nconst MAX_HEADING_CHARS = 70;\nconst MAX_MATCH_CHARS = 2000;\n\nfunction headingIndexes(lines) {\n  const result = new Set();\n  lines.forEach((line, i) => {\n    if (!line || line.length > MAX_HEADING_CHARS) return;\n    if (/^[-*\\u2022]$/.test(line) || /[.!?,;]$/.test(line)) return;\n    const before = i === 0 || lines[i - 1] === '';\n    const after = i === lines.length - 1 || lines[i + 1] === '';\n    if (before && after) result.add(i);\n  });\n  return result;\n}\n\n/** Returns { text, found }: the requirements sections, or the start of the description. */\nfunction extractRequirements(description, { maxChars = MAX_MATCH_CHARS } = {}) {\n  const lines = String(description ?? '')\n    .split('\\n')\n    .map((l) => l.trim());\n  const headings = headingIndexes(lines);\n  const parts = [];\n  let inside = false;\n  lines.forEach((line, i) => {\n    if (headings.has(i)) {\n      const folded = fold(line);\n      inside = REQUIREMENT_HEADING.test(folded) && !COMPANY_HEADING.test(folded);\n      if (inside) parts.push(line.replace(/:$/, ''));\n      return;\n    }\n    if (inside && line && !/^[-*\\u2022]$/.test(line)) parts.push(line);\n  });\n  const found = parts.length > 0;\n  const source = found ? parts : lines.filter((l) => l && !/^[-*\\u2022]$/.test(l));\n  return { text: truncate(source.join('\\n'), maxChars), found };\n}\n\n/** Text for the embedding and the full-text index: title plus requirements. */\nfunction buildMatchText(job, options) {\n  const title = String(job.title ?? '').trim();\n  const { text, found } = extractRequirements(job.description, options);\n  const match = [title, text].filter(Boolean).join('\\n');\n  return { match_text: match, fts_text: fold(match), requirements_found: found };\n}\n\nfunction truncate(text, maxChars) {\n  if (text.length <= maxChars) return text;\n  const cut = text.slice(0, maxChars);\n  const lastBreak = Math.max(cut.lastIndexOf('\\n'), cut.lastIndexOf(' '));\n  return (lastBreak > maxChars * 0.8 ? cut.slice(0, lastBreak) : cut).trim();\n}\nreturn { MAX_MATCH_CHARS, extractRequirements, buildMatchText };\n})();\n\n// ---- src/lib/embedding.js\nconst __src_lib_embedding = (() => {\nconst { buildMatchText } = __src_lib_requirements;\n// Prepares jobs for the local embedder and turns its answers into rows for\n// the job_search table. Pure functions, no n8n globals.\n\nconst EMBEDDING_DIM = 384;\nconst DEFAULT_BATCH_SIZE = 32;\n\n/** Groups jobs into requests for the embedder: { rows, texts } per batch. */\nfunction prepareEmbeddingBatches(jobs, { batchSize = DEFAULT_BATCH_SIZE } = {}) {\n  const rows = jobs\n    .filter((job) => job && job.job_id != null)\n    .map((job) => ({ job_id: Number(job.job_id), ...buildMatchText(job) }));\n  const batches = [];\n  for (let start = 0; start < rows.length; start += batchSize) {\n    const slice = rows.slice(start, start + batchSize);\n    batches.push({ rows: slice, texts: slice.map((r) => r.match_text) });\n  }\n  return batches;\n}\n\n/** Checks one embedder response and pairs its vectors with the batch rows. */\nfunction unpackEmbeddings(batch, response) {\n  const vectors = response?.vectors;\n  if (typeof response?.model !== 'string' || !response.model) throw new Error('embedder answer without model name');\n  if (!Array.isArray(vectors) || vectors.length !== batch.rows.length) {\n    throw new Error(`embedder returned ${Array.isArray(vectors) ? vectors.length : 'no'} vectors for ${batch.rows.length} texts`);\n  }\n  return batch.rows.map((row, i) => {\n    const vector = vectors[i];\n    if (!Array.isArray(vector) || vector.length !== EMBEDDING_DIM || !vector.every(Number.isFinite)) {\n      throw new Error(`job ${row.job_id}: vector is not ${EMBEDDING_DIM} finite numbers`);\n    }\n    return { ...row, model: response.model, embedding: `[${vector.join(',')}]` };\n  });\n}\nreturn { EMBEDDING_DIM, DEFAULT_BATCH_SIZE, prepareEmbeddingBatches, unpackEmbeddings };\n})();\n\n// ---- src/nodes/prepare-embeddings.js\nconst __src_nodes_prepare_embeddings = (() => {\nconst { prepareEmbeddingBatches } = __src_lib_embedding;\n// Code node \"Prepare embeddings\". Mode: Run Once for All Items.\n//\n// Input:  one item per job without a search entry (db/queries/jobs-to-embed.sql).\n// Output: one item per embedder request: { rows, texts }.\n\nfunction run() {\n  const jobs = $input.all().map((item) => item.json);\n  return prepareEmbeddingBatches(jobs).map((batch) => ({ json: batch }));\n}\nreturn { run };\n})();\n\nreturn __src_nodes_prepare_embeddings.run();\n"
+      }
+    },
+    {
+      "id": "59a255f0-ba53-430e-b610-b6d98fdff95a",
+      "name": "Embed jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2016,
+        320
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "POST",
+        "url": "http://embedder:8000/embed",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ kind: 'passage', texts: $json.texts }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "id": "2dd288ae-beef-46f7-808e-78e0a61f4d0d",
+      "name": "Unpack embeddings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// Generated from src/nodes/unpack-embeddings.js by `npm run build`.\n// Do not edit here: change the files under src/ and build again.\n\n// ---- src/lib/text.js\nconst __src_lib_text = (() => {\n// Text helpers shared by the normalizers. Pure functions, no n8n globals.\n\nconst NAMED_ENTITIES = new Map([\n  ['amp', '&'],\n  ['lt', '<'],\n  ['gt', '>'],\n  ['quot', '\"'],\n  ['apos', \"'\"],\n  ['nbsp', ' '],\n  ['auml', '\\u00e4'],\n  ['ouml', '\\u00f6'],\n  ['uuml', '\\u00fc'],\n  ['Auml', '\\u00c4'],\n  ['Ouml', '\\u00d6'],\n  ['Uuml', '\\u00dc'],\n  ['szlig', '\\u00df'],\n  ['euro', '\\u20ac'],\n  ['ndash', '\\u2013'],\n  ['mdash', '\\u2014'],\n  ['hellip', '\\u2026'],\n]);\n\n/** Collapses all whitespace to single spaces. Non-strings become ''. */\nfunction squash(value) {\n  return typeof value === 'string' ? value.replace(/\\s+/g, ' ').trim() : '';\n}\n\n/** Decodes numeric entities and the named ones that show up in job postings. One pass only. */\nfunction decodeEntities(text) {\n  return text.replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (match, body) => {\n    if (body[0] !== '#') return NAMED_ENTITIES.get(body) ?? match;\n    const code = /^#x/i.test(body) ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);\n    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;\n  });\n}\n\n/**\n * Turns an HTML job description into plain text with line breaks.\n * This is not a sanitizer: the result is only ever used as plain text\n * (keyword matching, model input), never rendered as HTML.\n */\nfunction htmlToText(html) {\n  if (typeof html !== 'string') return '';\n  const text = html\n    .replace(/<(script|style)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, ' ')\n    .replace(/<!--[\\s\\S]*?-->/g, ' ')\n    .replace(/<li\\b[^>]*>/gi, '\\n- ')\n    .replace(/<\\/?(p|div|br|h[1-6]|ul|ol|li|tr|table|section|article|header|footer|blockquote)\\b[^>]*>/gi, '\\n')\n    .replace(/<[^>]+>/g, ' ');\n  return decodeEntities(text)\n    .replace(/[^\\S\\n]+/g, ' ')\n    .replace(/ ?\\n ?/g, '\\n')\n    .replace(/\\n{3,}/g, '\\n\\n')\n    .trim();\n}\n\n/**\n * Lowercases and reduces text to plain ASCII-like letters for comparisons:\n * \"M\\u00fcller\" and \"Mueller\" become the same, accents are dropped.\n */\nfunction fold(value) {\n  return squash(value)\n    .normalize('NFC')\n    .toLowerCase()\n    .replace(/\\u00e4/g, 'ae')\n    .replace(/\\u00f6/g, 'oe')\n    .replace(/\\u00fc/g, 'ue')\n    .replace(/\\u00df/g, 'ss')\n    .normalize('NFKD')\n    .replace(/\\p{M}/gu, '');\n}\nreturn { squash, decodeEntities, htmlToText, fold };\n})();\n\n// ---- src/lib/requirements.js\nconst __src_lib_requirements = (() => {\nconst { fold } = __src_lib_text;\n// Cuts the requirements out of a job description, for the semantic search.\n//\n// Descriptions come from htmlToText: headings stand on their own line with a\n// blank line before and after, list items follow a line holding only \"-\".\n// A requirements section starts at a heading such as \"Requirements\",\n// \"Dein Profil\" or \"What we're looking for\" and runs until the next heading\n// that is not about requirements. Without such a heading, the start of the\n// description is used instead.\n\nconst REQUIREMENT_HEADING = new RegExp(\n  [\n    'requirement', 'qualification', 'looking for', 'what you bring', 'you bring', 'who you are',\n    'about you', 'your profile', 'your background', 'your skills', 'skills', 'must[- ]?have',\n    'nice[- ]to[- ]have', \"you'?ll need\", 'you need', 'you have', 'what we need', 'what we expect',\n    'ideal candidate', 'kind of builder', 'experience',\n    'profil', 'anforderung', 'qualifikation', 'mitbring', 'bringst du', 'was du kannst',\n    'was wir erwarten', 'wir erwarten', 'dein hintergrund', 'deine erfahrung', 'kenntnisse',\n    'cherche', 'recherche', 'competences',\n  ].join('|'),\n);\n\n// Headings that contain a requirement word but describe the company.\nconst COMPANY_HEADING = /unternehmensprofil|firmenprofil|company profile|our profile|unser profil/;\n\nconst MAX_HEADING_CHARS = 70;\nconst MAX_MATCH_CHARS = 2000;\n\nfunction headingIndexes(lines) {\n  const result = new Set();\n  lines.forEach((line, i) => {\n    if (!line || line.length > MAX_HEADING_CHARS) return;\n    if (/^[-*\\u2022]$/.test(line) || /[.!?,;]$/.test(line)) return;\n    const before = i === 0 || lines[i - 1] === '';\n    const after = i === lines.length - 1 || lines[i + 1] === '';\n    if (before && after) result.add(i);\n  });\n  return result;\n}\n\n/** Returns { text, found }: the requirements sections, or the start of the description. */\nfunction extractRequirements(description, { maxChars = MAX_MATCH_CHARS } = {}) {\n  const lines = String(description ?? '')\n    .split('\\n')\n    .map((l) => l.trim());\n  const headings = headingIndexes(lines);\n  const parts = [];\n  let inside = false;\n  lines.forEach((line, i) => {\n    if (headings.has(i)) {\n      const folded = fold(line);\n      inside = REQUIREMENT_HEADING.test(folded) && !COMPANY_HEADING.test(folded);\n      if (inside) parts.push(line.replace(/:$/, ''));\n      return;\n    }\n    if (inside && line && !/^[-*\\u2022]$/.test(line)) parts.push(line);\n  });\n  const found = parts.length > 0;\n  const source = found ? parts : lines.filter((l) => l && !/^[-*\\u2022]$/.test(l));\n  return { text: truncate(source.join('\\n'), maxChars), found };\n}\n\n/** Text for the embedding and the full-text index: title plus requirements. */\nfunction buildMatchText(job, options) {\n  const title = String(job.title ?? '').trim();\n  const { text, found } = extractRequirements(job.description, options);\n  const match = [title, text].filter(Boolean).join('\\n');\n  return { match_text: match, fts_text: fold(match), requirements_found: found };\n}\n\nfunction truncate(text, maxChars) {\n  if (text.length <= maxChars) return text;\n  const cut = text.slice(0, maxChars);\n  const lastBreak = Math.max(cut.lastIndexOf('\\n'), cut.lastIndexOf(' '));\n  return (lastBreak > maxChars * 0.8 ? cut.slice(0, lastBreak) : cut).trim();\n}\nreturn { MAX_MATCH_CHARS, extractRequirements, buildMatchText };\n})();\n\n// ---- src/lib/embedding.js\nconst __src_lib_embedding = (() => {\nconst { buildMatchText } = __src_lib_requirements;\n// Prepares jobs for the local embedder and turns its answers into rows for\n// the job_search table. Pure functions, no n8n globals.\n\nconst EMBEDDING_DIM = 384;\nconst DEFAULT_BATCH_SIZE = 32;\n\n/** Groups jobs into requests for the embedder: { rows, texts } per batch. */\nfunction prepareEmbeddingBatches(jobs, { batchSize = DEFAULT_BATCH_SIZE } = {}) {\n  const rows = jobs\n    .filter((job) => job && job.job_id != null)\n    .map((job) => ({ job_id: Number(job.job_id), ...buildMatchText(job) }));\n  const batches = [];\n  for (let start = 0; start < rows.length; start += batchSize) {\n    const slice = rows.slice(start, start + batchSize);\n    batches.push({ rows: slice, texts: slice.map((r) => r.match_text) });\n  }\n  return batches;\n}\n\n/** Checks one embedder response and pairs its vectors with the batch rows. */\nfunction unpackEmbeddings(batch, response) {\n  const vectors = response?.vectors;\n  if (typeof response?.model !== 'string' || !response.model) throw new Error('embedder answer without model name');\n  if (!Array.isArray(vectors) || vectors.length !== batch.rows.length) {\n    throw new Error(`embedder returned ${Array.isArray(vectors) ? vectors.length : 'no'} vectors for ${batch.rows.length} texts`);\n  }\n  return batch.rows.map((row, i) => {\n    const vector = vectors[i];\n    if (!Array.isArray(vector) || vector.length !== EMBEDDING_DIM || !vector.every(Number.isFinite)) {\n      throw new Error(`job ${row.job_id}: vector is not ${EMBEDDING_DIM} finite numbers`);\n    }\n    return { ...row, model: response.model, embedding: `[${vector.join(',')}]` };\n  });\n}\nreturn { EMBEDDING_DIM, DEFAULT_BATCH_SIZE, prepareEmbeddingBatches, unpackEmbeddings };\n})();\n\n// ---- src/nodes/unpack-embeddings.js\nconst __src_nodes_unpack_embeddings = (() => {\nconst { unpackEmbeddings } = __src_lib_embedding;\n// Code node \"Unpack embeddings\". Mode: Run Once for All Items.\n//\n// Input:  the answers of \"Embed jobs\", one per request, in request order.\n// Reads:  the requests from \"Prepare embeddings\".\n// Output: one item per request: { rows } ready for db/queries/save-job-search.sql.\n// Fails:  when an answer has the wrong number or size of vectors.\n\nfunction run() {\n  const batches = $('Prepare embeddings').all();\n  const answers = $input.all();\n  if (answers.length !== batches.length) {\n    throw new Error(`${answers.length} embedder answers for ${batches.length} requests`);\n  }\n  return answers.map((answer, i) => ({ json: { rows: unpackEmbeddings(batches[i].json, answer.json) } }));\n}\nreturn { run };\n})();\n\nreturn __src_nodes_unpack_embeddings.run();\n"
+      }
+    },
+    {
+      "id": "c3d817bf-b655-4fc8-8310-c27b6b6464b6",
+      "name": "Save embeddings",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2464,
+        320
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO job_search (job_id, model, match_text, fts_text, requirements_found, embedding)\nSELECT r.job_id, r.model, r.match_text, r.fts_text, r.requirements_found, r.embedding::vector\nFROM jsonb_to_recordset($1::jsonb)\n  AS r (job_id bigint, model text, match_text text, fts_text text, requirements_found boolean, embedding text)\nON CONFLICT (job_id) DO UPDATE\n  SET model = EXCLUDED.model,\n      match_text = EXCLUDED.match_text,\n      fts_text = EXCLUDED.fts_text,\n      requirements_found = EXCLUDED.requirements_found,\n      embedding = EXCLUDED.embedding,\n      created_at = now()\nRETURNING job_id;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json.rows) }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run by hand": {
+      "main": [
+        [
+          {
+            "node": "Start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "After the fetches": {
+      "main": [
+        [
+          {
+            "node": "Start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instance started": {
+      "main": [
+        [
+          {
+            "node": "Wait for fetches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for fetches": {
+      "main": [
+        [
+          {
+            "node": "Start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Read criteria file",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read profile file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read criteria file": {
+      "main": [
+        [
+          {
+            "node": "Criteria config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criteria config": {
+      "main": [
+        [
+          {
+            "node": "Jobs to evaluate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jobs to evaluate": {
+      "main": [
+        [
+          {
+            "node": "Apply rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply rules": {
+      "main": [
+        [
+          {
+            "node": "Save rule result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read profile file": {
+      "main": [
+        [
+          {
+            "node": "Profile config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Profile config": {
+      "main": [
+        [
+          {
+            "node": "Embed profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed profile": {
+      "main": [
+        [
+          {
+            "node": "Save profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save profile": {
+      "main": [
+        [
+          {
+            "node": "Jobs to embed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jobs to embed": {
+      "main": [
+        [
+          {
+            "node": "Prepare embeddings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare embeddings": {
+      "main": [
+        [
+          {
+            "node": "Embed jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed jobs": {
+      "main": [
+        [
+          {
+            "node": "Unpack embeddings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack embeddings": {
+      "main": [
+        [
+          {
+            "node": "Save embeddings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": {
+      "name": "99 Error Report"
+    },
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  }
+}

@@ -1,7 +1,7 @@
--- Is today's morning digest still to be sent? Always returns one row.
--- Used by both triggers of the digest workflow: the schedule and the catch-up
--- on n8n start. "due" is true once the digest time has passed and nothing
--- was recorded for today.
+-- Postgres node "Digest due", first step of 03 Morning Digest (schedule and
+-- catch-up on n8n start). Returns one row when today's digest is still to be
+-- sent: the digest time has passed and nothing is recorded for today.
+-- Returns no row otherwise, so the workflow simply ends.
 WITH local AS (
   SELECT (now() AT TIME ZONE tz.value)::date AS today,
          (now() AT TIME ZONE tz.value)::time AS time_now,
@@ -10,8 +10,8 @@ WITH local AS (
   WHERE tz.key = 'timezone' AND due_at.key = 'digest_time'
 )
 SELECT today::text AS digest_date,
-       to_char(today, 'DD.MM.YYYY') AS digest_date_label,
-       time_now >= digest_time
-         AND NOT EXISTS (SELECT 1 FROM notifications n
-                         WHERE n.kind = 'morning_digest' AND n.period_date = today) AS due
-FROM local;
+       to_char(today, 'DD.MM.YYYY') AS digest_date_label
+FROM local
+WHERE time_now >= digest_time
+  AND NOT EXISTS (SELECT 1 FROM notifications n
+                  WHERE n.kind = 'morning_digest' AND n.period_date = today);

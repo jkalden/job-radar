@@ -86,5 +86,12 @@ exports that still contain pinned data, owner details or literal credentials.
 
 ## Data sources and attribution
 
-To be documented as sources are added. Only sources whose terms permit automated
-access are used; job alert mails are read with a read-only mailbox scope.
+Only sources whose terms permit automated access are used; job alert mails will be
+read with a read-only mailbox scope. Every posting in a Telegram message names its
+source and links to the listing on that source. No job data is stored in this
+repository.
+
+| Source | Access | Terms followed |
+|---|---|---|
+| [Arbeitnow](https://www.arbeitnow.com) | Job Board API, once a day | Link back to Arbeitnow |
+| [Jobicy](https://jobicy.com) | Jobs API, once a day at minute 07 | Credit Jobicy with a link to the listing; at most hourly, never at minute 00 |

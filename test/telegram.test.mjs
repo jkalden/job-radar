@@ -103,3 +103,10 @@ test('error report is short, escaped and free of URL parameters', () => {
   assert.ok(text.length < 800);
   assert.equal(formatError({}), '<b>⚠️ Job-Radar: Fehler</b>\nWorkflow: unbekannt\nNode: unbekannt\nMeldung: keine');
 });
+
+test('digest names the source and says when only the first jobs are listed', () => {
+  const [message] = formatDigest({ dateLabel: 'x', jobs: [job({ source_name: 'Arbeitnow' })], total: 42 });
+  assert.ok(message.includes('42 neue passende Stellen, hier die ersten 1'));
+  assert.ok(message.includes(' · via Arbeitnow'));
+  assert.ok(formatDigest({ dateLabel: 'x', jobs: [job()], total: 1 })[0].includes('1 neue passende Stelle'));
+});
