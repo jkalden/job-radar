@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { formatCount, formatShare, formatWeeklyReport } from '../src/lib/market-report.js';
+
+const data = {
+  iso_week: 49,
+  period_label: '30.11.–06.12.2026',
+  this_week: { week_start: '2026-11-30', new_jobs: 1234, in_several_sources: 8, remote_share: 0.324 },
+  previous_week: { week_start: '2026-11-23', new_jobs: 1000 },
+  trend: [
+    { week_start: '2026-11-23', iso_week: 48, new_jobs: 1000 },
+    { week_start: '2026-11-30', iso_week: 49, new_jobs: 1234 },
+  ],
+  sources: [
+    { source_name: 'Arbeitnow', new_postings: 980, remote_share: 0.078 },
+    { source_name: 'Jobicy <x>', new_postings: 262, remote_share: 1 },
+  ],
+  skills: [{ skill: 'Python', jobs: 300, share: 0.243 }, { skill: 'n8n', jobs: 40, share: 0.032 }],
+  lifetimes: [{ source_name: 'Jobicy <x>', tracked: 589, closed: 12, median_days: null, online_after_14_days: null }],
+  unmeasured_sources: ['Arbeitnow'],
+};
+
+test('number formats', () => {
+  assert.equal(formatCount(1234567), '1.234.567');
+  assert.equal(formatCount('12'), '12');
+  assert.equal(formatCount(null), '0');
+  assert.equal(formatShare(0.243), '24 %');
+  assert.equal(formatShare(null), null);
+});
+
+test('weekly report shows totals, sources, skills, lifetimes and trend', () => {
+  const text = formatWeeklyReport(data);
+  assert.match(text, /^<b>Wochenbericht KW 49<\/b> \(30\.11\.–06\.12\.2026\)/);
+  assert.match(text, /Neue Stellen im Marktausschnitt:<\/b> 1\.234 aus 1\.242 Anzeigen \(Vorwoche 1\.000, \+23 %\)/);
+  assert.match(text, /• Arbeitnow: 980 Anzeigen, davon 8 % remote/);
+  assert.match(text, /• Jobicy &lt;x&gt;: 262 Anzeigen, davon 100 % remote/);
+  assert.match(text, /8 Stellen standen in mehr als einer Quelle/);
+  assert.match(text, /Python 24 % · n8n 3 %/);
+  assert.match(text, /• Jobicy &lt;x&gt;: Median noch nicht erreicht \(12 von 589 beobachteten Stellen geschlossen\)/);
+  assert.match(text, /• Arbeitnow: nicht messbar/);
+  assert.match(text, /KW 48: 1\.000 · KW 49: 1\.234/);
+  assert.ok(!text.includes('<x>'));
+});
+
+test('median and share after 14 days once reached; first week without comparison', () => {
+  const text = formatWeeklyReport({
+    ...data,
+    previous_week: null,
+    trend: [data.trend[1]],
+    lifetimes: [{ source_name: 'Jobicy', tracked: 900, closed: 500, median_days: 12, online_after_14_days: 0.41 }],
+    unmeasured_sources: [],
+  });
+  assert.match(text, /Marktausschnitt:<\/b> 1\.234 aus 1\.242 Anzeigen\n/);
+  assert.match(text, /• Jobicy: Median 12 Tage, nach 14 Tagen noch online: 41 % \(500 von 900/);
+  assert.ok(!text.includes('Verlauf'));
+  assert.ok(!text.includes('nicht messbar'));
+});
+
+test('an empty week still produces a report', () => {
+  const text = formatWeeklyReport({ iso_week: 50, period_label: '07.12.–13.12.2026', this_week: null, sources: [], skills: [], lifetimes: [], unmeasured_sources: [], trend: [] });
+  assert.match(text, /Marktausschnitt:<\/b> 0/);
+  assert.match(text, /keine Angaben/);
+});

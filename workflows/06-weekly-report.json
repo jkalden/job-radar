@@ -1,0 +1,303 @@
+{
+  "name": "06 Weekly Report",
+  "active": true,
+  "nodes": [
+    {
+      "id": "35462610-1e0a-4779-862f-95f116b98539",
+      "name": "Run by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "b2d6fddd-2f82-4ae9-8f6a-fa90922cca89",
+      "name": "Every Monday",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        192
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 7,
+              "triggerAtMinute": 45
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1ac44ddf-e5fc-4360-911f-830f45119880",
+      "name": "Instance started",
+      "type": "n8n-nodes-base.n8nTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        384
+      ],
+      "parameters": {
+        "events": [
+          "init"
+        ]
+      }
+    },
+    {
+      "id": "447385de-eeb1-448c-a017-5c230c749fb7",
+      "name": "Wait for processing",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        384
+      ],
+      "webhookId": "dd721f1f-5127-47fb-9b26-c087124f643d",
+      "parameters": {
+        "amount": 15,
+        "unit": "minutes"
+      }
+    },
+    {
+      "id": "0f35771e-6af1-48de-9a1a-95a5fabd8b82",
+      "name": "Report due",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        448,
+        192
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH local AS (\n  SELECT now() AT TIME ZONE tz.value AS local_now,\n         due.value::time AS report_time,\n         start.value::date AS market_start\n  FROM app_settings tz, app_settings due, app_settings start\n  WHERE tz.key = 'timezone' AND due.key = 'weekly_report_time' AND start.key = 'market_start'\n), report AS (\n  SELECT date_trunc('week', local_now)::date - 7 AS week_start, local_now, report_time, market_start\n  FROM local\n)\nSELECT week_start::text AS week_start\nFROM report\nWHERE (local_now::date > week_start + 7 OR local_now::time >= report_time)\n  AND week_start >= market_start\n  AND NOT EXISTS (SELECT 1 FROM notifications n\n                  WHERE n.kind = 'weekly_report' AND n.period_date = week_start);",
+        "options": {}
+      }
+    },
+    {
+      "id": "94c01d8e-6aab-46b1-a6b9-7ef4cb59f2a4",
+      "name": "Telegram chat",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        672,
+        192
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT value AS chat_id FROM app_settings WHERE key = 'telegram_chat_id';",
+        "options": {}
+      }
+    },
+    {
+      "id": "77129348-345b-4e20-ae36-b065011fb50e",
+      "name": "Report data",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        896,
+        192
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH week AS (\n  SELECT $1::date AS start\n), settings AS (\n  SELECT value::date AS market_start FROM app_settings WHERE key = 'market_start'\n)\nSELECT\n  to_char(w.start, 'IW')::integer AS iso_week,\n  to_char(w.start, 'DD.MM.') || '–' || to_char(w.start + 6, 'DD.MM.YYYY') AS period_label,\n  (SELECT row_to_json(x) FROM market_weekly x WHERE x.week_start = w.start) AS this_week,\n  (SELECT row_to_json(x) FROM market_weekly x\n   WHERE x.week_start = w.start - 7 AND x.week_start >= s.market_start) AS previous_week,\n  (SELECT COALESCE(json_agg(x ORDER BY x.week_start), '[]')\n   FROM (SELECT week_start, iso_week, new_jobs FROM market_weekly\n         WHERE week_start BETWEEN greatest(s.market_start, w.start - 49) AND w.start) x) AS trend,\n  (SELECT COALESCE(json_agg(x ORDER BY x.new_postings DESC, x.source_name), '[]')\n   FROM market_weekly_sources x WHERE x.week_start = w.start) AS sources,\n  (SELECT COALESCE(json_agg(x ORDER BY x.jobs DESC, x.skill), '[]')\n   FROM (SELECT skill, jobs, share FROM market_weekly_skills\n         WHERE week_start = w.start ORDER BY jobs DESC, skill LIMIT 10) x) AS skills,\n  (SELECT COALESCE(json_agg(x ORDER BY x.source_name), '[]') FROM market_lifetime_summary x) AS lifetimes,\n  (SELECT COALESCE(json_agg(src.name ORDER BY src.name), '[]')\n   FROM sources src\n   WHERE src.gone_signal = 'none'\n     AND EXISTS (SELECT 1 FROM market_postings p WHERE p.source_id = src.id AND p.week_start = w.start)) AS unmeasured_sources\nFROM week w, settings s;",
+        "options": {
+          "queryReplacement": "={{ $('Report due').first().json.week_start }}"
+        }
+      }
+    },
+    {
+      "id": "6eea2494-9988-4a4f-b1f5-79ed97d700cd",
+      "name": "Format report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        192
+      ],
+      "parameters": {
+        "jsCode": "// Generated from src/nodes/format-weekly-report.js by `npm run build`.\n// Do not edit here: change the files under src/ and build again.\n\n// ---- src/lib/telegram.js\nconst __src_lib_telegram = (() => {\n// Builds Telegram messages (parse_mode \"HTML\"). Everything that comes from a\n// posting, a model or an error is untrusted text: it is escaped and shortened\n// here, and links are only taken from the stored URL.\n\nconst MAX_MESSAGE_LENGTH = 4000; // Telegram allows 4096\nconst MAX_LINK_LENGTH = 1500;\n\nconst REMOTE_LABELS = { remote: 'remote', hybrid: 'hybrid', onsite: 'vor Ort' };\nconst EMPLOYMENT_LABELS = {\n  permanent: 'Festanstellung',\n  fixed_term: 'befristet',\n  freelance: 'freiberuflich',\n  internship: 'Praktikum',\n  working_student: 'Werkstudent',\n};\n\nfunction escapeHtml(value) {\n  return String(value ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;');\n}\n\n/** Shortens to at most `max` characters, on one line. */\nfunction truncate(value, max) {\n  const text = String(value ?? '').replace(/\\s+/g, ' ').trim();\n  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}\\u2026`;\n}\n\n/**\n * Cuts query string and fragment off every URL in a text. Error messages can\n * quote request URLs, and links from alert mails carry tracking or login tokens.\n */\nfunction redactUrls(value) {\n  return String(value ?? '').replace(/(https?:\\/\\/[^\\s?#\"'<>]+)[?#][^\\s\"'<>]*/gi, '$1?\\u2026');\n}\n\nfunction jobBlock(job, number) {\n  const title = escapeHtml(truncate(job.title, 150) || '(ohne Titel)');\n  const url = typeof job.url === 'string' && /^https?:\\/\\//i.test(job.url) && job.url.length <= MAX_LINK_LENGTH ? job.url : null;\n  const heading = url ? `<a href=\"${escapeHtml(url)}\">${title}</a>` : title;\n\n  const facts = [\n    truncate(job.company, 80),\n    truncate(job.location, 80),\n    REMOTE_LABELS[job.remote_model],\n    EMPLOYMENT_LABELS[job.employment_type],\n    // Source terms ask for attribution: every posting names where it came from.\n    job.source_name ? `via ${truncate(job.source_name, 40)}` : null,\n  ].filter(Boolean);\n\n  const lines = [`<b>${number}. ${heading}</b>`];\n  if (facts.length > 0) lines.push(escapeHtml(facts.join(' \\u00b7 ')));\n  // From stage 3 on: fit and reason come from the model, so the reason is escaped like any posting text.\n  const fit = Number(job.fit);\n  if (Number.isInteger(fit) && fit >= 1 && fit <= 10) {\n    const reason = truncate(job.reason, 300);\n    lines.push(`Passung ${fit}/10${reason ? ` \\u2013 ${escapeHtml(reason)}` : ''}`);\n  }\n  return lines.join('\\n');\n}\n\n/**\n * Morning digest. Returns one or more message texts; a long list is split\n * between postings. With no jobs it still returns a message: silence in the\n * morning should mean \"something is broken\", not \"nothing new\".\n * `total` is the number of candidates when only the first ones are listed.\n */\nfunction formatDigest({ dateLabel, jobs, total = jobs.length }) {\n  const title = `Job-Radar \\u00b7 ${escapeHtml(truncate(dateLabel, 40))}`;\n  if (jobs.length === 0) return [`<b>${title}</b>\\nKeine neuen passenden Stellen.`];\n\n  const count = Number.isInteger(total) && total > jobs.length ? total : jobs.length;\n  const noun = count === 1 ? 'neue passende Stelle' : 'neue passende Stellen';\n  const summary = count > jobs.length ? `${count} ${noun}, hier die ersten ${jobs.length}` : `${count} ${noun}`;\n  const groups = [[]];\n  let length = 0;\n  jobs.forEach((job, index) => {\n    const block = jobBlock(job, index + 1);\n    if (groups.at(-1).length > 0 && length + block.length + 2 > MAX_MESSAGE_LENGTH - 200) {\n      groups.push([]);\n      length = 0;\n    }\n    groups.at(-1).push(block);\n    length += block.length + 2;\n  });\n\n  return groups.map((blocks, index) => {\n    const part = groups.length > 1 ? ` (${index + 1}/${groups.length})` : '';\n    const header = index === 0 ? `<b>${title}${part}</b>\\n${summary}` : `<b>${title}${part}</b>`;\n    return [header, ...blocks].join('\\n\\n');\n  });\n}\n\n/** Error report for the error workflow. Input: the item of n8n's Error Trigger. */\nfunction formatError(event) {\n  const execution = event?.execution ?? {};\n  const lines = [\n    '<b>\\u26a0\\ufe0f Job-Radar: Fehler</b>',\n    `Workflow: ${escapeHtml(truncate(event?.workflow?.name, 100) || 'unbekannt')}`,\n    `Node: ${escapeHtml(truncate(execution.lastNodeExecuted, 100) || 'unbekannt')}`,\n    `Meldung: ${escapeHtml(truncate(redactUrls(execution.error?.message), 500) || 'keine')}`,\n  ];\n  if (execution.id != null) lines.push(`Ausf\\u00fchrung: ${escapeHtml(truncate(String(execution.id), 40))}`);\n  return lines.join('\\n');\n}\nreturn { escapeHtml, truncate, redactUrls, formatDigest, formatError };\n})();\n\n// ---- src/lib/market-report.js\nconst __src_lib_market_report = (() => {\nconst { escapeHtml } = __src_lib_telegram;\n// Weekly market report as a Telegram message (HTML). Pure functions, no n8n\n// globals. Every number comes from db/queries/weekly-report.sql, which reads\n// the market_* views; this file only formats.\n\n/** 1234 -> \"1.234\" (German grouping, independent of the runtime's locale data). */\nfunction formatCount(value) {\n  const n = Math.round(Number(value) || 0);\n  const sign = n < 0 ? '-' : '';\n  return sign + String(Math.abs(n)).replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');\n}\n\n/** 0.234 -> \"23 %\"; null -> null. */\nfunction formatShare(value) {\n  if (value == null || !Number.isFinite(Number(value))) return null;\n  return `${Math.round(Number(value) * 100)} %`;\n}\n\nfunction changeLabel(current, previous) {\n  if (previous == null || !Number(previous)) return '';\n  const pct = Math.round(((Number(current) - Number(previous)) / Number(previous)) * 100);\n  const sign = pct > 0 ? '+' : pct < 0 ? '\\u2212' : '\\u00b1';\n  return ` (Vorwoche ${formatCount(previous)}, ${sign}${Math.abs(pct)} %)`;\n}\n\nfunction lifetimeLine(entry) {\n  const name = escapeHtml(entry.source_name);\n  const counts = `${formatCount(entry.closed)} von ${formatCount(entry.tracked)} beobachteten Stellen geschlossen`;\n  if (entry.median_days == null) {\n    return `\\u2022 ${name}: Median noch nicht erreicht (${counts})`;\n  }\n  const after14 = formatShare(entry.online_after_14_days);\n  const extra = after14 ? `, nach 14 Tagen noch online: ${after14}` : '';\n  return `\\u2022 ${name}: Median ${formatCount(entry.median_days)} Tage${extra} (${counts})`;\n}\n\n/**\n * @param data one row of weekly-report.sql:\n *   { iso_week, period_label, this_week, previous_week, trend, sources, skills,\n *     lifetimes, unmeasured_sources }\n * @returns the message text\n */\nfunction formatWeeklyReport(data) {\n  const week = data?.this_week ?? { new_jobs: 0, in_several_sources: 0 };\n  const lines = [`<b>Wochenbericht KW ${Number(data.iso_week)}</b> (${escapeHtml(data.period_label)})`, ''];\n\n  // Sources count postings; the total counts jobs, so the same job posted\n  // twice (two cities, two boards) counts once there.\n  const sources = data.sources ?? [];\n  const postings = sources.reduce((sum, s) => sum + (Number(s.new_postings) || 0), 0);\n  const fromPostings = postings > Number(week.new_jobs) ? ` aus ${formatCount(postings)} Anzeigen` : '';\n  lines.push(`<b>Neue Stellen im Marktausschnitt:</b> ${formatCount(week.new_jobs)}${fromPostings}${changeLabel(week.new_jobs, data.previous_week?.new_jobs)}`);\n  for (const source of sources) {\n    const remote = formatShare(source.remote_share);\n    lines.push(`\\u2022 ${escapeHtml(source.source_name)}: ${formatCount(source.new_postings)} Anzeigen${remote ? `, davon ${remote} remote` : ''}`);\n  }\n  if (Number(week.in_several_sources) > 0) {\n    lines.push(`${formatCount(week.in_several_sources)} Stellen standen in mehr als einer Quelle.`);\n  }\n\n  const skills = data.skills ?? [];\n  lines.push('', '<b>H\\u00e4ufigste Skills</b> (Anteil der neuen Stellen)');\n  lines.push(skills.length > 0 ? skills.map((s) => `${escapeHtml(s.skill)} ${formatShare(s.share)}`).join(' \\u00b7 ') : 'keine Angaben');\n\n  lines.push('', '<b>Online-Dauer</b> (bisher, ab Ver\\u00f6ffentlichung)');\n  const lifetimes = data.lifetimes ?? [];\n  for (const entry of lifetimes) lines.push(lifetimeLine(entry));\n  const unmeasured = data.unmeasured_sources ?? [];\n  if (unmeasured.length > 0) {\n    lines.push(`\\u2022 ${unmeasured.map(escapeHtml).join(', ')}: nicht messbar, die Quelle meldet nicht, wann eine Stelle verschwindet`);\n  }\n  if (lifetimes.length === 0 && unmeasured.length === 0) lines.push('keine Angaben');\n\n  const trend = data.trend ?? [];\n  if (trend.length > 1) {\n    lines.push('', '<b>Verlauf</b> (neue Stellen je Woche)');\n    lines.push(trend.map((t) => `KW ${Number(t.iso_week)}: ${formatCount(t.new_jobs)}`).join(' \\u00b7 '));\n  }\n  return lines.join('\\n');\n}\nreturn { formatCount, formatShare, formatWeeklyReport };\n})();\n\n// ---- src/nodes/format-weekly-report.js\nconst __src_nodes_format_weekly_report = (() => {\nconst { formatWeeklyReport } = __src_lib_market_report;\n// Code node \"Format report\". Mode: Run Once for All Items.\n//\n// Input:  one item, the row of db/queries/weekly-report.sql.\n// Output: one item { text } for Telegram.\n\nfunction run() {\n  return [{ json: { text: formatWeeklyReport($input.first().json) } }];\n}\nreturn { run };\n})();\n\nreturn __src_nodes_format_weekly_report.run();\n"
+      }
+    },
+    {
+      "id": "dbd00d69-919a-41f0-81ba-4540fb0909a9",
+      "name": "Send report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        192
+      ],
+      "webhookId": "55e46a0e-5263-43b8-94d9-aa25fff7ae77",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram account"
+        }
+      },
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "chatId": "={{ $('Telegram chat').first().json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      }
+    },
+    {
+      "id": "c355de45-0327-41b2-a1ef-671b241adbdb",
+      "name": "Record report",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1568,
+        192
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "executeOnce": true,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO notifications (kind, period_date, job_count)\nVALUES ('weekly_report', $1::date, $2::integer)\nRETURNING id AS notification_id;",
+        "options": {
+          "queryReplacement": "={{ $('Report due').first().json.week_start }}, {{ ($('Report data').first().json.this_week || {}).new_jobs || 0 }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run by hand": {
+      "main": [
+        [
+          {
+            "node": "Report due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Monday": {
+      "main": [
+        [
+          {
+            "node": "Report due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instance started": {
+      "main": [
+        [
+          {
+            "node": "Wait for processing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for processing": {
+      "main": [
+        [
+          {
+            "node": "Report due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report due": {
+      "main": [
+        [
+          {
+            "node": "Telegram chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram chat": {
+      "main": [
+        [
+          {
+            "node": "Report data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report data": {
+      "main": [
+        [
+          {
+            "node": "Format report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format report": {
+      "main": [
+        [
+          {
+            "node": "Send report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send report": {
+      "main": [
+        [
+          {
+            "node": "Record report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": {
+      "name": "99 Error Report"
+    }
+  }
+}

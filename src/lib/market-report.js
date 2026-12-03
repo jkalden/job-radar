@@ -1,0 +1,80 @@
+// Weekly market report as a Telegram message (HTML). Pure functions, no n8n
+// globals. Every number comes from db/queries/weekly-report.sql, which reads
+// the market_* views; this file only formats.
+import { escapeHtml } from './telegram.js';
+
+/** 1234 -> "1.234" (German grouping, independent of the runtime's locale data). */
+export function formatCount(value) {
+  const n = Math.round(Number(value) || 0);
+  const sign = n < 0 ? '-' : '';
+  return sign + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+/** 0.234 -> "23 %"; null -> null. */
+export function formatShare(value) {
+  if (value == null || !Number.isFinite(Number(value))) return null;
+  return `${Math.round(Number(value) * 100)} %`;
+}
+
+function changeLabel(current, previous) {
+  if (previous == null || !Number(previous)) return '';
+  const pct = Math.round(((Number(current) - Number(previous)) / Number(previous)) * 100);
+  const sign = pct > 0 ? '+' : pct < 0 ? '−' : '±';
+  return ` (Vorwoche ${formatCount(previous)}, ${sign}${Math.abs(pct)} %)`;
+}
+
+function lifetimeLine(entry) {
+  const name = escapeHtml(entry.source_name);
+  const counts = `${formatCount(entry.closed)} von ${formatCount(entry.tracked)} beobachteten Stellen geschlossen`;
+  if (entry.median_days == null) {
+    return `• ${name}: Median noch nicht erreicht (${counts})`;
+  }
+  const after14 = formatShare(entry.online_after_14_days);
+  const extra = after14 ? `, nach 14 Tagen noch online: ${after14}` : '';
+  return `• ${name}: Median ${formatCount(entry.median_days)} Tage${extra} (${counts})`;
+}
+
+/**
+ * @param data one row of weekly-report.sql:
+ *   { iso_week, period_label, this_week, previous_week, trend, sources, skills,
+ *     lifetimes, unmeasured_sources }
+ * @returns the message text
+ */
+export function formatWeeklyReport(data) {
+  const week = data?.this_week ?? { new_jobs: 0, in_several_sources: 0 };
+  const lines = [`<b>Wochenbericht KW ${Number(data.iso_week)}</b> (${escapeHtml(data.period_label)})`, ''];
+
+  // Sources count postings; the total counts jobs, so the same job posted
+  // twice (two cities, two boards) counts once there.
+  const sources = data.sources ?? [];
+  const postings = sources.reduce((sum, s) => sum + (Number(s.new_postings) || 0), 0);
+  const fromPostings = postings > Number(week.new_jobs) ? ` aus ${formatCount(postings)} Anzeigen` : '';
+  lines.push(`<b>Neue Stellen im Marktausschnitt:</b> ${formatCount(week.new_jobs)}${fromPostings}${changeLabel(week.new_jobs, data.previous_week?.new_jobs)}`);
+  for (const source of sources) {
+    const remote = formatShare(source.remote_share);
+    lines.push(`• ${escapeHtml(source.source_name)}: ${formatCount(source.new_postings)} Anzeigen${remote ? `, davon ${remote} remote` : ''}`);
+  }
+  if (Number(week.in_several_sources) > 0) {
+    lines.push(`${formatCount(week.in_several_sources)} Stellen standen in mehr als einer Quelle.`);
+  }
+
+  const skills = data.skills ?? [];
+  lines.push('', '<b>Häufigste Skills</b> (Anteil der neuen Stellen)');
+  lines.push(skills.length > 0 ? skills.map((s) => `${escapeHtml(s.skill)} ${formatShare(s.share)}`).join(' · ') : 'keine Angaben');
+
+  lines.push('', '<b>Online-Dauer</b> (bisher, ab Veröffentlichung)');
+  const lifetimes = data.lifetimes ?? [];
+  for (const entry of lifetimes) lines.push(lifetimeLine(entry));
+  const unmeasured = data.unmeasured_sources ?? [];
+  if (unmeasured.length > 0) {
+    lines.push(`• ${unmeasured.map(escapeHtml).join(', ')}: nicht messbar, die Quelle meldet nicht, wann eine Stelle verschwindet`);
+  }
+  if (lifetimes.length === 0 && unmeasured.length === 0) lines.push('keine Angaben');
+
+  const trend = data.trend ?? [];
+  if (trend.length > 1) {
+    lines.push('', '<b>Verlauf</b> (neue Stellen je Woche)');
+    lines.push(trend.map((t) => `KW ${Number(t.iso_week)}: ${formatCount(t.new_jobs)}`).join(' · '));
+  }
+  return lines.join('\n');
+}

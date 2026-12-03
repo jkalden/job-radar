@@ -147,10 +147,14 @@ BEGIN
     UPDATE jobs j SET last_seen_at = now(), gone_at = NULL WHERE j.id = v_job_id;
   END IF;
 
-  INSERT INTO job_sources (job_id, source_id, source_job_id, url)
-  VALUES (v_job_id, job->>'source', job->>'source_job_id', job->>'url')
+  INSERT INTO job_sources (job_id, source_id, source_job_id, url, posted_at)
+  VALUES (v_job_id, job->>'source', job->>'source_job_id', job->>'url', (job->>'posted_at')::timestamptz)
   ON CONFLICT (source_id, source_job_id) DO UPDATE
-    SET last_seen_at = now(), gone_at = NULL, url = EXCLUDED.url;
+    SET last_seen_at = now(),
+        gone_at = NULL,
+        tracking_ended_at = NULL,
+        url = EXCLUDED.url,
+        posted_at = COALESCE(job_sources.posted_at, EXCLUDED.posted_at);
 
   RETURN QUERY SELECT v_job_id, v_is_new;
 END
@@ -265,6 +269,9 @@ CREATE TABLE public.job_sources (
     first_seen_at timestamp with time zone DEFAULT now() NOT NULL,
     last_seen_at timestamp with time zone DEFAULT now() NOT NULL,
     gone_at timestamp with time zone,
+    posted_at timestamp with time zone,
+    status_checked_at timestamp with time zone,
+    tracking_ended_at timestamp with time zone,
     CONSTRAINT job_sources_check CHECK ((last_seen_at >= first_seen_at))
 );
 
@@ -308,6 +315,8 @@ CREATE TABLE public.jobs (
     first_seen_at timestamp with time zone DEFAULT now() NOT NULL,
     last_seen_at timestamp with time zone DEFAULT now() NOT NULL,
     gone_at timestamp with time zone,
+    skills text[],
+    skills_version text,
     CONSTRAINT jobs_check CHECK ((last_seen_at >= first_seen_at)),
     CONSTRAINT jobs_employment_type_check CHECK ((employment_type = ANY (ARRAY['permanent'::text, 'fixed_term'::text, 'freelance'::text, 'internship'::text, 'working_student'::text, 'other'::text, 'unknown'::text]))),
     CONSTRAINT jobs_remote_model_check CHECK ((remote_model = ANY (ARRAY['remote'::text, 'hybrid'::text, 'onsite'::text, 'unknown'::text]))),
@@ -327,6 +336,188 @@ ALTER TABLE public.jobs ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     NO MAXVALUE
     CACHE 1
 );
+
+
+--
+-- Name: sources; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.sources (
+    id text NOT NULL,
+    name text NOT NULL,
+    kind text NOT NULL,
+    gone_signal text NOT NULL,
+    homepage_url text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT sources_gone_signal_check CHECK ((gone_signal = ANY (ARRAY['missing_from_list'::text, 'status_endpoint'::text, 'none'::text]))),
+    CONSTRAINT sources_kind_check CHECK ((kind = ANY (ARRAY['api'::text, 'mail'::text])))
+);
+
+
+--
+-- Name: market_postings; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.market_postings AS
+ SELECT js.source_id,
+    s.name AS source_name,
+    js.job_id,
+    (date_trunc('week'::text, (COALESCE(js.posted_at, js.first_seen_at) AT TIME ZONE tz.value)))::date AS week_start,
+    j.remote_model
+   FROM (((public.job_sources js
+     JOIN public.jobs j ON ((j.id = js.job_id)))
+     JOIN public.sources s ON ((s.id = js.source_id)))
+     CROSS JOIN ( SELECT app_settings.value
+           FROM public.app_settings
+          WHERE (app_settings.key = 'timezone'::text)) tz);
+
+
+--
+-- Name: market_jobs; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.market_jobs AS
+ SELECT j.id AS job_id,
+    p.week_start,
+    p.source_count,
+    j.remote_model,
+    j.skills
+   FROM (public.jobs j
+     JOIN ( SELECT market_postings.job_id,
+            min(market_postings.week_start) AS week_start,
+            count(DISTINCT market_postings.source_id) AS source_count
+           FROM public.market_postings
+          GROUP BY market_postings.job_id) p ON ((p.job_id = j.id)));
+
+
+--
+-- Name: market_lifetimes; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.market_lifetimes AS
+ SELECT js.id AS job_source_id,
+    js.source_id,
+    s.name AS source_name,
+    js.job_id,
+    (js.gone_at IS NOT NULL) AS closed,
+    GREATEST((0)::numeric, (EXTRACT(epoch FROM (js.first_seen_at - t.start_at)) / (86400)::numeric)) AS entry_days,
+    GREATEST((0)::numeric, (EXTRACT(epoch FROM (t.end_at - t.start_at)) / (86400)::numeric)) AS end_days
+   FROM ((public.job_sources js
+     JOIN public.sources s ON ((s.id = js.source_id)))
+     CROSS JOIN LATERAL ( SELECT COALESCE(js.posted_at, js.first_seen_at) AS start_at,
+                CASE
+                    WHEN (js.gone_at IS NOT NULL) THEN js.gone_at
+                    WHEN (js.tracking_ended_at IS NOT NULL) THEN js.tracking_ended_at
+                    ELSE GREATEST(js.status_checked_at, js.last_seen_at)
+                END AS end_at) t)
+  WHERE (s.gone_signal <> 'none'::text);
+
+
+--
+-- Name: market_survival; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.market_survival AS
+ WITH spans AS (
+         SELECT market_lifetimes.source_id,
+            market_lifetimes.closed,
+            floor(market_lifetimes.entry_days) AS entry_day,
+                CASE
+                    WHEN market_lifetimes.closed THEN GREATEST((1)::numeric, ceil(market_lifetimes.end_days))
+                    ELSE market_lifetimes.end_days
+                END AS exit_day
+           FROM public.market_lifetimes
+        ), events AS (
+         SELECT spans.source_id,
+            (spans.exit_day)::integer AS day,
+            count(*) AS closed
+           FROM spans
+          WHERE spans.closed
+          GROUP BY spans.source_id, spans.exit_day
+        ), steps AS (
+         SELECT e.source_id,
+            e.day,
+            e.closed,
+            ( SELECT count(*) AS count
+                   FROM spans s
+                  WHERE ((s.source_id = e.source_id) AND (s.entry_day < (e.day)::numeric) AND (s.exit_day >= (e.day)::numeric))) AS at_risk
+           FROM events e
+        )
+ SELECT source_id,
+    day,
+    closed,
+    at_risk,
+        CASE
+            WHEN bool_or((closed >= at_risk)) OVER w THEN (0)::double precision
+            ELSE exp(sum(ln(((1)::double precision - ((closed)::double precision / (at_risk)::double precision)))) OVER w)
+        END AS still_online
+   FROM steps
+  WINDOW w AS (PARTITION BY source_id ORDER BY day);
+
+
+--
+-- Name: market_lifetime_summary; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.market_lifetime_summary AS
+ SELECT source_id,
+    source_name,
+    count(*) AS tracked,
+    count(*) FILTER (WHERE closed) AS closed,
+    ( SELECT min(s.day) AS min
+           FROM public.market_survival s
+          WHERE ((s.source_id = l.source_id) AND (s.still_online <= (0.5)::double precision))) AS median_days,
+        CASE
+            WHEN bool_or(((end_days >= (14)::numeric) AND (entry_days < (14)::numeric))) THEN COALESCE(( SELECT round((min(s.still_online))::numeric, 3) AS round
+               FROM public.market_survival s
+              WHERE ((s.source_id = l.source_id) AND (s.day <= 14))), (1)::numeric)
+            ELSE NULL::numeric
+        END AS online_after_14_days
+   FROM public.market_lifetimes l
+  GROUP BY source_id, source_name;
+
+
+--
+-- Name: market_weekly; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.market_weekly AS
+ SELECT week_start,
+    (to_char((week_start)::timestamp with time zone, 'IW'::text))::integer AS iso_week,
+    count(*) AS new_jobs,
+    count(*) FILTER (WHERE (source_count > 1)) AS in_several_sources,
+    round(avg(((remote_model = 'remote'::text))::integer), 3) AS remote_share
+   FROM public.market_jobs
+  GROUP BY week_start;
+
+
+--
+-- Name: market_weekly_skills; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.market_weekly_skills AS
+ SELECT mj.week_start,
+    skill.skill,
+    count(*) AS jobs,
+    round(((count(*))::numeric / (w.new_jobs)::numeric), 3) AS share
+   FROM ((public.market_jobs mj
+     CROSS JOIN LATERAL unnest(mj.skills) skill(skill))
+     JOIN public.market_weekly w ON ((w.week_start = mj.week_start)))
+  GROUP BY mj.week_start, skill.skill, w.new_jobs;
+
+
+--
+-- Name: market_weekly_sources; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.market_weekly_sources AS
+ SELECT week_start,
+    source_id,
+    source_name,
+    count(*) AS new_postings,
+    round(avg(((remote_model = 'remote'::text))::integer), 3) AS remote_share
+   FROM public.market_postings
+  GROUP BY week_start, source_id, source_name;
 
 
 --
@@ -436,22 +627,6 @@ ALTER TABLE public.search_profiles ALTER COLUMN id ADD GENERATED ALWAYS AS IDENT
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
-);
-
-
---
--- Name: sources; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.sources (
-    id text NOT NULL,
-    name text NOT NULL,
-    kind text NOT NULL,
-    gone_signal text NOT NULL,
-    homepage_url text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT sources_gone_signal_check CHECK ((gone_signal = ANY (ARRAY['missing_from_list'::text, 'status_endpoint'::text, 'none'::text]))),
-    CONSTRAINT sources_kind_check CHECK ((kind = ANY (ARRAY['api'::text, 'mail'::text])))
 );
 
 
@@ -729,4 +904,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261201120000'),
     ('20261202120000'),
     ('20261202140000'),
-    ('20261202160000');
+    ('20261202160000'),
+    ('20261203100000');

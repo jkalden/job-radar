@@ -30,3 +30,10 @@ test('fold makes spelling variants comparable', () => {
   // Decomposed "ä" (a + combining diaeresis) is treated like the single character.
   assert.equal(fold('Bär'), 'baer');
 });
+
+test('htmlToText also removes markup that arrives entity-encoded', () => {
+  const encoded = '&lt;div class=&quot;intro&quot;&gt;&lt;p&gt;Wir bauen &amp;amp; automatisieren&lt;/p&gt;&lt;ul&gt;&lt;li&gt;n8n&lt;/li&gt;&lt;/ul&gt;&lt;/div&gt;';
+  assert.equal(htmlToText(encoded), 'Wir bauen & automatisieren\n\n- n8n');
+  // An encoded comparison stays text.
+  assert.equal(htmlToText('<p>Score a &lt; b</p>'), 'Score a < b');
+});
