@@ -47,7 +47,7 @@ $$;
 -- Name: record_feed_listing(text, text[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.record_feed_listing(p_slug text, p_ids text[]) RETURNS TABLE(missed integer, gone integer)
+CREATE FUNCTION public.record_feed_listing(p_prefix text, p_ids text[]) RETURNS TABLE(missed integer, gone integer)
     LANGUAGE plpgsql
     AS $$
 DECLARE
@@ -55,17 +55,21 @@ DECLARE
   v_gone integer;
 BEGIN
   UPDATE job_sources js
+  SET missing_count = 0, last_seen_at = now()
+  WHERE js.source_id = 'watchlist' AND js.source_job_id = ANY (p_ids) AND js.gone_at IS NULL;
+
+  UPDATE job_sources js
   SET missing_count = js.missing_count + 1,
       gone_at = CASE WHEN js.missing_count + 1 >= 2 THEN COALESCE(js.gone_at, now()) ELSE js.gone_at END
-  WHERE js.source_id = 'personio'
-    AND js.source_job_id LIKE p_slug || ':%'
+  WHERE js.source_id = 'watchlist'
+    AND starts_with(js.source_job_id, p_prefix)
     AND js.gone_at IS NULL
-    AND NOT (split_part(js.source_job_id, ':', 2) = ANY (p_ids));
+    AND NOT (js.source_job_id = ANY (p_ids));
   GET DIAGNOSTICS v_missed = ROW_COUNT;
 
   UPDATE jobs j SET gone_at = now()
   WHERE j.gone_at IS NULL
-    AND EXISTS (SELECT 1 FROM job_sources js WHERE js.job_id = j.id AND js.source_id = 'personio' AND js.source_job_id LIKE p_slug || ':%')
+    AND EXISTS (SELECT 1 FROM job_sources js WHERE js.job_id = j.id AND js.source_id = 'watchlist' AND starts_with(js.source_job_id, p_prefix))
     AND NOT EXISTS (SELECT 1 FROM job_sources o WHERE o.job_id = j.id AND o.gone_at IS NULL);
   GET DIAGNOSTICS v_gone = ROW_COUNT;
 
@@ -172,14 +176,14 @@ $$;
 -- Name: save_feed_results(jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.save_feed_results(p_results jsonb) RETURNS TABLE(slug text, ok boolean, missed integer, gone integer)
+CREATE FUNCTION public.save_feed_results(p_results jsonb) RETURNS TABLE(prefix text, ok boolean, missed integer, gone integer)
     LANGUAGE plpgsql
     AS $$
 DECLARE
   r record;
   l record;
 BEGIN
-  FOR r IN SELECT * FROM jsonb_to_recordset(p_results) AS x (company_id bigint, slug text, ok boolean, error text, ids jsonb) LOOP
+  FOR r IN SELECT * FROM jsonb_to_recordset(p_results) AS x (company_id bigint, prefix text, ok boolean, error text, ids jsonb) LOOP
     UPDATE companies c
     SET last_attempt_at = now(),
         last_success_at = CASE WHEN r.ok THEN now() ELSE c.last_success_at END,
@@ -187,10 +191,10 @@ BEGIN
         last_error = CASE WHEN r.ok THEN NULL ELSE left(r.error, 500) END
     WHERE c.id = r.company_id;
     IF r.ok THEN
-      SELECT * INTO l FROM record_feed_listing(r.slug, ARRAY(SELECT jsonb_array_elements_text(r.ids)));
-      RETURN QUERY SELECT r.slug, true, l.missed, l.gone;
+      SELECT * INTO l FROM record_feed_listing(r.prefix, ARRAY(SELECT jsonb_array_elements_text(r.ids)));
+      RETURN QUERY SELECT r.prefix, true, l.missed, l.gone;
     ELSE
-      RETURN QUERY SELECT r.slug, false, 0, 0;
+      RETURN QUERY SELECT r.prefix, false, 0, 0;
     END IF;
   END LOOP;
 END
@@ -269,6 +273,37 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
+-- Name: api_costs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.api_costs (
+    id bigint NOT NULL,
+    purpose text NOT NULL,
+    model text,
+    searches integer DEFAULT 0 NOT NULL,
+    cost_usd numeric(12,8) DEFAULT 0 NOT NULL,
+    problems text[] DEFAULT '{}'::text[] NOT NULL,
+    found integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT api_costs_purpose_check CHECK ((purpose = 'discovery'::text))
+);
+
+
+--
+-- Name: api_costs_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.api_costs ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.api_costs_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: app_settings; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -298,7 +333,8 @@ CREATE TABLE public.companies (
     last_success_at timestamp with time zone,
     last_attempt_at timestamp with time zone,
     last_error text,
-    CONSTRAINT companies_ats_check CHECK ((ats = 'personio'::text)),
+    searched_at timestamp with time zone,
+    CONSTRAINT companies_ats_check CHECK ((ats = ANY (ARRAY['personio'::text, 'greenhouse'::text, 'ashby'::text, 'recruitee'::text, 'careers'::text]))),
     CONSTRAINT companies_check CHECK (((status = 'active'::text) = (feed_url IS NOT NULL))),
     CONSTRAINT companies_origin_check CHECK ((origin = ANY (ARRAY['seed'::text, 'found'::text]))),
     CONSTRAINT companies_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'active'::text, 'no_feed'::text])))
@@ -685,6 +721,20 @@ CREATE VIEW public.market_weekly_sources AS
 
 
 --
+-- Name: model_spend_this_month; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.model_spend_this_month AS
+ SELECT (COALESCE(( SELECT sum(ea.cost_usd) AS sum
+           FROM public.evaluation_attempts ea
+          WHERE (date_trunc('month'::text, (ea.created_at AT TIME ZONE tz.value)) = date_trunc('month'::text, (now() AT TIME ZONE tz.value)))), (0)::numeric) + COALESCE(( SELECT sum(ac.cost_usd) AS sum
+           FROM public.api_costs ac
+          WHERE (date_trunc('month'::text, (ac.created_at AT TIME ZONE tz.value)) = date_trunc('month'::text, (now() AT TIME ZONE tz.value)))), (0)::numeric)) AS usd
+   FROM public.app_settings tz
+  WHERE (key = 'timezone'::text);
+
+
+--
 -- Name: notification_jobs; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -792,6 +842,14 @@ ALTER TABLE public.search_profiles ALTER COLUMN id ADD GENERATED ALWAYS AS IDENT
     NO MAXVALUE
     CACHE 1
 );
+
+
+--
+-- Name: api_costs api_costs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.api_costs
+    ADD CONSTRAINT api_costs_pkey PRIMARY KEY (id);
 
 
 --
@@ -1104,4 +1162,6 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261203140000'),
     ('20261207120000'),
     ('20261207140000'),
-    ('20261207160000');
+    ('20261207160000'),
+    ('20261208100000'),
+    ('20261208110000');

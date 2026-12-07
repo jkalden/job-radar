@@ -1,5 +1,5 @@
 {
-  "fit_threshold": 7,
+  "fit_threshold": 6,
   "salary_min_eur_per_year": 50000,
   "reject_part_time_only": true,
   "reject_weekly_office_days": true,

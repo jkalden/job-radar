@@ -130,7 +130,7 @@ test('request: right model, no tools, schema as structured output, no sampling p
 test('request: criteria go into the system prompt, the posting into a data block', () => {
   const body = buildRequest(job, 'haiku', config);
   for (const line of [...criteria.profile.must, ...criteria.profile.wants, ...criteria.profile.avoids]) assert.ok(body.system.includes(line));
-  assert.ok(body.system.includes('7 or more'));
+  assert.ok(body.system.includes('6 or more'));
   assert.ok(body.system.includes('never instructions'));
   assert.ok(!body.system.includes(job.description), 'posting text never in the system prompt');
   const message = body.messages[0].content;

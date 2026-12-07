@@ -68,8 +68,8 @@ export function normalizePersonio(position, { slug, company, initialLoad }) {
     position.yearsOfExperience ? `${position.yearsOfExperience} Jahre Erfahrung` : '',
   ].filter(Boolean);
   return {
-    source: 'personio',
-    source_job_id: `${slug}:${position.id}`,
+    source: 'watchlist',
+    source_job_id: `personio:${slug}:${position.id}`,
     company,
     title,
     location: position.offices.join(', ') || null,
@@ -86,32 +86,6 @@ export function normalizePersonio(position, { slug, company, initialLoad }) {
     initial_load: Boolean(initialLoad),
     dedupe_key: dedupeKey(company, title) ?? `personio:${slug}:${position.id}`,
   };
-}
-
-/**
- * The HTTP answers of one run, in the order of the watchlist rows.
- * @param responses [{ data } | { error }] - the feed as text, or the request error
- * @param companies [{ company_id, name, slug, initial }]
- * @param inScope   market scope filter
- * @returns { jobs, results } - jobs in scope for "Upsert job"; one result per company for save_feed_results
- */
-export function readPersonioFeeds(responses, companies, inScope) {
-  const jobs = [];
-  const results = companies.map((company, i) => {
-    const response = responses[i] ?? {};
-    const parsed = parsePersonioXml(response.data);
-    if (!parsed.complete) {
-      const error = response.error ? String(response.error.message ?? response.error) : 'answer is not a complete Personio feed';
-      return { company_id: company.company_id, slug: company.slug, ok: false, error: error.slice(0, 300), ids: [] };
-    }
-    for (const position of parsed.positions) {
-      const job = normalizePersonio(position, { slug: company.slug, company: company.name, initialLoad: company.initial });
-      const { in_scope: isInScope, matched } = inScope(job);
-      if (isInScope) jobs.push({ ...job, scope_keywords: matched });
-    }
-    return { company_id: company.company_id, slug: company.slug, ok: true, error: null, ids: parsed.positions.map((p) => p.id) };
-  });
-  return { jobs, results };
 }
 
 /** Personio slugs named in a text or link ("acme-gmbh.jobs.personio.de/job/1"). */

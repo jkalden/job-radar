@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { parsePersonioXml, personioCandidates, personioSlugs, readPersonioFeeds } from '../src/lib/personio.js';
+import { readCompanyFeeds } from '../src/lib/company-feeds.js';
+import { parsePersonioXml, personioCandidates, personioSlugs } from '../src/lib/personio.js';
 import { postingKey } from '../src/lib/posting-key.js';
 import { createRules } from '../src/lib/rules.js';
 import { createScopeFilter } from '../src/lib/scope.js';
@@ -10,7 +11,7 @@ import { pickFeeds, probeRequests, watchlistRows } from '../src/lib/watchlist.js
 const xml = readFileSync(new URL('./fixtures/personio-feed.xml', import.meta.url), 'utf8');
 const scope = createScopeFilter(JSON.parse(readFileSync(new URL('../config/scope.json', import.meta.url), 'utf8')));
 const rules = createRules(JSON.parse(readFileSync(new URL('../config/criteria.example.json', import.meta.url), 'utf8')));
-const company = { company_id: 7, name: 'Musterwerk GmbH', slug: 'musterwerk', initial: true };
+const company = { company_id: 7, name: 'Musterwerk GmbH', ats: 'personio', slug: 'musterwerk', initial: true };
 
 test('parses a complete feed', () => {
   const { complete, positions } = parsePersonioXml(xml);
@@ -27,12 +28,12 @@ test('an error page or a cut-off answer is never a complete feed', () => {
 });
 
 test('reads one run: jobs in scope, one result per company, failures kept apart', () => {
-  const { jobs, results } = readPersonioFeeds(
+  const { jobs, results } = readCompanyFeeds(
     [{ data: xml }, { error: { message: 'getaddrinfo ENOTFOUND' } }],
-    [company, { company_id: 8, name: 'Other', slug: 'other', initial: false }],
+    [company, { company_id: 8, name: 'Other', ats: 'personio', slug: 'other', initial: false }],
     scope,
   );
-  assert.deepEqual(jobs.map((j) => j.source_job_id), ['musterwerk:1001', 'musterwerk:1002']);
+  assert.deepEqual(jobs.map((j) => j.source_job_id), ['personio:musterwerk:1001', 'personio:musterwerk:1002']);
   const first = jobs[0];
   assert.equal(first.company, 'Musterwerk GmbH');
   assert.equal(first.remote_model, 'remote');
@@ -41,13 +42,13 @@ test('reads one run: jobs in scope, one result per company, failures kept apart'
   assert.equal(first.url, 'https://musterwerk.jobs.personio.de/job/1001');
   assert.deepEqual(first.tags, ['Voll- oder Teilzeit', 'experienced', '2-5 Jahre Erfahrung']);
   assert.deepEqual(results, [
-    { company_id: 7, slug: 'musterwerk', ok: true, error: null, ids: ['1001', '1002', '1003'] },
-    { company_id: 8, slug: 'other', ok: false, error: 'getaddrinfo ENOTFOUND', ids: [] },
+    { company_id: 7, prefix: 'personio:musterwerk:', ok: true, error: null, ids: ['personio:musterwerk:1001', 'personio:musterwerk:1002', 'personio:musterwerk:1003'] },
+    { company_id: 8, prefix: 'personio:other:', ok: false, error: 'getaddrinfo ENOTFOUND', ids: [] },
   ]);
 });
 
 test('structured schedule reaches the rules: "Voll- oder Teilzeit" stays, part-time only goes', () => {
-  const { jobs } = readPersonioFeeds([{ data: xml }], [company], scope);
+  const { jobs } = readCompanyFeeds([{ data: xml }], [company], scope);
   assert.equal(rules(jobs[0]).outcome, 'rules_passed');
   assert.deepEqual(rules(jobs[1]).reasons.map((r) => r.rule), ['part_time']);
 });
@@ -74,11 +75,36 @@ test('watchlist rows: one per company, a known feed address wins, notes in brack
     { company: 'Musterwerk', slug: 'musterwerk' },
     { company: '', slug: 'x' },
   ], 'seed');
-  assert.deepEqual(rows, [{ name: 'Musterwerk', name_key: 'musterwerk', slug: 'musterwerk', origin: 'seed' }]);
+  assert.deepEqual(rows, [{ name: 'Musterwerk', name_key: 'musterwerk', ats: 'personio', slug: 'musterwerk', feed_url: 'https://musterwerk.jobs.personio.de/xml?language=de', origin: 'seed' }]);
 });
 
-test('pick feeds: first complete feed per company, a slug is never taken twice', () => {
-  const requests = probeRequests([{ company_id: 1, name: 'Musterwerk Digital' }, { company_id: 2, name: 'Nirgends AG' }]);
-  const responses = requests.map((r) => (r.company_id === 1 && r.slug === 'musterwerkdigital' ? { data: xml } : { error: { message: '404' } }));
-  assert.deepEqual(pickFeeds(requests, responses), [{ company_id: 1, slug: 'musterwerkdigital' }, { company_id: 2, slug: null }]);
+test('probe: every ATS by full name, first complete non-empty feed wins', () => {
+  const requests = probeRequests([{ company_id: 1, name: 'Musterwerk Digital' }, { company_id: 2, name: 'Nirgends AG' }, { company_id: 3, name: 'DPT' }]);
+  assert.deepEqual([...new Set(requests.filter((r) => r.company_id === 1).map((r) => r.ats))], ['ashby', 'greenhouse', 'recruitee', 'personio']);
+  assert.ok(requests.some((r) => r.url === 'https://api.ashbyhq.com/posting-api/job-board/musterwerkdigital?includeCompensation=true'));
+  assert.deepEqual([...new Set(requests.filter((r) => r.company_id === 3).map((r) => r.ats))], ['personio']);
+  const responses = requests.map((r) => {
+    if (r.company_id === 1 && r.ats === 'personio' && r.slug === 'musterwerkdigital') return { data: xml };
+    if (r.company_id === 1 && r.ats === 'ashby') return { data: '{"jobs":[]}' }; // an empty board does not count
+    return { error: { message: '404' } };
+  });
+  assert.deepEqual(pickFeeds(requests, responses), [
+    { company_id: 1, ats: 'personio', slug: 'musterwerkdigital', feed_url: 'https://musterwerkdigital.jobs.personio.de/xml?language=de' },
+    { company_id: 2, ats: null, slug: null, feed_url: null },
+    { company_id: 3, ats: null, slug: null, feed_url: null },
+  ]);
+});
+
+test('watchlist entry: the feed a job link points to', async () => {
+  const { watchlistEntry } = await import('../src/lib/watchlist.js');
+  assert.deepEqual(watchlistEntry('https://acme-gmbh.jobs.personio.com/job/1'), { ats: 'personio', slug: 'acme-gmbh', feed_url: 'https://acme-gmbh.jobs.personio.de/xml?language=de' });
+  assert.equal(watchlistEntry('https://job-boards.eu.greenhouse.io/acme/jobs/5').slug, 'acme');
+  assert.equal(watchlistEntry('https://jobs.ashbyhq.com/acme/e6a6').ats, 'ashby');
+  assert.equal(watchlistEntry('https://acme.recruitee.com/o/ai-engineer').feed_url, 'https://acme.recruitee.com/api/offers/');
+  assert.deepEqual(watchlistEntry('https://join.com/companies/acme/170-ai-engineer'), { ats: 'careers', slug: null, feed_url: 'https://join.com/companies/acme' });
+  assert.equal(watchlistEntry('https://acme.breezy.hr/p/7e82-ai').feed_url, 'https://acme.breezy.hr/');
+  assert.equal(watchlistEntry('https://acme.example.com/de/jobs/ai-engineer/').feed_url, 'https://acme.example.com/de/jobs/');
+  for (const board of ['https://www.linkedin.com/jobs/view/1/', 'https://www.stepstone.de/x.html', 'https://www.arbeitnow.com/jobs/x', 'https://wd103.myworkdaysite.com/x/job/1', 'https://acme.example.com/', null]) {
+    assert.equal(watchlistEntry(board), null, String(board));
+  }
 });

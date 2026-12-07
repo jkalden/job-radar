@@ -59,7 +59,8 @@ export function createRules(criteria) {
     // monthly figure counts twelve times. No figure, no rejection.
     const perYear = { year: 1, month: 12 }[job.salary_period];
     const salaryMax = Number(job.salary_max) * (perYear ?? NaN);
-    if (salaryMin !== null && job.salary_max != null && job.salary_currency === 'EUR' && salaryMax < salaryMin) {
+    // A yearly figure below 1,000 is no salary but a typo or thousands: never a reason to reject.
+    if (salaryMin !== null && job.salary_max != null && job.salary_currency === 'EUR' && salaryMax >= 1000 && salaryMax < salaryMin) {
       reasons.push({ rule: 'salary', detail: `max ${salaryMax} EUR/Jahr < ${salaryMin}` });
     }
 
