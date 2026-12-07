@@ -50,12 +50,14 @@ test('text keywords look at title and description', () => {
   ]);
 });
 
-test('salary rejects only a stated yearly EUR maximum below the minimum', () => {
+test('salary rejects only a stated EUR maximum below the minimum (monthly x 12)', () => {
   const salary = (overrides) => job({ salary_currency: 'EUR', salary_period: 'year', ...overrides });
-  assert.deepEqual(check(salary({ salary_min: 38000, salary_max: 45000 })).reasons, [{ rule: 'salary', detail: 'max 45000 < 50000' }]);
+  assert.deepEqual(check(salary({ salary_min: 38000, salary_max: 45000 })).reasons, [{ rule: 'salary', detail: 'max 45000 EUR/Jahr < 50000' }]);
   assert.equal(check(salary({ salary_min: 45000, salary_max: 60000 })).outcome, 'rules_passed');
   assert.equal(check(salary({ salary_min: 45000, salary_max: null })).outcome, 'rules_passed');
-  assert.equal(check(salary({ salary_max: 4000, salary_period: 'month' })).outcome, 'rules_passed');
+  assert.equal(check(salary({ salary_max: 4000, salary_period: 'month' })).outcome, 'rules_rejected');
+  assert.equal(check(salary({ salary_max: 4500, salary_period: 'month' })).outcome, 'rules_passed');
+  assert.equal(check(salary({ salary_max: 30, salary_period: 'hour' })).outcome, 'rules_passed');
   assert.equal(check(salary({ salary_max: 45000, salary_currency: 'USD' })).outcome, 'rules_passed');
   // Postgres can hand numbers over as strings.
   assert.equal(check(salary({ salary_max: '45000' })).outcome, 'rules_rejected');

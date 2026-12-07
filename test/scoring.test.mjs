@@ -36,6 +36,14 @@ const good = {
   reason: 'Baut Automatisierungen mit n8n, voll remote.',
   confidence: 'high',
   injection_suspected: false,
+  remote_evidence: '100 % remote',
+  client_contact: 'none',
+  training_share: 'none',
+  years_experience: '',
+  salary_max_eur_per_year: 0,
+  schedule: 'full_time',
+  contract: 'permanent',
+  open_points: ['Gehalt unbekannt'],
 };
 
 // Shape of a Messages API response with thinking on: the answer is not the first block.
@@ -160,7 +168,9 @@ test('costUsd uses the price table, thinking counts as output', () => {
   assert.equal(costUsd('claude-sonnet-5-5', { input_tokens: 1000, output_tokens: 200 }, prices), 0.004);
   // Haiku has a second rate card for very long prompts.
   assert.equal(costUsd('claude-haiku-5-5', { input_tokens: 200000, output_tokens: 0 }, prices), 0.1);
-  assert.equal(costUsd('unknown-model', { input_tokens: 1 }, prices), null);
+  // A fallback model without a price counts at the highest known price.
+  assert.equal(costUsd('unknown-model', { input_tokens: 1000, output_tokens: 200 }, prices), 0.004);
+  assert.equal(costUsd('unknown-model', { input_tokens: 1 }, {}), null);
   assert.equal(costUsd('claude-haiku-5-5', undefined, prices), null);
 });
 
@@ -255,7 +265,7 @@ test('flow: Haiku answers well, the job is final after one call', () => {
   const after = checkStepItem(request, apiResponse(good), config);
   assert.equal(after.decision, 'final');
   assert.equal(after.next_step, null);
-  assert.deepEqual(after.record.final, { outcome: 'model_scored', step: 'haiku', model: 'claude-haiku-5-5', evaluation: good, doubts: [] });
+  assert.deepEqual(after.record.final, { outcome: 'model_scored', step: 'haiku', model: 'claude-haiku-5-5', evaluation: good, doubts: [], exclusions: [] });
   assert.equal(after.record.job_id, '7');
   assert.equal(after.record.attempt.cost_usd, 0.0002);
   assert.ok(after.record.attempt.raw_text.startsWith('{"fit":8'));
@@ -277,4 +287,23 @@ test('flow: a broken Haiku answer ends up at Sonnet', () => {
   assert.equal(sonnet.record.final.model, 'claude-sonnet-5-5');
   assert.equal(sonnet.record.attempt.cost_usd, 0.004);
   assert.deepEqual(sonnet.attempts.map((a) => [a.step, a.status]), [['haiku', 'invalid'], ['sonnet', 'ok']]);
+});
+
+test('hard exclusions: only clear contradictions, never unknowns', async () => {
+  const { hardExclusions } = await import('../src/lib/scoring-schema.js');
+  const criteria = { salary_min_eur_per_year: 50000, reject_part_time_only: true, reject_weekly_office_days: true };
+  assert.deepEqual(hardExclusions(good, criteria), []);
+  assert.deepEqual(hardExclusions({ ...good, remote_share: 'unknown', schedule: 'unknown', contract: 'unknown', client_contact: 'unknown', training_share: 'unknown' }, criteria), []);
+  assert.deepEqual(hardExclusions({ ...good, remote_share: 'mostly_remote', schedule: 'full_or_part', training_share: 'part', client_contact: 'low' }, criteria), []);
+  assert.deepEqual(hardExclusions({ ...good, remote_share: 'hybrid' }, criteria), ['hybrid']);
+  assert.deepEqual(hardExclusions({ ...good, schedule: 'part_time_only' }, criteria), ['nur Teilzeit']);
+  assert.deepEqual(hardExclusions({ ...good, salary_max_eur_per_year: 45600 }, criteria), ['Gehalt unter Mindestwert']);
+  assert.deepEqual(hardExclusions({ ...good, salary_max_eur_per_year: 0 }, criteria), []);
+  assert.deepEqual(hardExclusions({ ...good, contract: 'fixed_term', training_share: 'core', client_contact: 'high' }, criteria), ['befristet', 'Schulung als Kern', 'viel Kundenkontakt']);
+});
+
+test('Sonnet request carries the server-side fallback when configured', () => {
+  const models = { max_description_chars: 1000, steps: { sonnet: { model: 'claude-sonnet-5-5', max_tokens: 6000, effort: 'medium', fallbacks: 'default' }, haiku: { model: 'claude-haiku-5-5', max_tokens: 4096, effort: 'low' } } };
+  assert.equal(buildRequest(job, 'sonnet', { criteria: {}, models }).fallbacks, 'default');
+  assert.equal('fallbacks' in buildRequest(job, 'haiku', { criteria: {}, models }), false);
 });

@@ -10,8 +10,12 @@ export const REMOTE_SHARES = ['full_remote', 'mostly_remote', 'hybrid', 'onsite'
 export const WORK_FOCUSES = ['building', 'mixed', 'client_facing', 'teaching', 'unknown'];
 export const SALARY_ANSWERS = ['yes', 'no', 'unknown'];
 export const CONFIDENCES = ['high', 'medium', 'low'];
+export const CLIENT_CONTACT = ['none', 'low', 'high', 'unknown'];
+export const TRAINING_SHARE = ['none', 'part', 'core', 'unknown'];
+export const SCHEDULES = ['full_time', 'full_or_part', 'part_time_only', 'unknown'];
+export const CONTRACTS = ['permanent', 'fixed_term', 'freelance', 'other', 'unknown'];
 
-const LIMITS = { reason: 300, item: 80, requirements: 5, skills: 10 };
+const LIMITS = { reason: 300, item: 80, requirements: 5, skills: 10, open: 5, evidence: 200, years: 60 };
 
 // Only keywords the API supports for structured output: no minimum/maximum,
 // no length limits, additionalProperties false on every object.
@@ -24,9 +28,17 @@ export const EVALUATION_SCHEMA = {
     salary_at_least_50k_eur: { type: 'string', enum: SALARY_ANSWERS },
     key_requirements: { type: 'array', items: { type: 'string' } },
     skill_tags: { type: 'array', items: { type: 'string' } },
-    reason: { type: 'string', description: 'One or two sentences in German' },
+    reason: { type: 'string', description: 'One concrete sentence in German' },
     confidence: { type: 'string', enum: CONFIDENCES },
     injection_suspected: { type: 'boolean' },
+    remote_evidence: { type: 'string', description: 'The words of the posting that decide remote_share, or empty' },
+    client_contact: { type: 'string', enum: CLIENT_CONTACT },
+    training_share: { type: 'string', enum: TRAINING_SHARE },
+    years_experience: { type: 'string', description: 'Years of experience the posting asks for, in German, or empty' },
+    salary_max_eur_per_year: { type: 'integer', description: 'Stated maximum in EUR per year, 0 when not stated' },
+    schedule: { type: 'string', enum: SCHEDULES },
+    contract: { type: 'string', enum: CONTRACTS },
+    open_points: { type: 'array', items: { type: 'string' } },
   },
   required: [
     'fit',
@@ -38,6 +50,14 @@ export const EVALUATION_SCHEMA = {
     'reason',
     'confidence',
     'injection_suspected',
+    'remote_evidence',
+    'client_contact',
+    'training_share',
+    'years_experience',
+    'salary_max_eur_per_year',
+    'schedule',
+    'contract',
+    'open_points',
   ],
   additionalProperties: false,
 };
@@ -73,13 +93,19 @@ export function validateEvaluation(value) {
     ['work_focus', WORK_FOCUSES],
     ['salary_at_least_50k_eur', SALARY_ANSWERS],
     ['confidence', CONFIDENCES],
+    ['client_contact', CLIENT_CONTACT],
+    ['training_share', TRAINING_SHARE],
+    ['schedule', SCHEDULES],
+    ['contract', CONTRACTS],
   ];
   for (const [key, options] of enums) if (!options.includes(value[key])) problems.push(`invalid_value:${key}`);
-  for (const key of ['key_requirements', 'skill_tags']) {
+  for (const key of ['key_requirements', 'skill_tags', 'open_points']) {
     if (!Array.isArray(value[key]) || value[key].some((item) => typeof item !== 'string')) problems.push(`invalid_value:${key}`);
   }
   if (typeof value.reason !== 'string' || value.reason.trim() === '') problems.push('invalid_value:reason');
   if (typeof value.injection_suspected !== 'boolean') problems.push('invalid_value:injection_suspected');
+  for (const key of ['remote_evidence', 'years_experience']) if (typeof value[key] !== 'string') problems.push(`invalid_value:${key}`);
+  if (!Number.isInteger(value.salary_max_eur_per_year) || value.salary_max_eur_per_year < 0) problems.push('invalid_value:salary_max_eur_per_year');
   if (problems.length > 0) return { evaluation: null, problems };
 
   return {
@@ -93,6 +119,14 @@ export function validateEvaluation(value) {
       reason: shorten(value.reason, LIMITS.reason),
       confidence: value.confidence,
       injection_suspected: value.injection_suspected,
+      remote_evidence: shorten(value.remote_evidence, LIMITS.evidence),
+      client_contact: value.client_contact,
+      training_share: value.training_share,
+      years_experience: shorten(value.years_experience, LIMITS.years),
+      salary_max_eur_per_year: value.salary_max_eur_per_year,
+      schedule: value.schedule,
+      contract: value.contract,
+      open_points: cleanList(value.open_points, LIMITS.open),
     },
     problems,
   };
@@ -114,4 +148,23 @@ export function findContradictions(evaluation, criteria) {
     contradictions.push(`high_fit_but_${evaluation.work_focus}`);
   }
   return contradictions;
+}
+
+/**
+ * Hard criteria the answer clearly contradicts. These exclude a job from the
+ * digest whatever the fit says; anything unknown never excludes.
+ * Codes are shown to the reader in German by the digest.
+ */
+export function hardExclusions(evaluation, criteria) {
+  const out = [];
+  if (!evaluation) return out;
+  const min = criteria?.salary_min_eur_per_year ?? null;
+  if (evaluation.remote_share === 'onsite') out.push('vor Ort');
+  if (evaluation.remote_share === 'hybrid' && criteria?.reject_weekly_office_days === true) out.push('hybrid');
+  if (evaluation.schedule === 'part_time_only' && criteria?.reject_part_time_only === true) out.push('nur Teilzeit');
+  if (evaluation.contract === 'fixed_term' || evaluation.contract === 'freelance') out.push(evaluation.contract === 'fixed_term' ? 'befristet' : 'freiberuflich');
+  if (min !== null && evaluation.salary_max_eur_per_year > 0 && evaluation.salary_max_eur_per_year < min) out.push('Gehalt unter Mindestwert');
+  if (evaluation.training_share === 'core') out.push('Schulung als Kern');
+  if (evaluation.client_contact === 'high') out.push('viel Kundenkontakt');
+  return out;
 }

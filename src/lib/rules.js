@@ -4,6 +4,7 @@
 //
 // Criteria come from config/criteria.json (see config/criteria.example.json).
 import { createMatcher } from './keywords.js';
+import { weeklyOfficeDays, workSchedule } from './work-terms.js';
 
 const EMPLOYMENT_TYPES = ['permanent', 'fixed_term', 'freelance', 'internship', 'working_student', 'other', 'unknown'];
 const REMOTE_MODELS = ['remote', 'hybrid', 'onsite', 'unknown'];
@@ -36,6 +37,8 @@ export function createRules(criteria) {
   const foreignPlaces = createMatcher(criteria?.location_foreign_keywords);
   const salaryMin = criteria?.salary_min_eur_per_year ?? null;
   if (salaryMin !== null && !Number.isFinite(salaryMin)) throw new Error('criteria.salary_min_eur_per_year must be a number');
+  const rejectPartTimeOnly = criteria?.reject_part_time_only === true;
+  const rejectWeeklyOfficeDays = criteria?.reject_weekly_office_days === true;
 
   return (job) => {
     const reasons = [];
@@ -52,11 +55,20 @@ export function createRules(criteria) {
       if (foreign.length > 0) reasons.push({ rule: 'location', detail: foreign.join(', ') });
     }
 
-    // Only a stated yearly EUR maximum below the minimum is "clearly too low".
-    const salaryMax = Number(job.salary_max);
-    if (salaryMin !== null && job.salary_max != null && job.salary_period === 'year' && job.salary_currency === 'EUR' && salaryMax < salaryMin) {
-      reasons.push({ rule: 'salary', detail: `max ${salaryMax} < ${salaryMin}` });
+    // Only a stated EUR maximum below the minimum is "clearly too low"; a
+    // monthly figure counts twelve times. No figure, no rejection.
+    const perYear = { year: 1, month: 12 }[job.salary_period];
+    const salaryMax = Number(job.salary_max) * (perYear ?? NaN);
+    if (salaryMin !== null && job.salary_max != null && job.salary_currency === 'EUR' && salaryMax < salaryMin) {
+      reasons.push({ rule: 'salary', detail: `max ${salaryMax} EUR/Jahr < ${salaryMin}` });
     }
+
+    // "Voll- oder Teilzeit" stays; only part-time without a full-time option goes.
+    if (rejectPartTimeOnly && workSchedule(job) === 'part_time') reasons.push({ rule: 'part_time', detail: 'nur Teilzeit' });
+
+    // Fixed office days every week mean hybrid, whatever the source's remote flag says.
+    const officeDays = rejectWeeklyOfficeDays ? weeklyOfficeDays(job.description) : null;
+    if (officeDays) reasons.push({ rule: 'office_days', detail: officeDays.slice(0, 80) });
 
     return { outcome: reasons.length > 0 ? 'rules_rejected' : 'rules_passed', reasons };
   };

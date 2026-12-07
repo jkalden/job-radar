@@ -6,13 +6,6 @@ const MAX_MESSAGE_LENGTH = 4000; // Telegram allows 4096
 const MAX_LINK_LENGTH = 1500;
 
 const REMOTE_LABELS = { remote: 'remote', hybrid: 'hybrid', onsite: 'vor Ort' };
-const EMPLOYMENT_LABELS = {
-  permanent: 'Festanstellung',
-  fixed_term: 'befristet',
-  freelance: 'freiberuflich',
-  internship: 'Praktikum',
-  working_student: 'Werkstudent',
-};
 
 export function escapeHtml(value) {
   return String(value ?? '')
@@ -36,60 +29,126 @@ export function redactUrls(value) {
   return String(value ?? '').replace(/(https?:\/\/[^\s?#"'<>]+)[?#][^\s"'<>]*/gi, '$1?…');
 }
 
+const REMOTE_SHARE_LABELS = { full_remote: '100 % remote', mostly_remote: 'überwiegend remote', hybrid: 'hybrid', onsite: 'vor Ort' };
+
+/** Decision-relevant gaps: the model's notes plus the two that always matter. */
+function openPoints(job) {
+  const points = (Array.isArray(job.open_points) ? job.open_points : []).map((p) => truncate(p, 80)).filter(Boolean);
+  const has = (word) => points.some((p) => p.toLowerCase().includes(word));
+  if (!job.salary_stated && !(Number(job.salary_max_eur_per_year) > 0) && !has('gehalt')) points.unshift('Gehalt unbekannt');
+  if ((!job.remote_share || job.remote_share === 'unknown') && !has('homeoffice') && !has('remote')) points.push('Homeoffice-Anteil unklar');
+  return points.slice(0, 5);
+}
+
 function jobBlock(job, number) {
   const title = escapeHtml(truncate(job.title, 150) || '(ohne Titel)');
   const url = typeof job.url === 'string' && /^https?:\/\//i.test(job.url) && job.url.length <= MAX_LINK_LENGTH ? job.url : null;
-  const heading = url ? `<a href="${escapeHtml(url)}">${title}</a>` : title;
-
   const facts = [
     truncate(job.company, 80),
-    truncate(job.location, 80),
-    REMOTE_LABELS[job.remote_model],
-    EMPLOYMENT_LABELS[job.employment_type],
+    REMOTE_SHARE_LABELS[job.remote_share] ?? REMOTE_LABELS[job.remote_model],
     // Source terms ask for attribution: every posting names where it came from.
     job.source_name ? `via ${truncate(job.source_name, 40)}` : null,
   ].filter(Boolean);
 
-  const lines = [`<b>${number}. ${heading}</b>`];
+  const lines = [`<b>${number}. ${title}</b>`];
   if (facts.length > 0) lines.push(escapeHtml(facts.join(' · ')));
-  // From stage 3 on: fit and reason come from the model, so the reason is escaped like any posting text.
+  // The reason comes from a model that read untrusted text: escaped like any posting text.
+  const reason = truncate(job.reason, 320);
   const fit = Number(job.fit);
-  if (Number.isInteger(fit) && fit >= 1 && fit <= 10) {
-    const reason = truncate(job.reason, 300);
-    lines.push(`Passung ${fit}/10${reason ? ` – ${escapeHtml(reason)}` : ''}`);
-  }
+  if (reason) lines.push(`${Number.isInteger(fit) && fit >= 1 && fit <= 10 ? `Passung ${fit}/10: ` : ''}${escapeHtml(reason)}`);
+  const open = openPoints(job);
+  if (open.length > 0) lines.push(`Offen: ${escapeHtml(open.join(', '))}`);
+  if (url) lines.push(`<a href="${escapeHtml(url)}">Zur Anzeige</a>`);
   return lines.join('\n');
+}
+
+/** Source and budget lines; `problems` tells whether "nothing new" can be trusted. */
+function statusLines(status) {
+  const lines = [];
+  let problems = 0;
+  const sources = Array.isArray(status?.sources) ? status.sources : [];
+  const ok = sources.filter((s) => s.ok).map((s) => truncate(s.name, 40));
+  for (const s of sources.filter((x) => !x.ok)) {
+    problems += 1;
+    const since = s.last_success ? `letzter erfolgreicher Abruf ${s.last_success}` : 'noch nie erfolgreich';
+    lines.push(`⚠️ ${escapeHtml(truncate(s.name, 40))}: ${since}${s.error ? ` (${escapeHtml(truncate(redactUrls(s.error), 120))})` : ''}`);
+  }
+  const failedFeeds = Array.isArray(status?.feeds?.failed) ? status.feeds.failed : [];
+  if (failedFeeds.length > 0) {
+    lines.push(`⚠️ Firmenfeeds mit Fehler: ${escapeHtml(failedFeeds.map((n) => truncate(n, 40)).join(', '))}`);
+  }
+  if (ok.length > 0) lines.unshift(`Quellen ok: ${escapeHtml(ok.join(', '))}${status?.feeds?.active ? ` (${Number(status.feeds.active)} Firmenfeeds)` : ''}`);
+  const budget = status?.budget;
+  if (budget) {
+    const money = (v) => Number(v ?? 0).toFixed(2).replace('.', ',');
+    lines.push(`KI-Bewertung: ${money(budget.spent_usd)} $ von ${money(budget.budget_usd)} $ diesen Monat`);
+    if (budget.exhausted) {
+      problems += 1;
+      const n = Number(status.waiting ?? 0);
+      lines.push(`⚠️ Budget erschöpft: ${n} ${n === 1 ? 'Stelle wartet' : 'Stellen warten'} auf die Bewertung und ${n === 1 ? 'kommt' : 'kommen'}, sobald wieder Budget da ist.`);
+    }
+  }
+  if (!budget?.exhausted && Number(status?.waiting) > 0) {
+    problems += 1;
+    const n = Number(status.waiting);
+    lines.push(`⚠️ ${n} ${n === 1 ? 'Stelle ist' : 'Stellen sind'} noch nicht bewertet und ${n === 1 ? 'fehlt' : 'fehlen'} in dieser Meldung.`);
+  }
+  return { lines, problems };
 }
 
 /**
  * Morning digest. Returns one or more message texts; a long list is split
- * between postings. With no jobs it still returns a message: silence in the
- * morning should mean "something is broken", not "nothing new".
- * `total` is the number of candidates when only the first ones are listed.
+ * between postings. It always says something: "nothing new" only when every
+ * source ran, otherwise which one did not.
+ * @param jobs   rows of digest-jobs.sql (new ones first, then the "Erstbestand")
+ * @param total  candidates in all, when only the first ones are listed
+ * @param status the row of digest-status.sql
+ * @param lateSince planned time ("08:00") when the digest goes out late
  */
-export function formatDigest({ dateLabel, jobs, total = jobs.length }) {
+export function formatDigest({ dateLabel, jobs, total = jobs.length, status = null, lateSince = null }) {
   const title = `Job-Radar · ${escapeHtml(truncate(dateLabel, 40))}`;
-  if (jobs.length === 0) return [`<b>${title}</b>\nKeine neuen passenden Stellen.`];
+  const { lines: footer, problems } = statusLines(status);
+  const fresh = jobs.filter((j) => !j.initial_load);
+  const initial = jobs.filter((j) => j.initial_load);
 
-  const count = Number.isInteger(total) && total > jobs.length ? total : jobs.length;
-  const noun = count === 1 ? 'neue passende Stelle' : 'neue passende Stellen';
-  const summary = count > jobs.length ? `${count} ${noun}, hier die ersten ${jobs.length}` : `${count} ${noun}`;
+  let summary;
+  if (jobs.length === 0) {
+    summary = problems === 0
+      ? 'Heute keine neuen passenden Stellen. Alle Quellen liefen.'
+      : 'Keine neuen passenden Stellen gefunden. Achtung: nicht alles lief, siehe unten.';
+  } else {
+    const noun = (n) => (n === 1 ? 'neue passende Stelle' : 'neue passende Stellen');
+    const parts = [];
+    if (fresh.length > 0) parts.push(`${fresh.length} ${noun(fresh.length)}`);
+    if (initial.length > 0) parts.push(`${initial.length} aus dem Erstbestand neu beobachteter Firmen`);
+    summary = parts.join(', ');
+    if (Number.isInteger(total) && total > jobs.length) summary += ` (insgesamt ${total}, der Rest folgt morgen)`;
+  }
+  if (lateSince) summary = `⚠️ Verspätet, geplant war ${escapeHtml(truncate(lateSince, 5))} Uhr (Rechner aus oder Zustellung fehlgeschlagen).
+${summary}`;
+
+  const blocks = [];
+  fresh.forEach((job, i) => blocks.push(jobBlock(job, i + 1)));
+  if (initial.length > 0) {
+    blocks.push('<b>Erstbestand (einmalig)</b>');
+    initial.forEach((job, i) => blocks.push(jobBlock(job, fresh.length + i + 1)));
+  }
+  if (footer.length > 0) blocks.push(footer.join('\n'));
+
   const groups = [[]];
   let length = 0;
-  jobs.forEach((job, index) => {
-    const block = jobBlock(job, index + 1);
+  for (const block of blocks) {
     if (groups.at(-1).length > 0 && length + block.length + 2 > MAX_MESSAGE_LENGTH - 200) {
       groups.push([]);
       length = 0;
     }
     groups.at(-1).push(block);
     length += block.length + 2;
-  });
-
-  return groups.map((blocks, index) => {
+  }
+  return groups.map((group, index) => {
     const part = groups.length > 1 ? ` (${index + 1}/${groups.length})` : '';
     const header = index === 0 ? `<b>${title}${part}</b>\n${summary}` : `<b>${title}${part}</b>`;
-    return [header, ...blocks].join('\n\n');
+    return [header, ...group].join('\n\n');
   });
 }
 

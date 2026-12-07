@@ -6,6 +6,7 @@
 //
 // The item that travels along is { job, attempts, step, request_body } before
 // a call and { job, attempts, decision, next_step, record } after it.
+import { hardExclusions } from './scoring-schema.js';
 import { buildRequest, decide, readResponse } from './scoring.js';
 
 /** Item for the HTTP Request node. The first step gets the row of "Jobs to score". */
@@ -49,6 +50,7 @@ export function checkStepItem(request, response, config) {
           model: decision.attempt.model,
           evaluation: decision.attempt.evaluation,
           doubts: decision.doubts,
+          exclusions: hardExclusions(decision.attempt.evaluation, config.criteria),
         }
       : null;
 

@@ -9,7 +9,19 @@ which skills are in demand).
 
 Built with [n8n](https://n8n.io) and Postgres, running locally in Docker Compose.
 
-> **Status:** work in progress, stage 3 of 11 (semantic matching). See [PLAN.md](PLAN.md) (German).
+> **Status:** in daily use since 2026-12-07 with Arbeitnow, Jobicy and company feeds; job alert mails (LinkedIn, StepStone, Bundesagentur) are being connected. See [PLAN.md](PLAN.md) (German).
+
+## Daily run
+
+| Time | Workflow | What it does |
+|---|---|---|
+| 07:00–07:14 | `01`, `05`, `08` | Fetch Arbeitnow, Jobicy and the company feeds of the watchlist (Personio) |
+| 07:20 | `04 Process New Jobs` | Fixed rules, embeddings, skills and the posting key for new jobs; deletes expired postings where a source's terms require it |
+| 07:30 | `09 Score Jobs` | Claude Haiku reads each job that passed the rules once (Sonnet when the answer is unusable or uncertain), within a monthly budget |
+| from 08:00, hourly until sent | `03 Morning Digest` | One Telegram message a day: each new recommendation with company, title, link, one sentence on the fit and what the posting leaves open; then the state of every source |
+| Mondays | `06 Weekly Report` | Market statistics |
+
+Every step catches up after the computer was off. A job is recommended only when the model scores it at the fit threshold or above **and** it violates no hard criterion: a stated maximum salary below the minimum, part-time only, fixed office days every week, on-site, fixed-term or freelance, training or client work as the core of the role. Anything the posting does not state never excludes; it shows up as an open point ("Gehalt unbekannt"). The same posting found again on another portal or under a title variant ("AI Engineer (m/w/d) – remote" / "AI Engineer") is never recommended twice; "Senior Automation Engineer" and "Automation Engineer" stay apart. "No new jobs" is only said when every source ran; a failed source, a failing company feed, unscored jobs or an exhausted budget are named in the message.
 
 ## Stack
 
@@ -99,6 +111,7 @@ repository.
 |---|---|---|
 | [Arbeitnow](https://www.arbeitnow.com) | Job Board API, newest 6 pages once a day | Link back to Arbeitnow |
 | [Jobicy](https://jobicy.com) | Jobs API and its batch status endpoint, once a day at minute 07 | Credit Jobicy with a link to the listing; at most hourly, never at minute 00 |
+| Company feeds (Personio) | Public XML feed of each company on the watchlist, once a day | robots.txt allows the feeds; a posting counts as closed only after two complete fetches in a row without it |
 | [Himalayas](https://himalayas.app) | Search API with a short keyword list (never the whole feed), jobs open in Germany, once a day | Name and link Himalayas; keep its application link unchanged; show jobs only in apps you operate; remove jobs once they expire, so they are deleted after their expiry date and stay out of the market statistics |
 
 ## Market tracking

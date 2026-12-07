@@ -1,0 +1,45 @@
+-- Postgres node "Radar status" in 03 Morning Digest: one row that tells the
+-- digest whether "no new jobs" can be trusted.
+--   sources  every source the radar expects daily: ok when its last run
+--            succeeded within 26 hours; else the last success and last error
+--   feeds    company feeds of the watchlist that failed on their last attempt
+--   budget   model spend this month
+--   waiting  jobs that passed the rules and still wait for a model
+-- $1: monthly budget in USD (config/models.json)
+WITH tz AS (
+  SELECT value FROM app_settings WHERE key = 'timezone'
+), src AS (
+  SELECT s.id, s.name,
+         (SELECT max(r.finished_at) FROM runs r WHERE r.source_id = s.id AND r.status = 'success') AS last_success,
+         (SELECT r.status FROM runs r WHERE r.source_id = s.id ORDER BY r.started_at DESC LIMIT 1) AS last_status,
+         (SELECT left(r.error, 140) FROM runs r WHERE r.source_id = s.id AND r.status = 'failed'
+          ORDER BY r.started_at DESC LIMIT 1) AS last_error
+  FROM sources s
+  WHERE s.expected
+)
+SELECT
+  (SELECT COALESCE(json_agg(json_build_object(
+            'name', src.name,
+            'ok', COALESCE(src.last_success > now() - interval '26 hours' AND src.last_status <> 'failed', false),
+            'last_success', to_char(src.last_success AT TIME ZONE (SELECT value FROM tz), 'DD.MM. HH24:MI'),
+            'error', CASE WHEN src.last_status = 'failed' THEN src.last_error END)
+          ORDER BY src.name), '[]')
+   FROM src) AS sources,
+  (SELECT json_build_object(
+            'active', count(*),
+            'failed', COALESCE(json_agg(c.name ORDER BY c.name) FILTER (WHERE c.last_error IS NOT NULL), '[]'))
+   FROM companies c WHERE c.status = 'active') AS feeds,
+  (SELECT json_build_object(
+            'spent_usd', round(COALESCE(sum(ea.cost_usd), 0), 2),
+            'budget_usd', $1::numeric,
+            'exhausted', COALESCE(sum(ea.cost_usd), 0) >= $1::numeric)
+   FROM evaluation_attempts ea
+   WHERE date_trunc('month', ea.created_at AT TIME ZONE (SELECT value FROM tz))
+       = date_trunc('month', now() AT TIME ZONE (SELECT value FROM tz))) AS budget,
+  (SELECT count(*)::integer
+   FROM jobs j JOIN evaluations e ON e.job_id = j.id
+   WHERE e.outcome = 'rules_passed' AND j.gone_at IS NULL AND j.first_seen_at > now() - interval '14 days'
+     -- a duplicate of a posting already scored is never scored again (jobs-to-score.sql)
+     AND NOT EXISTS (SELECT 1 FROM jobs o JOIN evaluations oe ON oe.job_id = o.id
+                     WHERE o.posting_key = j.posting_key AND o.id <> j.id
+                       AND oe.outcome IN ('model_scored', 'unclear'))) AS waiting;

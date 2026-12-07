@@ -90,14 +90,18 @@ test('built rules, digest and error nodes run inside the sandbox', async () => {
   ]);
 
   const digestCode = bundle(resolve('src/nodes/format-digest.js'));
-  const due = fromNode({ digest_date: '2026-11-30', digest_date_label: '30.11.2026', due: true });
-  const empty = await runLikeN8n(digestCode, { $input: { all: () => [{ json: {} }] }, $: due });
-  assert.deepEqual(empty, [{ json: { text: '<b>Job-Radar · 30.11.2026</b>\nKeine neuen passenden Stellen.' } }]);
-  const one = await runLikeN8n(digestCode, {
-    $input: { all: () => [{ json: { job_id: '1', title: 'LLM Engineer', url: 'https://jobs.example.com/1' } }] },
-    $: due,
+  const status = { sources: [{ name: 'Arbeitnow', ok: true }], feeds: { active: 0, failed: [] }, budget: null, waiting: 0 };
+  const digestNodes = (jobs) => (name) => ({
+    first: () => ({ json: { digest_date: '2026-11-30', digest_date_label: '30.11.2026' } }),
+    all: () => (name === 'Digest jobs' ? jobs.map((json) => ({ json })) : []),
   });
-  assert.equal(one[0].json.text, '<b>Job-Radar · 30.11.2026</b>\n1 neue passende Stelle\n\n<b>1. <a href="https://jobs.example.com/1">LLM Engineer</a></b>');
+  const empty = await runLikeN8n(digestCode, { $input: { first: () => ({ json: status }) }, $: digestNodes([{}]) });
+  assert.deepEqual(empty, [{ json: { text: '<b>Job-Radar · 30.11.2026</b>\nHeute keine neuen passenden Stellen. Alle Quellen liefen.\n\nQuellen ok: Arbeitnow' } }]);
+  const one = await runLikeN8n(digestCode, {
+    $input: { first: () => ({ json: status }) },
+    $: digestNodes([{ job_id: '1', title: 'LLM Engineer', url: 'https://jobs.example.com/1', salary_stated: true, remote_share: 'full_remote', total_candidates: 1 }]),
+  });
+  assert.equal(one[0].json.text, '<b>Job-Radar · 30.11.2026</b>\n1 neue passende Stelle\n\n<b>1. LLM Engineer</b>\n100 % remote\n<a href="https://jobs.example.com/1">Zur Anzeige</a>\n\nQuellen ok: Arbeitnow');
 
   const error = await runLikeN8n(bundle(resolve('src/nodes/format-error.js')), {
     $input: { first: () => ({ json: { workflow: { name: 'Fetch Arbeitnow' }, execution: { id: 5, lastNodeExecuted: 'HTTP Request', error: { message: 'boom' } } } }) },
@@ -152,6 +156,14 @@ test('built scoring nodes (Run Once for Each Item) work with paired items', asyn
     reason: 'Passt.',
     confidence: 'high',
     injection_suspected: false,
+    remote_evidence: '100 % remote',
+    client_contact: 'none',
+    training_share: 'none',
+    years_experience: '',
+    salary_max_eur_per_year: 0,
+    schedule: 'full_time',
+    contract: 'permanent',
+    open_points: ['Gehalt unbekannt'],
   };
   const sonnetChecked = (
     await runLikeN8n(bundle(resolve('src/nodes/check-sonnet-answer.js')), {

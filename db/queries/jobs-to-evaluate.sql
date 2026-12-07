@@ -9,7 +9,8 @@ SELECT j.id AS job_id,
        j.salary_max,
        j.salary_currency,
        j.salary_period,
-       j.description
+       j.description,
+       j.tags
 FROM jobs j
 WHERE NOT EXISTS (SELECT 1 FROM evaluations e WHERE e.job_id = j.id)
 ORDER BY j.id;
