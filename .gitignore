@@ -27,3 +27,6 @@ dist/
 .claude/settings.local.json
 .DS_Store
 Thumbs.db
+
+# Benchmark goldset and results with real postings
+data/private/

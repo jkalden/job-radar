@@ -15,7 +15,7 @@ const check = createRules(JSON.parse(readFileSync('config/criteria.json', 'utf8'
 
 const jobs = radarQuery(`
   SELECT j.id AS job_id, j.title, j.company, j.location, j.remote_model, j.employment_type,
-         j.salary_min, j.salary_max, j.salary_currency, j.salary_period, j.description,
+         j.salary_min, j.salary_max, j.salary_currency, j.salary_period, j.description, j.tags,
          e.outcome, e.rule_reasons
   FROM jobs j
   JOIN evaluations e ON e.job_id = j.id

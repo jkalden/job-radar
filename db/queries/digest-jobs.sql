@@ -1,27 +1,45 @@
--- Postgres node "Digest jobs" ("Always Output Data" on, so a day without jobs
--- still produces the "nothing new" message).
--- Candidates: passed the rules, still online, first seen within the last
--- three days, never reported. At most 30 are listed; total_candidates tells
--- the message how many there were. Until the hybrid search is measured
--- (stage 3, step 4) the order is simply newest first.
-SELECT j.id AS job_id,
-       j.title,
-       j.company,
-       j.location,
-       j.remote_model,
-       j.employment_type,
-       j.url,
-       s.name AS source_name,
-       count(*) OVER () AS total_candidates
-FROM jobs j
-JOIN evaluations e ON e.job_id = j.id
-JOIN sources s ON s.id = j.first_source_id
-WHERE e.outcome = 'rules_passed'
-  AND j.gone_at IS NULL
-  AND j.first_seen_at > now() - interval '3 days'
-  AND NOT EXISTS (SELECT 1
-                  FROM notification_jobs nj
-                  JOIN notifications n ON n.id = nj.notification_id
-                  WHERE nj.job_id = j.id AND n.kind = 'morning_digest')
-ORDER BY j.first_seen_at DESC, j.id DESC
-LIMIT 30;
+-- Postgres node "Digest jobs" in 03 Morning Digest ("Always Output Data" on,
+-- so a day without jobs still produces a message).
+-- Recommendations: scored by a model with at least the fit threshold, no hard
+-- criterion clearly violated, still online, seen within the last 14 days, and
+-- the posting never reported before - under no source and no title variant
+-- (posting_key). One row per posting; jobs from the first fetch of a newly
+-- watched company come last, marked as "Erstbestand".
+-- $1: fit threshold (config/criteria.json)
+WITH reported AS (
+  SELECT DISTINCT j.posting_key
+  FROM notification_jobs nj
+  JOIN notifications n ON n.id = nj.notification_id AND n.kind = 'morning_digest'
+  JOIN jobs j ON j.id = nj.job_id
+), candidates AS (
+  SELECT DISTINCT ON (j.posting_key)
+         j.id AS job_id,
+         j.title,
+         j.company,
+         j.location,
+         j.url,
+         j.first_seen_at,
+         s.name AS source_name,
+         e.fit,
+         e.reason,
+         e.open_points,
+         e.remote_share,
+         e.salary_max_eur_per_year,
+         (j.salary_min IS NOT NULL OR j.salary_max IS NOT NULL) AS salary_stated,
+         EXISTS (SELECT 1 FROM job_sources js WHERE js.job_id = j.id AND js.initial_load) AS initial_load
+  FROM jobs j
+  JOIN evaluations e ON e.job_id = j.id
+  JOIN sources s ON s.id = j.first_source_id
+  WHERE e.outcome = 'model_scored'
+    AND e.fit >= $1::integer
+    AND cardinality(e.exclusions) = 0
+    AND j.gone_at IS NULL
+    AND j.first_seen_at > now() - interval '14 days'
+    AND j.posting_key IS NOT NULL
+    AND j.posting_key NOT IN (SELECT posting_key FROM reported WHERE posting_key IS NOT NULL)
+  ORDER BY j.posting_key, e.fit DESC, j.first_seen_at, j.id
+)
+SELECT *, count(*) OVER () AS total_candidates
+FROM candidates
+ORDER BY initial_load, fit DESC, first_seen_at DESC, job_id
+LIMIT 40;

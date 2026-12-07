@@ -28,11 +28,23 @@ for (const workflow of workflows) {
   if (!workflowIds.has(workflow.name)) workflowIds.set(workflow.name, newId());
 }
 const credentials = localCredentials();
-const prepared = workflows.map((w) => prepareImport(w, { workflowIds, credentials }));
+// A workflow whose credential does not exist yet (e.g. "Anthropic API" before
+// it is set up in n8n) is skipped with a warning; the others are imported.
+const prepared = [];
+const preparedFiles = [];
+workflows.forEach((w, i) => {
+  try {
+    prepared.push(prepareImport(w, { workflowIds, credentials }));
+    preparedFiles.push(files[i]);
+  } catch (error) {
+    if (!/credential named .* found 0$/.test(error.message)) throw error;
+    console.log(`SKIPPED (create the credential in n8n first): ${error.message}`);
+  }
+});
 
 const temp = mkdtempSync(join(tmpdir(), 'job-radar-import-'));
 try {
-  prepared.forEach((w, i) => writeFileSync(join(temp, files[i]), JSON.stringify(w)));
+  prepared.forEach((w, i) => writeFileSync(join(temp, preparedFiles[i]), JSON.stringify(w)));
   compose(['exec', '-T', 'n8n', 'sh', '-c', `rm -rf ${CONTAINER_DIR} && mkdir -p ${CONTAINER_DIR}`]);
   compose(['cp', `${temp}/.`, `n8n:${CONTAINER_DIR}`]);
   process.stdout.write(n8n(['import:workflow', '--separate', `--input=${CONTAINER_DIR}/`]));

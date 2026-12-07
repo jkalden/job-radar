@@ -28,66 +28,6 @@ test('redactUrls removes query strings and fragments', () => {
   );
 });
 
-test('digest lists jobs with link and facts', () => {
-  const messages = formatDigest({ dateLabel: '30.11.2026', jobs: [job(), job({ job_id: '2', title: 'LLM Engineer', remote_model: 'unknown', employment_type: 'unknown', location: null })] });
-  assert.deepEqual(messages, [
-    [
-      '<b>Job-Radar · 30.11.2026</b>\n2 neue passende Stellen',
-      '<b>1. <a href="https://jobs.example.com/view/1">AI Automation Engineer (m/w/d)</a></b>\nMusterwerk Automation GmbH · Berlin · remote · Festanstellung',
-      '<b>2. <a href="https://jobs.example.com/view/1">LLM Engineer</a></b>\nMusterwerk Automation GmbH',
-    ].join('\n\n'),
-  ]);
-});
-
-test('digest without jobs still says something', () => {
-  assert.deepEqual(formatDigest({ dateLabel: '30.11.2026', jobs: [] }), ['<b>Job-Radar · 30.11.2026</b>\nKeine neuen passenden Stellen.']);
-  assert.ok(formatDigest({ dateLabel: '30.11.2026', jobs: [job()] })[0].includes('1 neue passende Stelle\n'));
-});
-
-test('digest treats posting text as untrusted', () => {
-  const [message] = formatDigest({
-    dateLabel: '30.11.2026',
-    jobs: [
-      job({
-        title: 'Engineer <a href="https://evil.example.com">click</a> & more',
-        company: '<b>Evil</b>',
-        url: 'https://jobs.example.com/view/1?a=1&b="2"',
-      }),
-    ],
-  });
-  assert.ok(message.includes('Engineer &lt;a href=&quot;https://evil.example.com&quot;&gt;click&lt;/a&gt; &amp; more'));
-  assert.ok(message.includes('&lt;b&gt;Evil&lt;/b&gt;'));
-  assert.ok(message.includes('href="https://jobs.example.com/view/1?a=1&amp;b=&quot;2&quot;"'));
-  // Exactly the tags we wrote ourselves.
-  assert.deepEqual(message.match(/<\/?[a-z]+/g), ['<b', '</b', '<b', '<a', '</a', '</b']);
-});
-
-test('digest only links http(s) URLs', () => {
-  for (const url of ['javascript:alert(1)', 'tg://resolve?domain=x', null, `https://jobs.example.com/${'a'.repeat(2000)}`]) {
-    const [message] = formatDigest({ dateLabel: 'x', jobs: [job({ url })] });
-    assert.ok(!message.includes('<a '), String(url).slice(0, 30));
-    assert.ok(message.includes('<b>1. AI Automation Engineer (m/w/d)</b>'));
-  }
-});
-
-test('digest shows fit and reason when present', () => {
-  const [message] = formatDigest({ dateLabel: 'x', jobs: [job({ fit: 8, reason: 'Baut n8n-Workflows, <100% remote>' })] });
-  assert.ok(message.endsWith('Passung 8/10 – Baut n8n-Workflows, &lt;100% remote&gt;'));
-  const [noFit] = formatDigest({ dateLabel: 'x', jobs: [job({ fit: 99, reason: 'ignore' })] });
-  assert.ok(!noFit.includes('Passung'));
-});
-
-test('a long digest is split between jobs and every part fits into one message', () => {
-  const jobs = Array.from({ length: 60 }, (_, index) => job({ job_id: String(index), title: `Automation Engineer ${index} ${'x'.repeat(120)}` }));
-  const messages = formatDigest({ dateLabel: '30.11.2026', jobs });
-  assert.ok(messages.length > 1);
-  for (const message of messages) assert.ok(message.length <= 4096);
-  assert.ok(messages[0].startsWith(`<b>Job-Radar · 30.11.2026 (1/${messages.length})</b>\n60 neue passende Stellen`));
-  assert.ok(messages[1].startsWith(`<b>Job-Radar · 30.11.2026 (2/${messages.length})</b>\n\n<b>`));
-  const numbers = messages.join('\n').match(/<b>(\d+)\. /g).map((text) => Number(text.match(/\d+/)[0]));
-  assert.deepEqual(numbers, Array.from({ length: 60 }, (_, index) => index + 1));
-});
-
 test('error report is short, escaped and free of URL parameters', () => {
   const text = formatError({
     workflow: { id: '7', name: 'Fetch <Arbeitnow>' },
@@ -104,9 +44,96 @@ test('error report is short, escaped and free of URL parameters', () => {
   assert.equal(formatError({}), '<b>⚠️ Job-Radar: Fehler</b>\nWorkflow: unbekannt\nNode: unbekannt\nMeldung: keine');
 });
 
-test('digest names the source and says when only the first jobs are listed', () => {
-  const [message] = formatDigest({ dateLabel: 'x', jobs: [job({ source_name: 'Arbeitnow' })], total: 42 });
-  assert.ok(message.includes('42 neue passende Stellen, hier die ersten 1'));
-  assert.ok(message.includes(' · via Arbeitnow'));
-  assert.ok(formatDigest({ dateLabel: 'x', jobs: [job()], total: 1 })[0].includes('1 neue passende Stelle'));
+// ---------------------------------------------------------------- digest
+
+const okStatus = {
+  sources: [{ name: 'Arbeitnow', ok: true }, { name: 'Jobicy', ok: true }],
+  feeds: { active: 5, failed: [] },
+  budget: { spent_usd: 0.42, budget_usd: 10.5, exhausted: false },
+  waiting: 0,
+};
+const rec = (overrides) => job({
+  fit: 8,
+  reason: 'Baut KI-Anwendungen mit Python und LLMs, komplett remote.',
+  remote_share: 'full_remote',
+  open_points: ['Berufsjahre unklar'],
+  salary_stated: false,
+  salary_max_eur_per_year: 0,
+  source_name: 'Personio',
+  initial_load: false,
+  ...overrides,
+});
+
+test('digest: company, title, link, fit sentence and open points per job', () => {
+  const [message] = formatDigest({ dateLabel: '08.12.2026', jobs: [rec()], status: okStatus });
+  assert.equal(message, [
+    '<b>Job-Radar · 08.12.2026</b>\n1 neue passende Stelle',
+    '<b>1. AI Automation Engineer (m/w/d)</b>\nMusterwerk Automation GmbH · 100 % remote · via Personio\nPassung 8/10: Baut KI-Anwendungen mit Python und LLMs, komplett remote.\nOffen: Gehalt unbekannt, Berufsjahre unklar\n<a href="https://jobs.example.com/view/1">Zur Anzeige</a>',
+    'Quellen ok: Arbeitnow, Jobicy (5 Firmenfeeds)\nKI-Bewertung: 0,42 $ von 10,50 $ diesen Monat',
+  ].join('\n\n'));
+});
+
+test('digest: a stated salary is not "unknown", an unclear home office is named', () => {
+  const [withSalary] = formatDigest({ dateLabel: 'x', jobs: [rec({ salary_stated: true, open_points: [] })], status: okStatus });
+  assert.ok(!withSalary.includes('Offen:'));
+  const [unclear] = formatDigest({ dateLabel: 'x', jobs: [rec({ remote_share: 'unknown', open_points: [] })], status: okStatus });
+  assert.ok(unclear.includes('Offen: Gehalt unbekannt, Homeoffice-Anteil unklar'));
+});
+
+test('digest: no padding, "Erstbestand" comes last and is marked', () => {
+  const [message] = formatDigest({ dateLabel: 'x', jobs: [rec(), rec({ job_id: '2', title: 'Data Engineer', initial_load: true })], status: okStatus });
+  assert.ok(message.includes('1 neue passende Stelle, 1 aus dem Erstbestand neu beobachteter Firmen'));
+  assert.ok(message.indexOf('<b>Erstbestand (einmalig)</b>') < message.indexOf('<b>2. Data Engineer</b>'));
+});
+
+test('digest: "nothing new" only when every source ran', () => {
+  assert.ok(formatDigest({ dateLabel: 'x', jobs: [], status: okStatus })[0].includes('Heute keine neuen passenden Stellen. Alle Quellen liefen.'));
+  const failed = { ...okStatus, sources: [{ name: 'Arbeitnow', ok: true }, { name: 'Jobicy', ok: false, last_success: '06.12. 07:07', error: 'HTTP 503 https://jobicy.com/api?token=x' }] };
+  const [message] = formatDigest({ dateLabel: 'x', jobs: [], status: failed });
+  assert.ok(message.includes('Keine neuen passenden Stellen gefunden. Achtung: nicht alles lief, siehe unten.'));
+  assert.ok(message.includes('⚠️ Jobicy: letzter erfolgreicher Abruf 06.12. 07:07 (HTTP 503 https://jobicy.com/api?…)'));
+  const feeds = formatDigest({ dateLabel: 'x', jobs: [], status: { ...okStatus, feeds: { active: 5, failed: ['Firma'] } } })[0];
+  assert.ok(feeds.includes('⚠️ Firmenfeeds mit Fehler: Firma'));
+});
+
+test('digest: exhausted budget and unscored jobs are visible', () => {
+  const exhausted = { ...okStatus, budget: { spent_usd: 10.6, budget_usd: 10.5, exhausted: true }, waiting: 34 };
+  const [message] = formatDigest({ dateLabel: 'x', jobs: [], status: exhausted });
+  assert.ok(message.includes('⚠️ Budget erschöpft: 34 Stellen warten auf die Bewertung'));
+  assert.ok(message.includes('Achtung: nicht alles lief'));
+  const waiting = formatDigest({ dateLabel: 'x', jobs: [], status: { ...okStatus, waiting: 12 } })[0];
+  assert.ok(waiting.includes('⚠️ 12 Stellen sind noch nicht bewertet'));
+});
+
+test('digest treats posting and model text as untrusted, links only http(s)', () => {
+  const [message] = formatDigest({
+    dateLabel: 'x',
+    status: okStatus,
+    jobs: [rec({
+      title: 'Engineer <a href="https://evil.example.com">click</a> & more',
+      company: '<b>Evil</b>',
+      reason: 'Passt <i>perfekt</i>',
+      open_points: ['<script>'],
+      url: 'https://jobs.example.com/view/1?a=1&b="2"',
+    })],
+  });
+  assert.ok(message.includes('Engineer &lt;a href=&quot;https://evil.example.com&quot;&gt;click&lt;/a&gt; &amp; more'));
+  assert.ok(message.includes('&lt;b&gt;Evil&lt;/b&gt;') && message.includes('Passt &lt;i&gt;perfekt&lt;/i&gt;') && message.includes('&lt;script&gt;'));
+  assert.ok(message.includes('href="https://jobs.example.com/view/1?a=1&amp;b=&quot;2&quot;"'));
+  for (const url of ['javascript:alert(1)', null]) assert.ok(!formatDigest({ dateLabel: 'x', jobs: [rec({ url })], status: okStatus })[0].includes('<a '));
+});
+
+test('a long digest is split between jobs and every part fits into one message', () => {
+  const jobs = Array.from({ length: 40 }, (_, index) => rec({ job_id: String(index), title: `Automation Engineer ${index} ${'x'.repeat(120)}` }));
+  const messages = formatDigest({ dateLabel: '30.11.2026', jobs, total: 55, status: okStatus });
+  assert.ok(messages.length > 1);
+  for (const message of messages) assert.ok(message.length <= 4096);
+  assert.ok(messages[0].startsWith(`<b>Job-Radar · 30.11.2026 (1/${messages.length})</b>\n40 neue passende Stellen (insgesamt 55, der Rest folgt morgen)`));
+  const numbers = messages.join('\n').match(/<b>(\d+)\. /g).map((text) => Number(text.match(/\d+/)[0]));
+  assert.deepEqual(numbers, Array.from({ length: 40 }, (_, index) => index + 1));
+});
+
+test('digest: a late delivery says so', () => {
+  const [message] = formatDigest({ dateLabel: 'x', jobs: [], status: okStatus, lateSince: '08:00' });
+  assert.ok(message.startsWith('<b>Job-Radar · x</b>\n⚠️ Verspätet, geplant war 08:00 Uhr (Rechner aus oder Zustellung fehlgeschlagen).\nHeute keine neuen passenden Stellen.'));
 });

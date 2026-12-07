@@ -1,6 +1,119 @@
 # Job-Radar – Plan
 
-Stand: 03.12.2026 · Status: **Stufe 0 bis 2 fertig. Stufe 3 (semantischer Abgleich) freigegeben am 02.12.2026: Schritt 2 und 3 fertig, Schritt 1 wartet auf deine Handbewertung, Schritt 4 (Suche und Messung) baue ich erst danach. Vorgezogen, weil sie nicht von den Bewertungen abhängen: Morgenmeldung (gebaut, noch nicht aktiv), Jobicy und Himalayas aus Stufe 9 (Himalayas wartet auf einen API-Schlüssel von dir) und Stufe 10 (Marktbeobachtung, Wochenbericht aktiv ab 07.12.). Seit 03.12. sortiert eine Wohnort-Regel Stellen aus, die an andere Länder gebunden sind.**
+Stand: 07.12.2026 · Status: **Neuausrichtung vom 07.12.: zuerst ein funktionierendes Radar mit Morgenmeldung (siehe nächster Abschnitt). Der Benchmark gegen die Agenten-Suchläufe ist nicht mehr auf dem kritischen Pfad.**
+
+## Neuausrichtung vom 07.12.2026: funktionierendes Radar zuerst
+
+**Ziel:** Das Radar findet neue, für dich passende Stellen zuverlässig und meldet sie morgens. Der Vergleich mit deinen manuellen Claude-Suchläufen ist nebensächlich.
+
+**Gestrichen aus dem kritischen Pfad:**
+- wöchentliche Agenten-Suchläufe, Blindbewertung, CSV-Exporte, README-Ranglisten, Drei-Wochen-Hürde (der Entwurf `PLAN-benchmark.md` ist verworfen)
+- die Handbewertung der 30 Stellen in `private/labels.csv`
+
+Einige bekannte Fälle aus dem Goldset dienen als Regressionstests.
+
+### Reihenfolge
+
+1. **Kette bis zur Morgenmeldung mit den vorhandenen Quellen** (Arbeitnow, Jobicy):
+   - Klassifikation Haiku → Sonnet mit einem konkreten Satz zur Passung, Budget 10 € im Monat
+   - Morgenmeldung aktiv
+2. **Gmail nur lesend:** Parser für die Alert-Mails von LinkedIn und StepStone, entwickelt an echten Mails.
+3. **Firmen-Watchlist, zuerst Personio:**
+   - Startliste aus den Arbeitgebern deiner relevanten Goldset-Treffer (bleibt privat), danach passende Firmen aus neuen Funden.
+   - Beim ersten Abruf einer Firma werden ihre passenden offenen Stellen einmal als „Erstbestand“ gemeldet.
+4. **BA** über eine gespeicherte Suche mit E-Mail-Benachrichtigung. **Himalayas** ohne Schlüssel testen.
+
+Weitere Bewerbermanagement-Systeme (Greenhouse, Ashby, Recruitee, Lever) kommen später. Vor jedem neuen Host prüfe ich Nutzungsbedingungen und `robots.txt`.
+
+### Was die Morgenmeldung zeigt
+
+- Je neuer passender Stelle: Firma, Titel, direkter Stellen- oder Bewerbungslink, ein konkreter Satz zur Passung.
+- Entscheidungsrelevante offene Angaben, z. B. „Gehalt unbekannt“ oder „Homeoffice-Anteil unklar“.
+- Keine Auffüllung: Gibt es nur zwei gute neue Stellen, stehen zwei drin.
+- Am Ende eine Zeile zum Zustand der Quellen.
+- „Keine neuen passenden Stellen“ steht nur da, wenn alle Quellen erfolgreich gelaufen sind. Sonst nennt die Meldung die ausgefallene Quelle.
+
+### Kriterien: hart ausschließen nur bei eindeutigem Widerspruch
+
+| Kriterium | schließt aus | bleibt Kandidat (offene Angabe sichtbar) |
+|---|---|---|
+| Arbeitszeit | ausschließlich Teilzeit | „Vollzeit oder Teilzeit“, keine Angabe |
+| Gehalt | dokumentierte Obergrenze unter 50.000 € im Jahr (Monatsangaben × 12) | keine Angabe („Gehalt unbekannt“) |
+| Homeoffice | vor Ort; hybrid = feste Bürotage in jeder Woche (ab 1 Tag pro Woche) | 100 % remote; überwiegend Homeoffice = remote mit gelegentlichen Team- oder Präsenztagen seltener als wöchentlich (monatlich, Onboarding, Events); unklar („Homeoffice möglich“ ohne Umfang): „Homeoffice-Anteil unklar“ |
+| Vertrag | befristet, Freelance, Praktikum, Werkstudent | unbefristet, keine Angabe |
+| Ort | an das Ausland gebunden | Deutschland, EU, weltweit, unbekannter Ort |
+| Tätigkeit | Vertrieb, Schulung oder Enablement als Kern, Beratung beim Kunden | gemischte Rollen mit Hinweis |
+
+**Herleitung der Homeoffice-Grenze aus deinem Briefing und Goldset:**
+- „100 % Homeoffice, gelegentliche Teamtage ok“.
+- Ausgeschlossen hast du „fester Bürotag in Hannover“ und „2 Tage pro Woche vor Ort“.
+- Behalten hast du „Remote-first, gelegentliche Präsenztermine“ und „weitgehend remote“.
+
+### Neuheit und Duplikate
+
+- Jede Stelle wird höchstens einmal gemeldet.
+- Taucht dieselbe Stelle später über ein anderes Portal auf, wird sie als Duplikat der früheren erkannt und nicht erneut gemeldet. „Dieselbe“ heißt: gleiche Firma, gleicher Titel nach Entfernen von Rauschwörtern (Geschlechtsangaben, „remote“, Ortsangaben, Arbeitszeitangaben).
+- Rang- und Rollenwörter bleiben unterscheidend (Senior, Junior, Lead, Head, Principal, Manager, Werkstudent …): „Automation Engineer“ und „Senior Automation Engineer“ bleiben zwei Stellen.
+
+### Ausfälle sichtbar machen
+
+- **Je Quelle wird erfasst:**
+  - bei Feeds der letzte erfolgreiche Abruf
+  - bei Firmenfeeds der letzte erfolgreiche Abruf je Firma
+  - bei Mail-Quellen der letzte erfolgreiche Postfachcheck und die letzte verarbeitete Alert-Mail je Anbieter
+
+  Ein erfolgreicher Check ohne neue Mail ist normal.
+- **Schließen:**
+  - Ein fehlgeschlagener Abruf schließt nie Stellen.
+  - Aus einem Firmenfeed verschwundene Stellen gelten erst nach zwei aufeinanderfolgenden erfolgreichen, vollständigen Abrufen ohne die Stelle als vermutlich geschlossen.
+- **Zustellung:**
+  - Die Morgenmeldung wird bis zum Abend stündlich erneut versucht, bis sie für den Tag zugestellt ist.
+  - Nicht zugestellte Stellen bleiben im Topf und kommen genau einmal.
+- **Budget:**
+  - Ist es erschöpft, ruft das Radar kein Modell mehr auf.
+  - Unbewertete Stellen bleiben für später erhalten, die Meldung nennt ihre Zahl.
+
+### Abnahme (erst dann ist das Radar fertig)
+
+| | Nachweis |
+|---|---|
+| A | echter Durchlauf: eine echte Alert-Mail und ein echter Feed über den regulären Workflow; eine echte passende Stelle von der Quelle bis zur zugestellten Telegram-Meldung, mit Laufzeitpunkt, anonymisierter Kennung, Auswahlgrund und Zustellnachweis |
+| B | jede als betriebsbereit bezeichnete Quelle mit echtem Abruf bzw. echter Mail; Titel, Firma und Link korrekt extrahiert; offene Quellen ausdrücklich benannt |
+| C | derselbe Bestand zweimal: keine erneute Meldung; eine neue Stelle: genau einmal gemeldet; dieselbe Stelle aus zwei Quellen; zwei ähnliche, verschiedene Stellen derselben Firma |
+| D | Filterfälle Vollzeit-oder-Teilzeit, nur Teilzeit, Gehalt unbekannt, Obergrenze unter 50.000 €, eindeutige und unklare Homeoffice-Angaben; Begründung einer echten Empfehlung durch den Anzeigentext gedeckt |
+| E | Quellenausfall, Zustellfehler, erschöpftes Budget simuliert: Zustand sichtbar, nichts geschlossen, zurückgehaltene Empfehlungen genau einmal zugestellt; Lauf ohne Treffer korrekt gemeldet |
+| F | ein vom Zeitplan selbst ausgelöster Lauf bis zur Zustellung; danach Morgenzeitplan samt Zeitzone wiederhergestellt |
+
+### Stand 07.12. abends
+
+- **Läuft täglich:** Arbeitnow, Jobicy, Firmenfeeds (Personio, Startliste aus 23 Arbeitgebern deiner relevanten Treffer, 4 von 5 bekannten Feeds lesbar, Firma liefert 404), Regeln, KI-Bewertung (Haiku, Sonnet bei Unsicherheit), Morgenmeldung ab 8:00 stündlich bis zugestellt, Wochenbericht montags.
+- **Kosten bisher:** 0,44 $ für die Erstbewertung von 462 Stellen (8 davon mit Sonnet).
+- **Nebenbei behoben:**
+  - Der Wochenbericht brach ab, wenn an einem Tag alle beobachteten Stellen schlossen (Logarithmus von 0).
+  - Die Firmenfeeds zählten bei der Online-Dauer mit.
+- **Daten verloren:** Am 07.12. sind durch einen Fehler beim Zurücknehmen einer Migration die 333 gespeicherten Himalayas-Stellen gelöscht worden. Sie kommen mit dem nächsten Himalayas-Abruf wieder (braucht den API-Schlüssel).
+- **Noch offen:** Gmail-Lesezugriff und die Parser für LinkedIn-, StepStone- und BA-Mails. Ich baue sie an den ersten echten Alert-Mails. Himalayas wartet auf den Schlüssel.
+
+### Abnahme, Stand 07.12. 17:05
+
+| | Ergebnis | Beleg |
+|---|---|---|
+| A | Feed-Teil bestanden; Mail-Teil offen | Personio-Lauf 16:14 (Run 25) → Stelle #2903 (fit 8, kein Ausschluss, „Komplett remote“ zitiert) → Morgenmeldung per Zeitplan 17:00:43 zugestellt (Ausführung 71, Telegram bestätigt, notification 4 mit 6 Stellen). Alert-Mail: wartet auf Gmail-Zugang und erste Mails |
+| B | Arbeitnow, Jobicy, Personio betriebsbereit; LinkedIn, StepStone, BA, Himalayas offen | echte Läufe am 07.12. (Arbeitnow 453, Jobicy 570 im Marktausschnitt, Personio 4 von 5 Feeds; Firma liefert 404) |
+| C | bestanden | Transaktion mit echten Abfragen, zurückgerollt: neu genau einmal, zweiter Lauf nichts, gleiche Stelle über zweites Portal nicht erneut, „Automation Engineer“ und „Senior Automation Engineer“ getrennt |
+| D | bestanden | 8 Filterfälle durch Regeln und echte Modellkette (erwartet = tatsächlich), Begründungen von Tim&Co und Firma gegen den Anzeigentext geprüft |
+| E | bestanden | Quellenausfall: fehlgeschlagener Abruf schließt nichts, erst zwei vollständige Abrufe ohne Stelle schließen; Zustellfehler: Ausführung 67 scheitert, nichts verbucht, 17:00 genau einmal zugestellt; Budget: 2 Stellen zurückgehalten und sichtbar, nach Wiederherstellung bewertet und genau einmal in der Auswahl |
+| F | bestanden | Ausführung 71, ausgelöst vom Zeitplan (stündlich ab 08:00, Zeitzone Europe/Berlin aus app_settings), ohne Testtermin |
+
+### Von dir (Vorlauf beachten)
+
+- **Anthropic-Credential in n8n:** für Klassifikation und Passungssatz, ohne den gibt es keine Empfehlungen.
+- **Google-Cloud-Projekt mit OAuth-Zugang nur für `gmail.readonly`, ein Gmail-Label und die Alerts bei LinkedIn und StepStone:**
+  - Suchbegriffe: AI Automation, KI Automatisierung, Automation Engineer, n8n, AI Engineer LLM, KI Entwickler
+  - jeweils Deutschland, Remote, täglich
+  - Alerts brauchen einen Tag Vorlauf, bis die erste Mail kommt.
+- **Gespeicherte BA-Suche** mit E-Mail-Benachrichtigung.
+- **Himalayas-Schlüssel:** optional.
 
 **Änderung vom 02.12.2026:** Du lernst n8n in einem eigenen Kurs. Ich baue das Projekt ab jetzt vollständig, auch die Workflows. Lernteile und Abfragen sind aus dem Plan gestrichen. Von dir brauche ich nur noch, was nur du tun kannst: Zugänge anlegen, Stellen von Hand bewerten, Ergebnisse prüfen, Freigaben geben.
 

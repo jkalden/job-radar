@@ -1,12 +1,16 @@
--- Jobs that passed the rules and still wait for a model. Input for "Build Haiku request".
--- $1: max jobs per run, $2: daily budget in USD (both from config/models.json)
--- Returns nothing once today's model calls have used up the budget. The check
+-- Postgres node "Jobs to score" in 09 Score Jobs: jobs that passed the rules
+-- and still wait for a model. Input for "Build Haiku request".
+-- $1: max jobs per run, $2: monthly budget in USD (both from config/models.json)
+-- Returns nothing once this month's model calls have used up the budget; the
+-- jobs stay 'rules_passed' and are scored when there is budget again. The check
 -- runs once per run, so one run can go over the budget by at most its own cost.
-WITH spent_today AS (
+-- A job whose posting was already scored under another source is skipped: the
+-- same posting is never paid for twice.
+WITH spent_this_month AS (
   SELECT COALESCE(sum(ea.cost_usd), 0) AS usd
   FROM evaluation_attempts ea, app_settings tz
   WHERE tz.key = 'timezone'
-    AND (ea.created_at AT TIME ZONE tz.value)::date = (now() AT TIME ZONE tz.value)::date
+    AND date_trunc('month', ea.created_at AT TIME ZONE tz.value) = date_trunc('month', now() AT TIME ZONE tz.value)
 )
 SELECT j.id AS job_id,
        j.title,
@@ -23,9 +27,12 @@ SELECT j.id AS job_id,
         WHERE ea.job_id = j.id AND ea.status = 'api_error') AS previous_api_errors
 FROM jobs j
 JOIN evaluations e ON e.job_id = j.id
-CROSS JOIN spent_today
+CROSS JOIN spent_this_month
 WHERE e.outcome = 'rules_passed'
   AND j.gone_at IS NULL
-  AND spent_today.usd < $2::numeric
-ORDER BY j.first_seen_at, j.id
+  AND spent_this_month.usd < $2::numeric
+  AND NOT EXISTS (SELECT 1 FROM jobs o JOIN evaluations oe ON oe.job_id = o.id
+                  WHERE o.posting_key = j.posting_key AND o.id <> j.id
+                    AND oe.outcome IN ('model_scored', 'unclear'))
+ORDER BY j.first_seen_at DESC, j.id
 LIMIT $1::integer;

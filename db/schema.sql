@@ -44,6 +44,37 @@ $$;
 
 
 --
+-- Name: record_feed_listing(text, text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.record_feed_listing(p_slug text, p_ids text[]) RETURNS TABLE(missed integer, gone integer)
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_missed integer;
+  v_gone integer;
+BEGIN
+  UPDATE job_sources js
+  SET missing_count = js.missing_count + 1,
+      gone_at = CASE WHEN js.missing_count + 1 >= 2 THEN COALESCE(js.gone_at, now()) ELSE js.gone_at END
+  WHERE js.source_id = 'personio'
+    AND js.source_job_id LIKE p_slug || ':%'
+    AND js.gone_at IS NULL
+    AND NOT (split_part(js.source_job_id, ':', 2) = ANY (p_ids));
+  GET DIAGNOSTICS v_missed = ROW_COUNT;
+
+  UPDATE jobs j SET gone_at = now()
+  WHERE j.gone_at IS NULL
+    AND EXISTS (SELECT 1 FROM job_sources js WHERE js.job_id = j.id AND js.source_id = 'personio' AND js.source_job_id LIKE p_slug || ':%')
+    AND NOT EXISTS (SELECT 1 FROM job_sources o WHERE o.job_id = j.id AND o.gone_at IS NULL);
+  GET DIAGNOSTICS v_gone = ROW_COUNT;
+
+  RETURN QUERY SELECT v_missed, v_gone;
+END
+$$;
+
+
+--
 -- Name: record_scoring(jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -85,6 +116,15 @@ BEGIN
         confidence              = v_eval->>'confidence',
         injection_suspected     = (v_eval->>'injection_suspected')::boolean,
         doubts                  = jsonb_text_array(v_final->'doubts'),
+        remote_evidence         = v_eval->>'remote_evidence',
+        client_contact          = v_eval->>'client_contact',
+        training_share          = v_eval->>'training_share',
+        years_experience        = v_eval->>'years_experience',
+        salary_max_eur_per_year = (v_eval->>'salary_max_eur_per_year')::integer,
+        schedule                = v_eval->>'schedule',
+        contract                = v_eval->>'contract',
+        open_points             = jsonb_text_array(v_eval->'open_points'),
+        exclusions              = jsonb_text_array(v_final->'exclusions'),
         cost_usd                = (SELECT COALESCE(sum(ea.cost_usd), 0)
                                    FROM evaluation_attempts ea WHERE ea.job_id = v_job_id),
         scored_at               = now()
@@ -124,6 +164,35 @@ BEGIN
   GET DIAGNOSTICS v_jobs = ROW_COUNT;
 
   RETURN QUERY SELECT COALESCE(cardinality(v_job_ids), 0), v_jobs;
+END
+$$;
+
+
+--
+-- Name: save_feed_results(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.save_feed_results(p_results jsonb) RETURNS TABLE(slug text, ok boolean, missed integer, gone integer)
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  r record;
+  l record;
+BEGIN
+  FOR r IN SELECT * FROM jsonb_to_recordset(p_results) AS x (company_id bigint, slug text, ok boolean, error text, ids jsonb) LOOP
+    UPDATE companies c
+    SET last_attempt_at = now(),
+        last_success_at = CASE WHEN r.ok THEN now() ELSE c.last_success_at END,
+        first_fetch_at = CASE WHEN r.ok THEN COALESCE(c.first_fetch_at, now()) ELSE c.first_fetch_at END,
+        last_error = CASE WHEN r.ok THEN NULL ELSE left(r.error, 500) END
+    WHERE c.id = r.company_id;
+    IF r.ok THEN
+      SELECT * INTO l FROM record_feed_listing(r.slug, ARRAY(SELECT jsonb_array_elements_text(r.ids)));
+      RETURN QUERY SELECT r.slug, true, l.missed, l.gone;
+    ELSE
+      RETURN QUERY SELECT r.slug, false, 0, 0;
+    END IF;
+  END LOOP;
 END
 $$;
 
@@ -178,16 +247,17 @@ BEGIN
     UPDATE jobs j SET last_seen_at = now(), gone_at = NULL WHERE j.id = v_job_id;
   END IF;
 
-  INSERT INTO job_sources (job_id, source_id, source_job_id, url, posted_at, expires_at)
+  INSERT INTO job_sources (job_id, source_id, source_job_id, url, posted_at, expires_at, initial_load)
   VALUES (v_job_id, job->>'source', job->>'source_job_id', job->>'url', (job->>'posted_at')::timestamptz,
-          (job->>'expires_at')::timestamptz)
+          (job->>'expires_at')::timestamptz, COALESCE((job->>'initial_load')::boolean, false))
   ON CONFLICT (source_id, source_job_id) DO UPDATE
     SET last_seen_at = now(),
         gone_at = NULL,
         tracking_ended_at = NULL,
         url = EXCLUDED.url,
         posted_at = COALESCE(job_sources.posted_at, EXCLUDED.posted_at),
-        expires_at = EXCLUDED.expires_at;
+        expires_at = EXCLUDED.expires_at,
+        missing_count = 0;
 
   RETURN QUERY SELECT v_job_id, v_is_new;
 END
@@ -206,6 +276,46 @@ CREATE TABLE public.app_settings (
     key text NOT NULL,
     value text NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: companies; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.companies (
+    id bigint NOT NULL,
+    name text NOT NULL,
+    name_key text NOT NULL,
+    ats text,
+    ats_slug text,
+    feed_url text,
+    status text DEFAULT 'pending'::text NOT NULL,
+    origin text NOT NULL,
+    added_at timestamp with time zone DEFAULT now() NOT NULL,
+    probed_at timestamp with time zone,
+    first_fetch_at timestamp with time zone,
+    last_success_at timestamp with time zone,
+    last_attempt_at timestamp with time zone,
+    last_error text,
+    CONSTRAINT companies_ats_check CHECK ((ats = 'personio'::text)),
+    CONSTRAINT companies_check CHECK (((status = 'active'::text) = (feed_url IS NOT NULL))),
+    CONSTRAINT companies_origin_check CHECK ((origin = ANY (ARRAY['seed'::text, 'found'::text]))),
+    CONSTRAINT companies_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'active'::text, 'no_feed'::text])))
+);
+
+
+--
+-- Name: companies_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.companies ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.companies_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
 );
 
 
@@ -268,6 +378,15 @@ CREATE TABLE public.evaluations (
     doubts text[] DEFAULT '{}'::text[] NOT NULL,
     cost_usd numeric(12,8) DEFAULT 0 NOT NULL,
     scored_at timestamp with time zone,
+    remote_evidence text,
+    client_contact text,
+    training_share text,
+    years_experience text,
+    salary_max_eur_per_year integer,
+    schedule text,
+    contract text,
+    open_points text[] DEFAULT '{}'::text[] NOT NULL,
+    exclusions text[] DEFAULT '{}'::text[] NOT NULL,
     CONSTRAINT evaluations_fit_check CHECK (((fit >= 1) AND (fit <= 10))),
     CONSTRAINT evaluations_outcome_check CHECK ((outcome = ANY (ARRAY['rules_rejected'::text, 'rules_passed'::text, 'model_scored'::text, 'unclear'::text])))
 );
@@ -306,6 +425,8 @@ CREATE TABLE public.job_sources (
     status_checked_at timestamp with time zone,
     tracking_ended_at timestamp with time zone,
     expires_at timestamp with time zone,
+    missing_count integer DEFAULT 0 NOT NULL,
+    initial_load boolean DEFAULT false NOT NULL,
     CONSTRAINT job_sources_check CHECK ((last_seen_at >= first_seen_at))
 );
 
@@ -351,6 +472,7 @@ CREATE TABLE public.jobs (
     gone_at timestamp with time zone,
     skills text[],
     skills_version text,
+    posting_key text,
     CONSTRAINT jobs_check CHECK ((last_seen_at >= first_seen_at)),
     CONSTRAINT jobs_employment_type_check CHECK ((employment_type = ANY (ARRAY['permanent'::text, 'fixed_term'::text, 'freelance'::text, 'internship'::text, 'working_student'::text, 'other'::text, 'unknown'::text]))),
     CONSTRAINT jobs_remote_model_check CHECK ((remote_model = ANY (ARRAY['remote'::text, 'hybrid'::text, 'onsite'::text, 'unknown'::text]))),
@@ -385,6 +507,7 @@ CREATE TABLE public.sources (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     in_market_stats boolean DEFAULT true NOT NULL,
     remove_expired boolean DEFAULT false NOT NULL,
+    expected boolean DEFAULT false NOT NULL,
     CONSTRAINT sources_gone_signal_check CHECK ((gone_signal = ANY (ARRAY['missing_from_list'::text, 'status_endpoint'::text, 'none'::text]))),
     CONSTRAINT sources_kind_check CHECK ((kind = ANY (ARRAY['api'::text, 'mail'::text])))
 );
@@ -447,7 +570,7 @@ CREATE VIEW public.market_lifetimes AS
                     WHEN (js.tracking_ended_at IS NOT NULL) THEN js.tracking_ended_at
                     ELSE GREATEST(js.status_checked_at, js.last_seen_at)
                 END AS end_at) t)
-  WHERE (s.gone_signal <> 'none'::text);
+  WHERE ((s.gone_signal <> 'none'::text) AND s.in_market_stats);
 
 
 --
@@ -486,7 +609,11 @@ CREATE VIEW public.market_survival AS
     at_risk,
         CASE
             WHEN bool_or((closed >= at_risk)) OVER w THEN (0)::double precision
-            ELSE exp(sum(ln(((1)::double precision - ((closed)::double precision / (at_risk)::double precision)))) OVER w)
+            ELSE exp(sum(
+            CASE
+                WHEN (closed < at_risk) THEN ln(((1)::double precision - ((closed)::double precision / (at_risk)::double precision)))
+                ELSE NULL::double precision
+            END) OVER w)
         END AS still_online
    FROM steps
   WINDOW w AS (PARTITION BY source_id ORDER BY day);
@@ -676,6 +803,30 @@ ALTER TABLE ONLY public.app_settings
 
 
 --
+-- Name: companies companies_ats_ats_slug_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.companies
+    ADD CONSTRAINT companies_ats_ats_slug_key UNIQUE (ats, ats_slug);
+
+
+--
+-- Name: companies companies_name_key_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.companies
+    ADD CONSTRAINT companies_name_key_key UNIQUE (name_key);
+
+
+--
+-- Name: companies companies_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.companies
+    ADD CONSTRAINT companies_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: evaluation_attempts evaluation_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -831,6 +982,13 @@ CREATE INDEX jobs_first_seen_idx ON public.jobs USING btree (first_seen_at);
 
 
 --
+-- Name: jobs_posting_key_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX jobs_posting_key_idx ON public.jobs USING btree (posting_key);
+
+
+--
 -- Name: notification_jobs_job_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -943,4 +1101,7 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261202140000'),
     ('20261202160000'),
     ('20261203100000'),
-    ('20261203140000');
+    ('20261203140000'),
+    ('20261207120000'),
+    ('20261207140000'),
+    ('20261207160000');

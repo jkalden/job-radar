@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented data in the shape of a Personio XML feed. Company, people and links do not exist. -->
+<workzag-jobs>
+<position>
+    <id>1001</id>
+    <office>Musterstadt</office>
+    <additionalOffices>
+        <office>Remote</office>
+    </additionalOffices>
+    <department>IT</department>
+    <recruitingCategory>Festangestellte</recruitingCategory>
+    <name>AI Automation Engineer (m/w/d)</name>
+    <jobDescriptions>
+        <jobDescription>
+            <name>Deine Aufgaben</name>
+            <value><![CDATA[<ul><li>Workflows mit n8n bauen</li><li>LLMs anbinden</li></ul>]]></value>
+        </jobDescription>
+        <jobDescription>
+            <name>Dein Profil</name>
+            <value><![CDATA[<p>Erfahrung mit APIs &amp; JavaScript</p>]]></value>
+        </jobDescription>
+    </jobDescriptions>
+    <employmentType>permanent</employmentType>
+    <seniority>experienced</seniority>
+    <schedule>full-or-part-time</schedule>
+    <yearsOfExperience>2-5</yearsOfExperience>
+    <createdAt>2026-12-01T09:00:00+00:00</createdAt>
+    <applyUrl>https://musterwerk.jobs.personio.de/job/1001</applyUrl>
+</position>
+<position>
+    <id>1002</id>
+    <office>Musterstadt</office>
+    <name>Senior AI Automation Engineer (m/w/d)</name>
+    <jobDescriptions>
+        <jobDescription>
+            <name>Aufgaben</name>
+            <value><![CDATA[<p>Automatisierung mit KI, Teamlead für n8n-Projekte.</p>]]></value>
+        </jobDescription>
+    </jobDescriptions>
+    <employmentType>permanent</employmentType>
+    <schedule>part-time</schedule>
+    <createdAt>2026-12-02T09:00:00+00:00</createdAt>
+    <applyUrl>https://musterwerk.jobs.personio.de/job/1002</applyUrl>
+</position>
+<position>
+    <id>1003</id>
+    <office>Musterstadt</office>
+    <name>Buchhalter (m/w/d)</name>
+    <jobDescriptions>
+        <jobDescription>
+            <name>Aufgaben</name>
+            <value><![CDATA[<p>Finanzbuchhaltung.</p>]]></value>
+        </jobDescription>
+    </jobDescriptions>
+    <employmentType>permanent</employmentType>
+    <schedule>full-time</schedule>
+    <createdAt>2026-11-20T09:00:00+00:00</createdAt>
+    <applyUrl>https://musterwerk.jobs.personio.de/job/1003</applyUrl>
+</position>
+</workzag-jobs>
