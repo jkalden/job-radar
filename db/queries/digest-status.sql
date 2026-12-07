@@ -3,7 +3,7 @@
 --   sources  every source the radar expects daily: ok when its last run
 --            succeeded within 26 hours; else the last success and last error
 --   feeds    company feeds of the watchlist that failed on their last attempt
---   budget   model spend this month
+--   budget   model spend this month (scoring and employer search)
 --   waiting  jobs that passed the rules and still wait for a model
 -- $1: monthly budget in USD (config/models.json)
 WITH tz AS (
@@ -29,13 +29,8 @@ SELECT
             'active', count(*),
             'failed', COALESCE(json_agg(c.name ORDER BY c.name) FILTER (WHERE c.last_error IS NOT NULL), '[]'))
    FROM companies c WHERE c.status = 'active') AS feeds,
-  (SELECT json_build_object(
-            'spent_usd', round(COALESCE(sum(ea.cost_usd), 0), 2),
-            'budget_usd', $1::numeric,
-            'exhausted', COALESCE(sum(ea.cost_usd), 0) >= $1::numeric)
-   FROM evaluation_attempts ea
-   WHERE date_trunc('month', ea.created_at AT TIME ZONE (SELECT value FROM tz))
-       = date_trunc('month', now() AT TIME ZONE (SELECT value FROM tz))) AS budget,
+  (SELECT json_build_object('spent_usd', round(usd, 2), 'budget_usd', $1::numeric, 'exhausted', usd >= $1::numeric)
+   FROM model_spend_this_month) AS budget,
   (SELECT count(*)::integer
    FROM jobs j JOIN evaluations e ON e.job_id = j.id
    WHERE e.outcome = 'rules_passed' AND j.gone_at IS NULL AND j.first_seen_at > now() - interval '14 days'

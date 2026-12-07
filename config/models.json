@@ -32,5 +32,11 @@
       "input": 2,
       "output": 10
     }
+  },
+  "discovery": {
+    "model": "claude-haiku-5-5",
+    "max_tokens": 8000,
+    "tool": "web_search_20250305",
+    "max_uses": 12
   }
 }

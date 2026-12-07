@@ -1,16 +1,14 @@
 -- Postgres node "Jobs to score" in 09 Score Jobs: jobs that passed the rules
 -- and still wait for a model. Input for "Build Haiku request".
 -- $1: max jobs per run, $2: monthly budget in USD (both from config/models.json)
--- Returns nothing once this month's model calls have used up the budget; the
+-- Returns nothing once this month's model calls (scoring and the employer
+-- search) have used up the budget; the
 -- jobs stay 'rules_passed' and are scored when there is budget again. The check
 -- runs once per run, so one run can go over the budget by at most its own cost.
 -- A job whose posting was already scored under another source is skipped: the
 -- same posting is never paid for twice.
 WITH spent_this_month AS (
-  SELECT COALESCE(sum(ea.cost_usd), 0) AS usd
-  FROM evaluation_attempts ea, app_settings tz
-  WHERE tz.key = 'timezone'
-    AND date_trunc('month', ea.created_at AT TIME ZONE tz.value) = date_trunc('month', now() AT TIME ZONE tz.value)
+  SELECT usd FROM model_spend_this_month
 )
 SELECT j.id AS job_id,
        j.title,

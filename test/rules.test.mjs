@@ -58,6 +58,7 @@ test('salary rejects only a stated EUR maximum below the minimum (monthly x 12)'
   assert.equal(check(salary({ salary_max: 4000, salary_period: 'month' })).outcome, 'rules_rejected');
   assert.equal(check(salary({ salary_max: 4500, salary_period: 'month' })).outcome, 'rules_passed');
   assert.equal(check(salary({ salary_max: 30, salary_period: 'hour' })).outcome, 'rules_passed');
+  assert.equal(check(salary({ salary_max: 85 })).outcome, 'rules_passed'); // "85" means 85k, not 85 EUR
   assert.equal(check(salary({ salary_max: 45000, salary_currency: 'USD' })).outcome, 'rules_passed');
   // Postgres can hand numbers over as strings.
   assert.equal(check(salary({ salary_max: '45000' })).outcome, 'rules_rejected');
