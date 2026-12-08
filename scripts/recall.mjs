@@ -17,10 +17,11 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { compareWithAgent } from './lib/agent-compare.mjs';
 import { normalizeCompany } from '../src/lib/dedupe-key.js';
 import { createScopeFilter } from '../src/lib/scope.js';
+import { DEFAULT_FIT_THRESHOLD } from '../src/lib/scoring-schema.js';
 import { radarQuery } from './lib/stack.mjs';
 
 const file = process.argv[2] ?? 'data/private/goldset_v2.json';
-const threshold = JSON.parse(readFileSync('config/criteria.json', 'utf8')).fit_threshold ?? 6;
+const threshold = JSON.parse(readFileSync('config/criteria.json', 'utf8')).fit_threshold ?? DEFAULT_FIT_THRESHOLD;
 const gold = JSON.parse(readFileSync(file, 'utf8')).stellen;
 const scope = createScopeFilter(JSON.parse(readFileSync('config/scope.json', 'utf8')));
 

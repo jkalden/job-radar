@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildLookupRequest, isJobBoard, lookupPosting, readLookupAnswer, sameTitle } from '../src/lib/posting-lookup.js';
+import { buildLookupRequest, lookupPosting, readLookupAnswer, sameTitle } from '../src/lib/posting-lookup.js';
+import { isJobBoard } from '../src/lib/watchlist.js';
 
 const settings = { model: 'claude-haiku-5-5', max_tokens: 3000, tool: 'web_search_20250305', max_uses: 3 };
 const prices = { 'claude-haiku-5-5': { input: 0.1, output: 0.5 } };

@@ -31,9 +31,14 @@ export function redactUrls(value) {
 
 const REMOTE_SHARE_LABELS = { full_remote: '100 % remote', mostly_remote: 'überwiegend remote', hybrid: 'hybrid', onsite: 'vor Ort' };
 
+/** A list field of a job, each entry shortened; empty entries and non-lists give nothing. */
+function shortList(value, max) {
+  return (Array.isArray(value) ? value : []).map((item) => truncate(item, max)).filter(Boolean);
+}
+
 /** Decision-relevant gaps: the model's notes plus the two that always matter. */
 function openPoints(job) {
-  const points = (Array.isArray(job.open_points) ? job.open_points : []).map((p) => truncate(p, 80)).filter(Boolean);
+  const points = shortList(job.open_points, 80);
   const has = (word) => points.some((p) => p.toLowerCase().includes(word));
   if (!job.salary_stated && !(Number(job.salary_max_eur_per_year) > 0) && !has('gehalt')) points.unshift('Gehalt unbekannt');
   if ((!job.remote_share || job.remote_share === 'unknown') && !has('homeoffice') && !has('remote')) points.push('Homeoffice-Anteil unklar');
@@ -65,9 +70,9 @@ function jobBlock(job, number) {
   if (proof) lines.push(`Beleg: ${escapeHtml(proof)}`);
   const gap = truncate(job.gap, 200);
   if (gap) lines.push(`Lücke: ${escapeHtml(gap)}`);
-  const review = (Array.isArray(job.review_points) ? job.review_points : []).map((p) => truncate(p, 100)).filter(Boolean);
+  const review = shortList(job.review_points, 100);
   if (review.length > 0) lines.push(`Zu klären: ${escapeHtml(review.join('; '))}`);
-  const notes = (Array.isArray(job.notes) ? job.notes : []).map((p) => truncate(p, 60)).filter(Boolean);
+  const notes = shortList(job.notes, 60);
   if (notes.length > 0) lines.push(`Hinweis: ${escapeHtml(notes.join(', '))}`);
   const open = openPoints(job);
   if (open.length > 0) lines.push(`Offen: ${escapeHtml(open.join(', '))}`);
@@ -150,15 +155,18 @@ export function formatDigest({ dateLabel, jobs, total = jobs.length, status = nu
   if (lateSince) summary = `⚠️ Verspätet, geplant war ${escapeHtml(truncate(lateSince, 5))} Uhr (Rechner aus oder Zustellung fehlgeschlagen).
 ${summary}`;
 
+  // Sections in order, numbered straight through; a section without jobs shows no heading.
+  const sections = [
+    [null, fresh],
+    ['<b>Prüffälle</b> (passen, aber eine Angabe ist offen)', review],
+    ['<b>Erstbestand (einmalig)</b>', initial],
+  ];
   const blocks = [];
-  fresh.forEach((job, i) => blocks.push(jobBlock(job, i + 1)));
-  if (review.length > 0) {
-    blocks.push('<b>Prüffälle</b> (passen, aber eine Angabe ist offen)');
-    review.forEach((job, i) => blocks.push(jobBlock(job, fresh.length + i + 1)));
-  }
-  if (initial.length > 0) {
-    blocks.push('<b>Erstbestand (einmalig)</b>');
-    initial.forEach((job, i) => blocks.push(jobBlock(job, fresh.length + review.length + i + 1)));
+  let number = 0;
+  for (const [heading, list] of sections) {
+    if (list.length === 0) continue;
+    if (heading) blocks.push(heading);
+    for (const job of list) blocks.push(jobBlock(job, ++number));
   }
   if (footer.length > 0) blocks.push(footer.join('\n'));
 

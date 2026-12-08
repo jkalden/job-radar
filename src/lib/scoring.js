@@ -1,7 +1,7 @@
 // The scoring chain after the rules: Haiku first, Sonnet when Haiku's answer
 // cannot be used, otherwise "unclear". Pure functions: building the request,
 // reading the response, pricing it, and deciding what happens next.
-import { EVALUATION_SCHEMA, findContradictions, validateEvaluation } from './scoring-schema.js';
+import { DEFAULT_FIT_THRESHOLD, EVALUATION_SCHEMA, findContradictions, validateEvaluation } from './scoring-schema.js';
 
 export const STEPS = ['haiku', 'sonnet'];
 
@@ -25,7 +25,7 @@ function bulletList(items) {
 
 export function buildSystemPrompt(criteria) {
   const profile = criteria?.profile ?? {};
-  const threshold = criteria?.fit_threshold ?? 7;
+  const threshold = criteria?.fit_threshold ?? DEFAULT_FIT_THRESHOLD;
   return `You evaluate job postings for one candidate. You answer only in the given JSON format.
 
 Candidate profile:

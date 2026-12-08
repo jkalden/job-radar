@@ -3,11 +3,13 @@
 // that does not say whether it is remote goes on to the model.
 //
 // Criteria come from config/criteria.json (see config/criteria.example.json).
+import { eurPerYear } from './fx.js';
 import { createMatcher } from './keywords.js';
+import { CONTRACTS } from './scoring-schema.js';
 import { fold } from './text.js';
 import { weeklyOfficeDays, workSchedule } from './work-terms.js';
 
-const EMPLOYMENT_TYPES = ['permanent', 'fixed_term', 'freelance', 'internship', 'working_student', 'apprenticeship', 'other', 'unknown'];
+const REMOTE_MODELS = ['remote', 'hybrid', 'onsite', 'unknown'];
 
 // "Remote (DE)", "Remote DE", "DE-weit": the country code in capitals, never the word "de".
 const GERMANY_CODE = /(^|[^\p{L}])DE(?!\p{L})/u;
@@ -27,21 +29,21 @@ const placeMatchers = new WeakMap();
 export function placeOf(location, criteria) {
   const text = typeof location === 'string' ? location : '';
   if (!fold(text).replace(NO_PLACE, '').replace(/[^a-z]/g, '')) return 'none';
-  let m = placeMatchers.get(criteria ?? placeMatchers);
+  const cacheable = criteria !== null && typeof criteria === 'object';
+  let m = cacheable ? placeMatchers.get(criteria) : undefined;
   if (!m) {
     m = {
       allowed: createMatcher(criteria?.location_allowed_keywords),
       region: createMatcher(criteria?.location_region_keywords),
       foreign: createMatcher(criteria?.location_foreign_keywords),
     };
-    if (criteria && typeof criteria === 'object') placeMatchers.set(criteria, m);
+    if (cacheable) placeMatchers.set(criteria, m);
   }
   if (GERMANY_CODE.test(text) || m.allowed(text).length > 0) return 'germany';
   if (m.region(text).length > 0) return 'region';
   if (m.foreign(text).length > 0) return 'foreign';
   return 'unknown';
 }
-const REMOTE_MODELS = ['remote', 'hybrid', 'onsite', 'unknown'];
 
 function checkedList(criteria, key, allowed) {
   const list = criteria?.[key] ?? [];
@@ -58,7 +60,7 @@ function checkedList(criteria, key, allowed) {
  * All matching rules are reported, not just the first.
  */
 export function createRules(criteria) {
-  const rejectEmployment = checkedList(criteria, 'reject_employment_types', EMPLOYMENT_TYPES);
+  const rejectEmployment = checkedList(criteria, 'reject_employment_types', CONTRACTS);
   const rejectRemote = checkedList(criteria, 'reject_remote_models', REMOTE_MODELS);
   const excludedInTitle = createMatcher(criteria?.exclude_title_keywords);
   const excludedInText = createMatcher(criteria?.exclude_text_keywords);
@@ -87,10 +89,9 @@ export function createRules(criteria) {
     // Only a stated EUR maximum below the minimum is "clearly too low"; a
     // monthly figure counts twelve times, an hourly one 1,700 times. No figure,
     // no rejection; another currency goes to the model and classify.js.
-    const perYear = { year: 1, month: 12, hour: 1700 }[job.salary_period];
-    const salaryMax = Number(job.salary_max) * (perYear ?? NaN);
-    // A yearly figure below 1,000 is no salary but a typo or thousands: never a reason to reject.
-    if (salaryMin !== null && job.salary_max != null && job.salary_currency === 'EUR' && salaryMax >= 1000 && salaryMax < salaryMin) {
+    // A yearly figure below 1,000 is no salary but a typo or thousands (null): never a reason to reject.
+    const salaryMax = job.salary_currency === 'EUR' ? eurPerYear(job.salary_max, { currency: 'EUR', period: job.salary_period }) : null;
+    if (salaryMin !== null && salaryMax !== null && salaryMax < salaryMin) {
       reasons.push({ rule: 'salary', detail: `max ${salaryMax} EUR/Jahr < ${salaryMin}` });
     }
 
