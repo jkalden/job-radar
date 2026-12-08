@@ -164,6 +164,7 @@ test('built scoring nodes (Run Once for Each Item) work with paired items', asyn
     schedule: 'full_time',
     contract: 'permanent',
     open_points: ['Gehalt unbekannt'],
+    company_summary: 'Entwickelt Software für Arztpraxen.',
   };
   const sonnetChecked = (
     await runLikeN8n(bundle(resolve('src/nodes/check-sonnet-answer.js')), {

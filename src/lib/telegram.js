@@ -52,6 +52,8 @@ function jobBlock(job, number) {
 
   const lines = [`<b>${number}. ${title}</b>`];
   if (facts.length > 0) lines.push(escapeHtml(facts.join(' · ')));
+  const company = truncate(job.company_summary, 200);
+  if (company) lines.push(`Firma: ${escapeHtml(company)}`);
   // The reason comes from a model that read untrusted text: escaped like any posting text.
   const reason = truncate(job.reason, 320);
   const fit = Number(job.fit);

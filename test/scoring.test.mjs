@@ -44,6 +44,7 @@ const good = {
   schedule: 'full_time',
   contract: 'permanent',
   open_points: ['Gehalt unbekannt'],
+    company_summary: 'Entwickelt Software für Arztpraxen.',
 };
 
 // Shape of a Messages API response with thinking on: the answer is not the first block.

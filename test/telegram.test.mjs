@@ -57,6 +57,7 @@ const rec = (overrides) => job({
   reason: 'Baut KI-Anwendungen mit Python und LLMs, komplett remote.',
   remote_share: 'full_remote',
   open_points: ['Berufsjahre unklar'],
+  company_summary: 'Entwickelt <Software> für Arztpraxen.',
   salary_stated: false,
   salary_max_eur_per_year: 0,
   source_name: 'Personio',
@@ -68,7 +69,7 @@ test('digest: company, title, link, fit sentence and open points per job', () =>
   const [message] = formatDigest({ dateLabel: '08.12.2026', jobs: [rec()], status: okStatus });
   assert.equal(message, [
     '<b>Job-Radar · 08.12.2026</b>\n1 neue passende Stelle',
-    '<b>1. AI Automation Engineer (m/w/d)</b>\nMusterwerk Automation GmbH · 100 % remote · via Personio\nPassung 8/10: Baut KI-Anwendungen mit Python und LLMs, komplett remote.\nOffen: Gehalt unbekannt, Berufsjahre unklar\n<a href="https://jobs.example.com/view/1">Zur Anzeige</a>',
+    '<b>1. AI Automation Engineer (m/w/d)</b>\nMusterwerk Automation GmbH · 100 % remote · via Personio\nFirma: Entwickelt &lt;Software&gt; für Arztpraxen.\nPassung 8/10: Baut KI-Anwendungen mit Python und LLMs, komplett remote.\nOffen: Gehalt unbekannt, Berufsjahre unklar\n<a href="https://jobs.example.com/view/1">Zur Anzeige</a>',
     'Quellen ok: Arbeitnow, Jobicy (5 Firmenfeeds)\nKI-Bewertung: 0,42 $ von 10,50 $ diesen Monat',
   ].join('\n\n'));
 });
