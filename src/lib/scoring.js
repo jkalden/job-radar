@@ -23,6 +23,14 @@ function bulletList(items) {
   return (Array.isArray(items) ? items : []).map((item) => `- ${item}`).join('\n') || '- (none)';
 }
 
+// Postings the candidate scored by hand, as anchors for the scale (criteria.json "calibration").
+function calibration(examples) {
+  const lines = (Array.isArray(examples) ? examples : [])
+    .filter((e) => e && typeof e.posting === 'string' && Number.isInteger(e.fit))
+    .map((e) => `- ${e.posting} -> fit ${e.fit}${e.why ? `: ${e.why}` : ''}`);
+  return lines.length > 0 ? `\nCalibration (postings the candidate scored): they show where business roles with automation and seniority gaps land. They do not move other postings: software engineering on AI, LLM or data products that the candidate's projects cover keeps its usual fit.\n${lines.join('\n')}\n` : '';
+}
+
 export function buildSystemPrompt(criteria) {
   const profile = criteria?.profile ?? {};
   const threshold = criteria?.fit_threshold ?? DEFAULT_FIT_THRESHOLD;
@@ -51,7 +59,7 @@ ${bulletList(profile.seniority)}
 
 How to judge the work:
 ${bulletList(profile.judging)}
-
+${calibration(profile.calibration)}
 How to answer:
 - fit: 1 to 10. ${threshold} or more means the candidate should look at this posting. fit rates only the work (tasks, tools, field, level) against the candidate's proven experience. Never lower it for place, remote share, office days, contract type, salary or start date, nor because the posting leaves something unstated: report those only in their fields below, the radar applies them itself. The gaps are known to the candidate: lower the fit for a gap only when the posting makes it a hard requirement, and a stated number of years of experience lowers the fit by at most 1 when the candidate's own projects cover the tasks.
 - Every field states what the posting says. Use "unknown" (or an empty string, or 0) when it does not say; do not guess from the company, the city or the job title.

@@ -109,6 +109,26 @@ test('LinkedIn: title, company, place and the bare job link, no tracking', () =>
   assert.ok(jobs.every((j) => j.source === 'linkedin' && j.dedupe_key && j.posted_at === '2026-12-08T06:00:00.000Z'));
 });
 
+test('the same posting in several alerts stays one job', () => {
+  const linkedin = (id, text) => alertPostings(parseAlertMail(gmail({ id, from: 'LinkedIn <jobalerts-noreply@linkedin.com>', text })));
+  // Two LinkedIn alerts of different searches name the same postings: same source id, so upsert_job keeps one source row.
+  const first = linkedin('a', LINKEDIN);
+  const second = linkedin('b', LINKEDIN.replace('AI Automation in Deutschland', 'n8n in Deutschland'));
+  assert.deepEqual(second.map((j) => j.source_job_id), first.map((j) => j.source_job_id));
+  // A posting repeated inside one mail comes once.
+  const block = LINKEDIN.split('---------------------------------------------------------')[0].split('\n').slice(3).join('\n');
+  const repeated = linkedin('c', LINKEDIN.replace('Alle Jobs anzeigen', `${block}---------------------------------------------------------\n\nAlle Jobs anzeigen`));
+  assert.equal(repeated.length, 2);
+  // The same posting from StepStone: another source id, but the same dedupe key, so it lands on the same job.
+  const stepstone = alertPostings(parseAlertMail(gmail({
+    from: 'StepStone <noreply@jobagent.stepstone.de>',
+    subject: 'Neue Job-Matches',
+    text: STEPSTONE_MATCHES.replace('KI-Entwickler (m/w/d)', 'AI Automation Engineer (m/w/d)').replace('Muster Digital GmbH', 'Musterwerk GmbH'),
+  })));
+  assert.equal(stepstone[0].dedupe_key, first[0].dedupe_key);
+  assert.notEqual(stepstone[0].source_job_id, first[0].source_job_id);
+});
+
 test('StepStone single: full text, full title from the subject, estimate is not a salary, no tracking links', () => {
   const parsed = parseAlertMail(gmail({
     id: 'abc',

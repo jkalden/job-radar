@@ -43,8 +43,10 @@
     "model": "claude-haiku-5-5",
     "max_tokens": 3000,
     "tool": "web_search_20250305",
-    "max_uses": 3,
-    "per_day": 5,
-    "note": "Alert postings without text looked up on the employer site: about 3 US cents each (test 2026-12-08), at most per_day a day."
+    "max_uses": 2,
+    "per_day": 20,
+    "min_fit": 4,
+    "monthly_budget_usd": 5,
+    "note": "Alert postings without text looked up on the employer site: about 2-3 US cents each (2026-12-08), at most per_day a day and monthly_budget_usd a month; scoring keeps the rest of the budget."
   }
 }

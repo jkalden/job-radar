@@ -263,6 +263,18 @@
       "Forward Deployed roles are work at the client: client_contact \"high\".",
       "Business roles in controlling, finance, accounting, property management or PropTech whose core task includes automating processes with AI fit well: the candidate's domain knowledge counts as proof for the business part.",
       "A degree \"or a comparable qualification\" is no hard requirement; only a degree without alternative is."
+    ],
+    "calibration": [
+      {
+        "posting": "\"Junior Accountant – AI Automation\": bookkeeping plus automating its processes with AI",
+        "fit": 7,
+        "why": "business role whose core is automation; the domain knowledge counts"
+      },
+      {
+        "posting": "\"Senior Automation Engineer\": requires five years of productive responsibility for a workflow platform",
+        "fit": 5,
+        "why": "the years in a company are a hard requirement the candidate lacks"
+      }
     ]
   }
 }

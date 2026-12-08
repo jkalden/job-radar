@@ -122,10 +122,28 @@
     },
     {
       "parameters": {
-        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=100&q=label%3AJob-Radar%20newer_than%3A30d",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=100&q=label%3AJob-Radar%20newer_than%3A7d",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleOAuth2Api",
-        "options": {}
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "pageToken",
+                    "value": "={{ $response.body.nextPageToken }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextPageToken }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10
+            }
+          }
+        }
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -147,7 +165,7 @@
         "operation": "executeQuery",
         "query": "-- Generated from db/queries/known-mails.sql by `npm run build`.\nSELECT message_id FROM mail_messages WHERE message_id IN (SELECT jsonb_array_elements_text($1::jsonb));",
         "options": {
-          "queryReplacement": "={{ JSON.stringify(($('List messages').first().json.messages ?? []).map(m => m.id)) }}"
+          "queryReplacement": "={{ JSON.stringify($('List messages').all().flatMap(page => page.json.messages ?? []).map(m => m.id)) }}"
         }
       },
       "type": "n8n-nodes-base.postgres",
@@ -163,11 +181,12 @@
         "postgres": {
           "name": "Postgres account"
         }
-      }
+      },
+      "executeOnce": true
     },
     {
       "parameters": {
-        "jsCode": "// Generated from src/nodes/mail-new.js by `npm run build`.\n// Do not edit here: change the files under src/ and build again.\n\n// ---- src/nodes/mail-new.js\nconst __src_nodes_mail_new = (() => {\n// Code node \"New mails\". Mode: Run Once for All Items.\n//\n// Needs:  \"List messages\" (Gmail users.messages.list) and its input \"Known mails\".\n// Output: one item { id } per labelled mail the radar has not read yet,\n//         oldest first, for \"Get message\".\nfunction run() {\n  const listed = ($('List messages').first().json.messages ?? []).map((m) => String(m.id));\n  const known = new Set($input.all().map((item) => item.json.message_id).filter(Boolean));\n  return listed\n    .filter((id) => !known.has(id))\n    .reverse()\n    .map((id) => ({ json: { id } }));\n}\nreturn { run };\n})();\n\nreturn __src_nodes_mail_new.run();\n"
+        "jsCode": "// Generated from src/nodes/mail-new.js by `npm run build`.\n// Do not edit here: change the files under src/ and build again.\n\n// ---- src/nodes/mail-new.js\nconst __src_nodes_mail_new = (() => {\n// Code node \"New mails\". Mode: Run Once for All Items.\n//\n// Needs:  \"List messages\" (Gmail users.messages.list, one item per page of up\n//         to 100 mails, newest first) and its input \"Known mails\".\n// Output: one item { id } per labelled mail the radar has not read yet,\n//         oldest first, for \"Get message\".\nfunction run() {\n  const listed = $('List messages').all().flatMap((page) => page.json.messages ?? []).map((m) => String(m.id));\n  const known = new Set($input.all().map((item) => item.json.message_id).filter(Boolean));\n  return listed\n    .filter((id) => !known.has(id))\n    .reverse()\n    .map((id) => ({ json: { id } }));\n}\nreturn { run };\n})();\n\nreturn __src_nodes_mail_new.run();\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
