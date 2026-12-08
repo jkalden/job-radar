@@ -6,8 +6,8 @@
 //
 // The item that travels along is { job, attempts, step, request_body } before
 // a call and { job, attempts, decision, next_step, record } after it.
-import { hardExclusions } from './scoring-schema.js';
-import { buildRequest, decide, readResponse } from './scoring.js';
+import { classify } from './classify.js';
+import { buildRequest, decide, isThinPosting, readResponse } from './scoring.js';
 
 /** Item for the HTTP Request node. The first step gets the row of "Jobs to score". */
 export function buildStepItem(input, step, config) {
@@ -40,19 +40,30 @@ export function checkStepItem(request, response, config) {
   const prices = config.models?.prices_usd_per_mtok;
   const attempt = { step: request.step, ...readResponse(response, { model: request.request_body?.model, prices }) };
   const attempts = [...request.attempts, attempt];
-  const decision = decide(attempts, { ...config, previousApiErrors: Number(request.job.previous_api_errors ?? 0) });
+  const decision = decide(attempts, {
+    ...config,
+    previousApiErrors: Number(request.job.previous_api_errors ?? 0),
+    thin: isThinPosting(request.job),
+  });
 
-  const final =
-    decision.action === 'final'
-      ? {
-          outcome: decision.outcome,
-          step: decision.attempt.step,
-          model: decision.attempt.model,
-          evaluation: decision.attempt.evaluation,
-          doubts: decision.doubts,
-          exclusions: hardExclusions(decision.attempt.evaluation, config.criteria),
-        }
-      : null;
+  let final = null;
+  if (decision.action === 'final') {
+    // config.rates: ECB exchange rates of the day; without them a foreign salary never excludes.
+    const result = classify(decision.attempt.evaluation, request.job, config.criteria, config.rates);
+    final = {
+      outcome: decision.outcome,
+      step: decision.attempt.step,
+      model: decision.attempt.model,
+      evaluation: decision.attempt.evaluation,
+      doubts: decision.doubts,
+      result: result.result,
+      fit: result.fit,
+      exclusions: result.exclusions,
+      review_points: result.review_points,
+      notes: result.notes,
+      salary_max_eur_per_year: result.salary_eur.max ?? 0,
+    };
+  }
 
   // Raw text stays out of the item that travels on: only the record keeps it, for debugging.
   const slimAttempts = attempts.map(({ raw_text: rawText, ...rest }) => rest);

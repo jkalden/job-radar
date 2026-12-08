@@ -37,7 +37,10 @@ test('clear mismatches are rejected with the reason', () => {
 
 test('excluded title keywords reject, the same word in the description does not', () => {
   assert.deepEqual(check(job({ title: 'KI-Trainer (m/w/d)' })).reasons, [{ rule: 'title_keyword', detail: 'trainer*' }]);
-  assert.deepEqual(check(job({ title: 'Sales Engineer AI' })).reasons, [{ rule: 'title_keyword', detail: 'sales' }]);
+  assert.deepEqual(check(job({ title: 'Pre-Sales Engineer AI' })).reasons, [{ rule: 'title_keyword', detail: 'pre-sales' }]);
+  // Addendum 2: only unambiguous title words exclude; a sales operations role that builds internal systems passes.
+  assert.equal(check(job({ title: 'Sales Operations Automation Engineer' })).outcome, 'rules_passed');
+  assert.equal(check(job({ title: 'Engineering – Internal AI Transformation' })).outcome, 'rules_passed');
   assert.equal(check(job({ description: 'Du arbeitest eng mit Sales und unseren Beratern zusammen.' })).outcome, 'rules_passed');
   // "intern" as a whole word only: "international" and "internal" are fine.
   assert.equal(check(job({ title: 'AI Engineer International Team' })).outcome, 'rules_passed');
@@ -68,7 +71,7 @@ test('all matching rules are reported', () => {
   const result = check(job({ title: 'Werkstudent Vertrieb', employment_type: 'working_student', remote_model: 'onsite' }));
   assert.deepEqual(
     result.reasons.map((reason) => reason.rule),
-    ['employment_type', 'remote_model', 'title_keyword', 'title_keyword'],
+    ['employment_type', 'remote_model', 'title_keyword'],
   );
 });
 

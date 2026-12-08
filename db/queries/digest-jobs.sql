@@ -22,7 +22,13 @@ WITH reported AS (
          s.name AS source_name,
          e.fit,
          e.reason,
+         e.confidence,
          e.open_points,
+         e.result,
+         e.review_points,
+         e.notes,
+         e.proof,
+         e.gap,
          -- Only in the stored answer, not in its own column: older answers have none.
          (SELECT ea.evaluation->>'company_summary' FROM evaluation_attempts ea
           WHERE ea.job_id = j.id AND ea.model = e.decided_by_model AND ea.evaluation IS NOT NULL
@@ -45,5 +51,5 @@ WITH reported AS (
 )
 SELECT *, count(*) OVER () AS total_candidates
 FROM candidates
-ORDER BY initial_load, fit DESC, first_seen_at DESC, job_id
+ORDER BY initial_load, (result IS NOT DISTINCT FROM 'prueffall'), fit DESC, first_seen_at DESC, job_id
 LIMIT 40;

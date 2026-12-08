@@ -57,7 +57,18 @@ function jobBlock(job, number) {
   // The reason comes from a model that read untrusted text: escaped like any posting text.
   const reason = truncate(job.reason, 320);
   const fit = Number(job.fit);
-  if (reason) lines.push(`${Number.isInteger(fit) && fit >= 1 && fit <= 10 ? `Passung ${fit}/10: ` : ''}${escapeHtml(reason)}`);
+  // Low confidence is only accepted for thin postings (alert mails): the fit rests on the title.
+  const basis = job.confidence === 'low' ? ', nur nach Titel' : '';
+  if (reason) lines.push(`${Number.isInteger(fit) && fit >= 1 && fit <= 10 ? `Passung ${fit}/10${basis}: ` : ''}${escapeHtml(reason)}`);
+  // Addendum 2: which project proves the main requirement, and what gap remains.
+  const proof = truncate(job.proof, 200);
+  if (proof) lines.push(`Beleg: ${escapeHtml(proof)}`);
+  const gap = truncate(job.gap, 200);
+  if (gap) lines.push(`Lücke: ${escapeHtml(gap)}`);
+  const review = (Array.isArray(job.review_points) ? job.review_points : []).map((p) => truncate(p, 100)).filter(Boolean);
+  if (review.length > 0) lines.push(`Zu klären: ${escapeHtml(review.join('; '))}`);
+  const notes = (Array.isArray(job.notes) ? job.notes : []).map((p) => truncate(p, 60)).filter(Boolean);
+  if (notes.length > 0) lines.push(`Hinweis: ${escapeHtml(notes.join(', '))}`);
   const open = openPoints(job);
   if (open.length > 0) lines.push(`Offen: ${escapeHtml(open.join(', '))}`);
   if (url) lines.push(`<a href="${escapeHtml(url)}">Zur Anzeige</a>`);
@@ -78,6 +89,12 @@ function statusLines(status) {
   const failedFeeds = Array.isArray(status?.feeds?.failed) ? status.feeds.failed : [];
   if (failedFeeds.length > 0) {
     lines.push(`⚠️ Firmenfeeds mit Fehler: ${escapeHtml(failedFeeds.map((n) => truncate(n, 40)).join(', '))}`);
+  }
+  const unreadable = Number(status?.mails?.unreadable ?? 0);
+  if (unreadable > 0) {
+    problems += 1;
+    const providers = (Array.isArray(status.mails.providers) ? status.mails.providers : []).map((p) => truncate(p, 20)).join(', ');
+    lines.push(`⚠️ ${unreadable} ${unreadable === 1 ? 'Alert-Mail' : 'Alert-Mails'} ohne erkennbare Stellen${providers ? ` (${escapeHtml(providers)})` : ''}: Format geändert?`);
   }
   if (ok.length > 0) lines.unshift(`Quellen ok: ${escapeHtml(ok.join(', '))}${status?.feeds?.active ? ` (${Number(status.feeds.active)} Firmenfeeds)` : ''}`);
   const budget = status?.budget;
@@ -110,7 +127,10 @@ function statusLines(status) {
 export function formatDigest({ dateLabel, jobs, total = jobs.length, status = null, lateSince = null }) {
   const title = `Job-Radar · ${escapeHtml(truncate(dateLabel, 40))}`;
   const { lines: footer, problems } = statusLines(status);
-  const fresh = jobs.filter((j) => !j.initial_load);
+  // Prüffälle get their own section with the open question; older answers without a result count as hits.
+  const isReview = (j) => j.result === 'prueffall';
+  const fresh = jobs.filter((j) => !j.initial_load && !isReview(j));
+  const review = jobs.filter((j) => !j.initial_load && isReview(j));
   const initial = jobs.filter((j) => j.initial_load);
 
   let summary;
@@ -122,6 +142,7 @@ export function formatDigest({ dateLabel, jobs, total = jobs.length, status = nu
     const noun = (n) => (n === 1 ? 'neue passende Stelle' : 'neue passende Stellen');
     const parts = [];
     if (fresh.length > 0) parts.push(`${fresh.length} ${noun(fresh.length)}`);
+    if (review.length > 0) parts.push(`${review.length} ${review.length === 1 ? 'Prüffall' : 'Prüffälle'}`);
     if (initial.length > 0) parts.push(`${initial.length} aus dem Erstbestand neu beobachteter Firmen`);
     summary = parts.join(', ');
     if (Number.isInteger(total) && total > jobs.length) summary += ` (insgesamt ${total}, der Rest folgt morgen)`;
@@ -131,9 +152,13 @@ ${summary}`;
 
   const blocks = [];
   fresh.forEach((job, i) => blocks.push(jobBlock(job, i + 1)));
+  if (review.length > 0) {
+    blocks.push('<b>Prüffälle</b> (passen, aber eine Angabe ist offen)');
+    review.forEach((job, i) => blocks.push(jobBlock(job, fresh.length + i + 1)));
+  }
   if (initial.length > 0) {
     blocks.push('<b>Erstbestand (einmalig)</b>');
-    initial.forEach((job, i) => blocks.push(jobBlock(job, fresh.length + i + 1)));
+    initial.forEach((job, i) => blocks.push(jobBlock(job, fresh.length + review.length + i + 1)));
   }
   if (footer.length > 0) blocks.push(footer.join('\n'));
 

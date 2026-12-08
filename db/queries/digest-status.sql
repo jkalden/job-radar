@@ -3,6 +3,8 @@
 --   sources  every source the radar expects daily: ok when its last run
 --            succeeded within 26 hours; else the last success and last error
 --   feeds    company feeds of the watchlist that failed on their last attempt
+--   mails    alert mails of the last 26 hours the radar could not read (format
+--            changed, unknown sender), by provider
 --   budget   model spend this month (scoring and employer search)
 --   waiting  jobs that passed the rules and still wait for a model
 -- $1: monthly budget in USD (config/models.json)
@@ -29,6 +31,11 @@ SELECT
             'active', count(*),
             'failed', COALESCE(json_agg(c.name ORDER BY c.name) FILTER (WHERE c.last_error IS NOT NULL), '[]'))
    FROM companies c WHERE c.status = 'active') AS feeds,
+  (SELECT json_build_object(
+            'unreadable', count(*),
+            'providers', COALESCE(json_agg(DISTINCT COALESCE(m.provider, 'unbekannt')), '[]'))
+   FROM mail_messages m
+   WHERE m.processed_at > now() - interval '26 hours' AND cardinality(m.problems) > 0) AS mails,
   (SELECT json_build_object('spent_usd', round(usd, 2), 'budget_usd', $1::numeric, 'exhausted', usd >= $1::numeric)
    FROM model_spend_this_month) AS budget,
   (SELECT count(*)::integer

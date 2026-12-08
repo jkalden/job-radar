@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { EVALUATION_SCHEMA, findContradictions, validateEvaluation } from '../src/lib/scoring-schema.js';
-import { buildRequest, buildUserMessage, costUsd, decide, neutralize, readResponse } from '../src/lib/scoring.js';
+import { buildRequest, buildUserMessage, costUsd, decide, neutralize, readResponse, isThinPosting } from '../src/lib/scoring.js';
 import { buildStepItem, checkStepItem } from '../src/lib/scoring-flow.js';
 
 const readJson = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -40,11 +40,21 @@ const good = {
   client_contact: 'none',
   training_share: 'none',
   years_experience: '',
-  salary_max_eur_per_year: 0,
+  salary_min: 0,
+  salary_max: 0,
+  salary_currency: '',
+  salary_period: 'unknown',
+  weekly_hours: 0,
+  office_duty: 'none',
+  residence: 'germany_possible',
+  start: 'not_stated',
+  start_month: '',
   schedule: 'full_time',
   contract: 'permanent',
   open_points: ['Gehalt unbekannt'],
-    company_summary: 'Entwickelt Software für Arztpraxen.',
+  company_summary: 'Entwickelt Software für Arztpraxen.',
+  proof: 'Projekt B belegt RAG.',
+  gap: '',
 };
 
 // Shape of a Messages API response with thinking on: the answer is not the first block.
@@ -106,10 +116,8 @@ test('validateEvaluation rejects what the API cannot enforce and broken shapes',
 
 test('contradictions only count for a high fit', () => {
   assert.deepEqual(findContradictions(good, criteria), []);
-  assert.deepEqual(findContradictions({ ...good, salary_at_least_50k_eur: 'no', remote_share: 'onsite' }, criteria), [
-    'high_fit_but_salary_too_low',
-    'high_fit_but_onsite',
-  ]);
+  // Salary and place are left out of the fit on purpose (classify.js applies them): no contradiction.
+  assert.deepEqual(findContradictions({ ...good, salary_at_least_50k_eur: 'no', remote_share: 'onsite' }, criteria), []);
   assert.deepEqual(findContradictions({ ...good, work_focus: 'teaching' }, criteria), ['high_fit_but_teaching']);
   assert.deepEqual(findContradictions({ ...good, fit: 3, work_focus: 'teaching', salary_at_least_50k_eur: 'no' }, criteria), []);
 });
@@ -215,6 +223,16 @@ test('readResponse: every way an answer can be unusable', () => {
 
 // ---------------------------------------------------------------- decision
 
+test('decide: a thin posting (alert mail) keeps a low-confidence Haiku answer; injection still goes to Sonnet', () => {
+  const low = attempt('haiku', 'ok', { ...good, confidence: 'low' });
+  const thin = decide([low], { ...config, thin: true });
+  assert.deepEqual([thin.action, thin.outcome], ['final', 'model_scored']);
+  const suspicious = attempt('haiku', 'ok', { ...good, confidence: 'low', injection_suspected: true });
+  assert.deepEqual(decide([suspicious], { ...config, thin: true }), { action: 'next_step', step: 'sonnet' });
+  assert.equal(isThinPosting({ description: 'Gehalt laut StepStone geschätzt: 45.000 - 60.000 €/Jahr' }), true);
+  assert.equal(isThinPosting({ description: 'x'.repeat(400) }), false);
+});
+
 const attempt = (step, status, evaluation = null) => ({ step, status, evaluation, problems: [] });
 
 test('decide: a confident Haiku answer is final, anything doubtful goes to Sonnet', () => {
@@ -227,7 +245,7 @@ test('decide: a confident Haiku answer is final, anything doubtful goes to Sonne
     attempt('haiku', 'api_error'),
     attempt('haiku', 'ok', { ...good, confidence: 'low' }),
     attempt('haiku', 'ok', { ...good, injection_suspected: true }),
-    attempt('haiku', 'ok', { ...good, salary_at_least_50k_eur: 'no' }),
+    attempt('haiku', 'ok', { ...good, work_focus: 'teaching' }),
   ]) {
     assert.deepEqual(decide([doubtful], config), { action: 'next_step', step: 'sonnet' });
   }
@@ -266,7 +284,10 @@ test('flow: Haiku answers well, the job is final after one call', () => {
   const after = checkStepItem(request, apiResponse(good), config);
   assert.equal(after.decision, 'final');
   assert.equal(after.next_step, null);
-  assert.deepEqual(after.record.final, { outcome: 'model_scored', step: 'haiku', model: 'claude-haiku-5-5', evaluation: good, doubts: [], exclusions: [] });
+  assert.deepEqual(after.record.final, {
+    outcome: 'model_scored', step: 'haiku', model: 'claude-haiku-5-5', evaluation: good, doubts: [],
+    result: 'treffer', fit: 8, exclusions: [], review_points: [], notes: [], salary_max_eur_per_year: 0,
+  });
   assert.equal(after.record.job_id, '7');
   assert.equal(after.record.attempt.cost_usd, 0.0002);
   assert.ok(after.record.attempt.raw_text.startsWith('{"fit":8'));
@@ -288,19 +309,6 @@ test('flow: a broken Haiku answer ends up at Sonnet', () => {
   assert.equal(sonnet.record.final.model, 'claude-sonnet-5-5');
   assert.equal(sonnet.record.attempt.cost_usd, 0.004);
   assert.deepEqual(sonnet.attempts.map((a) => [a.step, a.status]), [['haiku', 'invalid'], ['sonnet', 'ok']]);
-});
-
-test('hard exclusions: only clear contradictions, never unknowns', async () => {
-  const { hardExclusions } = await import('../src/lib/scoring-schema.js');
-  const criteria = { salary_min_eur_per_year: 50000, reject_part_time_only: true, reject_weekly_office_days: true };
-  assert.deepEqual(hardExclusions(good, criteria), []);
-  assert.deepEqual(hardExclusions({ ...good, remote_share: 'unknown', schedule: 'unknown', contract: 'unknown', client_contact: 'unknown', training_share: 'unknown' }, criteria), []);
-  assert.deepEqual(hardExclusions({ ...good, remote_share: 'mostly_remote', schedule: 'full_or_part', training_share: 'part', client_contact: 'low' }, criteria), []);
-  assert.deepEqual(hardExclusions({ ...good, remote_share: 'hybrid' }, criteria), ['hybrid']);
-  assert.deepEqual(hardExclusions({ ...good, schedule: 'part_time_only' }, criteria), ['nur Teilzeit']);
-  assert.deepEqual(hardExclusions({ ...good, salary_max_eur_per_year: 45600 }, criteria), ['Gehalt unter Mindestwert']);
-  assert.deepEqual(hardExclusions({ ...good, salary_max_eur_per_year: 0 }, criteria), []);
-  assert.deepEqual(hardExclusions({ ...good, contract: 'fixed_term', training_share: 'core', client_contact: 'high' }, criteria), ['befristet', 'Schulung als Kern', 'viel Kundenkontakt']);
 });
 
 test('Sonnet request carries the server-side fallback when configured', () => {

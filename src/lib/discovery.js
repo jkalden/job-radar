@@ -40,7 +40,7 @@ Answer format:
   };
 }
 
-function firstJsonObject(text) {
+export function firstJsonObject(text) {
   const start = text.indexOf('{');
   for (let end = text.lastIndexOf('}'); start >= 0 && end > start; end = text.lastIndexOf('}', end - 1)) {
     try {

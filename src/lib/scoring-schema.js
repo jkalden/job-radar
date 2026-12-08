@@ -13,9 +13,15 @@ export const CONFIDENCES = ['high', 'medium', 'low'];
 export const CLIENT_CONTACT = ['none', 'low', 'high', 'unknown'];
 export const TRAINING_SHARE = ['none', 'part', 'core', 'unknown'];
 export const SCHEDULES = ['full_time', 'full_or_part', 'part_time_only', 'unknown'];
-export const CONTRACTS = ['permanent', 'fixed_term', 'freelance', 'other', 'unknown'];
+export const CONTRACTS = ['permanent', 'fixed_term', 'freelance', 'internship', 'working_student', 'apprenticeship', 'other', 'unknown'];
+// How often the candidate must be in an office, beyond what remote_share says.
+export const OFFICE_DUTIES = ['none', 'occasional', 'every_few_weeks', 'monthly_or_more', 'unclear', 'unknown'];
+// Where the candidate may live and work from.
+export const RESIDENCES = ['germany_possible', 'other_countries_only', 'region_unclear', 'unknown'];
+export const STARTS = ['asap', 'date_flexible', 'date_fixed', 'not_stated'];
+export const SALARY_PERIODS = ['year', 'month', 'hour', 'unknown'];
 
-const LIMITS = { reason: 300, item: 80, requirements: 5, skills: 10, open: 5, evidence: 200, years: 60, company: 200 };
+const LIMITS = { reason: 300, item: 80, requirements: 5, skills: 10, open: 5, evidence: 200, years: 60, company: 200, sentence: 200 };
 
 // Only keywords the API supports for structured output: no minimum/maximum,
 // no length limits, additionalProperties false on every object.
@@ -35,11 +41,21 @@ export const EVALUATION_SCHEMA = {
     client_contact: { type: 'string', enum: CLIENT_CONTACT },
     training_share: { type: 'string', enum: TRAINING_SHARE },
     years_experience: { type: 'string', description: 'Years of experience the posting asks for, in German, or empty' },
-    salary_max_eur_per_year: { type: 'integer', description: 'Stated maximum in EUR per year, 0 when not stated' },
+    salary_min: { type: 'integer', description: 'Lowest stated salary figure as written, 0 when not stated' },
+    salary_max: { type: 'integer', description: 'Highest stated salary figure as written, 0 when not stated' },
+    salary_currency: { type: 'string', description: 'ISO code of the stated salary, e.g. EUR or USD, or empty' },
+    salary_period: { type: 'string', enum: SALARY_PERIODS },
+    weekly_hours: { type: 'integer', description: 'Weekly hours the stated salary is for, 0 when not stated' },
+    office_duty: { type: 'string', enum: OFFICE_DUTIES },
+    residence: { type: 'string', enum: RESIDENCES },
+    start: { type: 'string', enum: STARTS },
+    start_month: { type: 'string', description: 'Stated start as YYYY-MM, or empty' },
     schedule: { type: 'string', enum: SCHEDULES },
     contract: { type: 'string', enum: CONTRACTS },
     open_points: { type: 'array', items: { type: 'string' } },
     company_summary: { type: 'string', description: 'What the hiring company does, one short German sentence, or empty' },
+    proof: { type: 'string', description: 'German sentence: which project of the candidate shows the most important requirement, or empty' },
+    gap: { type: 'string', description: 'German sentence: the main gap that remains, or empty' },
   },
   required: [
     'fit',
@@ -55,11 +71,21 @@ export const EVALUATION_SCHEMA = {
     'client_contact',
     'training_share',
     'years_experience',
-    'salary_max_eur_per_year',
+    'salary_min',
+    'salary_max',
+    'salary_currency',
+    'salary_period',
+    'weekly_hours',
+    'office_duty',
+    'residence',
+    'start',
+    'start_month',
     'schedule',
     'contract',
     'open_points',
     'company_summary',
+    'proof',
+    'gap',
   ],
   additionalProperties: false,
 };
@@ -99,6 +125,10 @@ export function validateEvaluation(value) {
     ['training_share', TRAINING_SHARE],
     ['schedule', SCHEDULES],
     ['contract', CONTRACTS],
+    ['salary_period', SALARY_PERIODS],
+    ['office_duty', OFFICE_DUTIES],
+    ['residence', RESIDENCES],
+    ['start', STARTS],
   ];
   for (const [key, options] of enums) if (!options.includes(value[key])) problems.push(`invalid_value:${key}`);
   for (const key of ['key_requirements', 'skill_tags', 'open_points']) {
@@ -106,8 +136,14 @@ export function validateEvaluation(value) {
   }
   if (typeof value.reason !== 'string' || value.reason.trim() === '') problems.push('invalid_value:reason');
   if (typeof value.injection_suspected !== 'boolean') problems.push('invalid_value:injection_suspected');
-  for (const key of ['remote_evidence', 'years_experience', 'company_summary']) if (typeof value[key] !== 'string') problems.push(`invalid_value:${key}`);
-  if (!Number.isInteger(value.salary_max_eur_per_year) || value.salary_max_eur_per_year < 0) problems.push('invalid_value:salary_max_eur_per_year');
+  for (const key of ['remote_evidence', 'years_experience', 'company_summary', 'salary_currency', 'start_month', 'proof', 'gap']) {
+    if (typeof value[key] !== 'string') problems.push(`invalid_value:${key}`);
+  }
+  for (const key of ['salary_min', 'salary_max', 'weekly_hours']) {
+    if (!Number.isInteger(value[key]) || value[key] < 0) problems.push(`invalid_value:${key}`);
+  }
+  // A malformed month is not worth a second model: it counts as not stated.
+  const startMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value.start_month ?? '').trim()) ? value.start_month.trim() : '';
   if (problems.length > 0) return { evaluation: null, problems };
 
   return {
@@ -125,11 +161,21 @@ export function validateEvaluation(value) {
       client_contact: value.client_contact,
       training_share: value.training_share,
       years_experience: shorten(value.years_experience, LIMITS.years),
-      salary_max_eur_per_year: value.salary_max_eur_per_year,
+      salary_min: value.salary_min,
+      salary_max: value.salary_max,
+      salary_currency: value.salary_currency.trim().toUpperCase().slice(0, 3),
+      salary_period: value.salary_period,
+      weekly_hours: value.weekly_hours,
+      office_duty: value.office_duty,
+      residence: value.residence,
+      start: value.start,
+      start_month: startMonth,
       schedule: value.schedule,
       contract: value.contract,
       open_points: cleanList(value.open_points, LIMITS.open),
       company_summary: shorten(value.company_summary, LIMITS.company),
+      proof: shorten(value.proof, LIMITS.sentence),
+      gap: shorten(value.gap, LIMITS.sentence),
     },
     problems,
   };
@@ -142,32 +188,11 @@ export function validateEvaluation(value) {
 export function findContradictions(evaluation, criteria) {
   const threshold = criteria?.fit_threshold ?? 7;
   if (evaluation.fit < threshold) return [];
+  // Salary, place and office days are no contradiction: the model leaves them
+  // out of the fit on purpose and classify.js applies them (addendum 2).
   const contradictions = [];
-  if (evaluation.salary_at_least_50k_eur === 'no') contradictions.push('high_fit_but_salary_too_low');
-  if (evaluation.remote_share === 'onsite' && (criteria?.reject_remote_models ?? []).includes('onsite')) {
-    contradictions.push('high_fit_but_onsite');
-  }
   if (evaluation.work_focus === 'client_facing' || evaluation.work_focus === 'teaching') {
     contradictions.push(`high_fit_but_${evaluation.work_focus}`);
   }
   return contradictions;
-}
-
-/**
- * Hard criteria the answer clearly contradicts. These exclude a job from the
- * digest whatever the fit says; anything unknown never excludes.
- * Codes are shown to the reader in German by the digest.
- */
-export function hardExclusions(evaluation, criteria) {
-  const out = [];
-  if (!evaluation) return out;
-  const min = criteria?.salary_min_eur_per_year ?? null;
-  if (evaluation.remote_share === 'onsite') out.push('vor Ort');
-  if (evaluation.remote_share === 'hybrid' && criteria?.reject_weekly_office_days === true) out.push('hybrid');
-  if (evaluation.schedule === 'part_time_only' && criteria?.reject_part_time_only === true) out.push('nur Teilzeit');
-  if (evaluation.contract === 'fixed_term' || evaluation.contract === 'freelance') out.push(evaluation.contract === 'fixed_term' ? 'befristet' : 'freiberuflich');
-  if (min !== null && evaluation.salary_max_eur_per_year > 0 && evaluation.salary_max_eur_per_year < min) out.push('Gehalt unter Mindestwert');
-  if (evaluation.training_share === 'core') out.push('Schulung als Kern');
-  if (evaluation.client_contact === 'high') out.push('viel Kundenkontakt');
-  return out;
 }

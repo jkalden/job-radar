@@ -112,7 +112,7 @@ test('built rules, digest and error nodes run inside the sandbox', async () => {
 test('built scoring nodes (Run Once for Each Item) work with paired items', async () => {
   const criteria = readJson('../config/criteria.example.json');
   const models = readJson('../config/models.json');
-  const configNodes = { 'Criteria config': { data: criteria }, 'Models config': { data: models } };
+  const configNodes = { 'Criteria config': { data: criteria }, 'Models config': { data: models }, 'ECB rates': { data: '<Cube currency="USD" rate="1.08"/>' } };
   const node = (pairedItems) => (name) => ({
     first: () => ({ json: configNodes[name] }),
     get item() {
@@ -160,11 +160,21 @@ test('built scoring nodes (Run Once for Each Item) work with paired items', asyn
     client_contact: 'none',
     training_share: 'none',
     years_experience: '',
-    salary_max_eur_per_year: 0,
+    salary_min: 0,
+    salary_max: 0,
+    salary_currency: '',
+    salary_period: 'unknown',
+    weekly_hours: 0,
+    office_duty: 'none',
+    residence: 'germany_possible',
+    start: 'not_stated',
+    start_month: '',
     schedule: 'full_time',
     contract: 'permanent',
     open_points: ['Gehalt unbekannt'],
     company_summary: 'Entwickelt Software für Arztpraxen.',
+    proof: '',
+    gap: '',
   };
   const sonnetChecked = (
     await runLikeN8n(bundle(resolve('src/nodes/check-sonnet-answer.js')), {
