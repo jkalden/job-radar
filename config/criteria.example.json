@@ -221,22 +221,23 @@
     "toronto"
   ],
   "profile": {
-    "summary": "Builds AI automations and LLM integrations. Wants to work focused and hands-on, not in front of clients or a classroom.",
+    "summary": "Builds software and automations around AI, data and LLMs, hands-on and internal: AI automations and integrations, or software engineering on AI, search or data products. Wants to work focused, not in front of clients or a classroom.",
     "must": [
       "Permanent employment",
       "Remote, ideally 100 %",
       "Annual salary of at least 50,000 EUR"
     ],
     "wants": [
-      "Most of the time spent building: workflows, integrations, automations",
-      "LLMs and Claude in practical use",
-      "Workflow tools such as n8n or Make",
-      "Python or TypeScript"
+      "Most of the time spent building: workflows, integrations, automations, or product code",
+      "Software engineering on AI, LLM, search, retrieval or data products counts fully, in Python, TypeScript, Go or similar",
+      "Business roles (controlling, finance, operations) whose main task is automating processes with AI count as building",
+      "A plus, not a requirement: LLMs and Claude in practical use, workflow tools such as n8n or Make"
     ],
     "avoids": [
       "Roles centred on client meetings, pre-sales or account management",
       "Roles centred on training, teaching or workshops",
-      "Mostly people management"
+      "Mostly people management",
+      "Staff or Principal level roles, or roles asking for many years in a narrow speciality (e.g. 5+ years of ML research): the gap is too large. Lead or Senior roles are fine."
     ]
   }
 }
