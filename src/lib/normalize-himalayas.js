@@ -7,25 +7,13 @@
 // - Himalayas must be named and linked as the source (the digest does that);
 // - jobs must be removed once they expire, hence `expires_at`
 //   (db function remove_expired_postings).
-import { dedupeKey } from './dedupe-key.js';
+import { isoFromUnixSeconds, positiveAmount, salaryPeriod, unifiedJob } from './normalize.js';
 import { decodeEntities, htmlToText, squash } from './text.js';
 
 // Himalayas' fixed list; "Full Time", "Part Time" and "Other" say nothing about the contract.
 const EMPLOYMENT = { Contractor: 'freelance', Intern: 'internship', Temporary: 'fixed_term', Volunteer: 'other' };
-const PERIODS = { annual: 'year', yearly: 'year', monthly: 'month', hourly: 'hour' };
 const HOME_COUNTRY = 'Germany';
 const SHOWN_COUNTRIES = 3;
-
-function isoFromUnixSeconds(value) {
-  const seconds = Number(value);
-  if (value == null || value === '' || !Number.isFinite(seconds) || seconds <= 0) return null;
-  return new Date(seconds * 1000).toISOString();
-}
-
-function amount(value) {
-  const number = Number(value);
-  return value != null && value !== '' && Number.isFinite(number) && number > 0 ? Math.round(number) : null;
-}
 
 /**
  * Where applicants may live, short enough for a Telegram line:
@@ -52,11 +40,11 @@ export function normalizeHimalayas(raw) {
   if (!title || !url || !sourceJobId) return null;
 
   const company = squash(decodeEntities(String(raw.companyName ?? '')));
-  const salaryMin = amount(raw.minSalary);
-  const salaryMax = amount(raw.maxSalary);
+  const salaryMin = positiveAmount(raw.minSalary);
+  const salaryMax = positiveAmount(raw.maxSalary);
   const hasSalary = salaryMin !== null || salaryMax !== null;
   const list = (value) => (Array.isArray(value) ? value : []).map((v) => squash(String(v))).filter(Boolean);
-  return {
+  return unifiedJob({
     source: 'himalayas',
     source_job_id: sourceJobId,
     company: company || null,
@@ -67,13 +55,12 @@ export function normalizeHimalayas(raw) {
     salary_min: salaryMin,
     salary_max: salaryMax,
     salary_currency: hasSalary ? squash(String(raw.currency ?? '')).toUpperCase() || null : null,
-    salary_period: hasSalary ? PERIODS[squash(String(raw.salaryPeriod ?? 'annual')).toLowerCase()] ?? null : null,
+    salary_period: hasSalary ? salaryPeriod(raw.salaryPeriod ?? 'annual') : null,
     url,
     description: htmlToText(raw.description),
     tags: list(raw.categories).map((c) => c.replace(/-/g, ' ')),
     // Himalayas: "when the job was last updated", the closest it has to a publication date.
     posted_at: isoFromUnixSeconds(raw.pubDate),
     expires_at: isoFromUnixSeconds(raw.expiryDate),
-    dedupe_key: dedupeKey(company, title) ?? `himalayas:${sourceJobId}`,
-  };
+  }, `himalayas:${sourceJobId}`);
 }

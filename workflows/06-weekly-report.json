@@ -83,7 +83,7 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "WITH local AS (\n  SELECT now() AT TIME ZONE tz.value AS local_now,\n         due.value::time AS report_time,\n         start.value::date AS market_start\n  FROM app_settings tz, app_settings due, app_settings start\n  WHERE tz.key = 'timezone' AND due.key = 'weekly_report_time' AND start.key = 'market_start'\n), report AS (\n  SELECT date_trunc('week', local_now)::date - 7 AS week_start, local_now, report_time, market_start\n  FROM local\n)\nSELECT week_start::text AS week_start\nFROM report\nWHERE (local_now::date > week_start + 7 OR local_now::time >= report_time)\n  AND week_start >= market_start\n  AND NOT EXISTS (SELECT 1 FROM notifications n\n                  WHERE n.kind = 'weekly_report' AND n.period_date = week_start);",
+        "query": "-- Generated from db/queries/weekly-report-due.sql by `npm run build`.\nWITH local AS (\n  SELECT now() AT TIME ZONE tz.value AS local_now,\n         due.value::time AS report_time,\n         start.value::date AS market_start\n  FROM app_settings tz, app_settings due, app_settings start\n  WHERE tz.key = 'timezone' AND due.key = 'weekly_report_time' AND start.key = 'market_start'\n), report AS (\n  SELECT date_trunc('week', local_now)::date - 7 AS week_start, local_now, report_time, market_start\n  FROM local\n)\nSELECT week_start::text AS week_start\nFROM report\nWHERE (local_now::date > week_start + 7 OR local_now::time >= report_time)\n  AND week_start >= market_start\n  AND NOT EXISTS (SELECT 1 FROM notifications n\n                  WHERE n.kind = 'weekly_report' AND n.period_date = week_start);",
         "options": {}
       }
     },
@@ -103,7 +103,7 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT value AS chat_id FROM app_settings WHERE key = 'telegram_chat_id';",
+        "query": "-- Generated from db/queries/telegram-chat.sql by `npm run build`.\nSELECT value AS chat_id FROM app_settings WHERE key = 'telegram_chat_id';",
         "options": {}
       }
     },
@@ -123,7 +123,7 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "WITH week AS (\n  SELECT $1::date AS start\n), settings AS (\n  SELECT value::date AS market_start FROM app_settings WHERE key = 'market_start'\n)\nSELECT\n  to_char(w.start, 'IW')::integer AS iso_week,\n  to_char(w.start, 'DD.MM.') || '–' || to_char(w.start + 6, 'DD.MM.YYYY') AS period_label,\n  (SELECT row_to_json(x) FROM market_weekly x WHERE x.week_start = w.start) AS this_week,\n  (SELECT row_to_json(x) FROM market_weekly x\n   WHERE x.week_start = w.start - 7 AND x.week_start >= s.market_start) AS previous_week,\n  (SELECT COALESCE(json_agg(x ORDER BY x.week_start), '[]')\n   FROM (SELECT week_start, iso_week, new_jobs FROM market_weekly\n         WHERE week_start BETWEEN greatest(s.market_start, w.start - 49) AND w.start) x) AS trend,\n  (SELECT COALESCE(json_agg(x ORDER BY x.new_postings DESC, x.source_name), '[]')\n   FROM market_weekly_sources x WHERE x.week_start = w.start) AS sources,\n  (SELECT COALESCE(json_agg(x ORDER BY x.jobs DESC, x.skill), '[]')\n   FROM (SELECT skill, jobs, share FROM market_weekly_skills\n         WHERE week_start = w.start ORDER BY jobs DESC, skill LIMIT 10) x) AS skills,\n  (SELECT COALESCE(json_agg(x ORDER BY x.source_name), '[]') FROM market_lifetime_summary x) AS lifetimes,\n  (SELECT COALESCE(json_agg(src.name ORDER BY src.name), '[]')\n   FROM sources src\n   WHERE src.gone_signal = 'none'\n     AND EXISTS (SELECT 1 FROM market_postings p WHERE p.source_id = src.id AND p.week_start = w.start)) AS unmeasured_sources\nFROM week w, settings s;",
+        "query": "-- Generated from db/queries/weekly-report.sql by `npm run build`.\nWITH week AS (\n  SELECT $1::date AS start\n), settings AS (\n  SELECT value::date AS market_start FROM app_settings WHERE key = 'market_start'\n)\nSELECT\n  to_char(w.start, 'IW')::integer AS iso_week,\n  to_char(w.start, 'DD.MM.') || '–' || to_char(w.start + 6, 'DD.MM.YYYY') AS period_label,\n  (SELECT row_to_json(x) FROM market_weekly x WHERE x.week_start = w.start) AS this_week,\n  (SELECT row_to_json(x) FROM market_weekly x\n   WHERE x.week_start = w.start - 7 AND x.week_start >= s.market_start) AS previous_week,\n  (SELECT COALESCE(json_agg(x ORDER BY x.week_start), '[]')\n   FROM (SELECT week_start, iso_week, new_jobs FROM market_weekly\n         WHERE week_start BETWEEN greatest(s.market_start, w.start - 49) AND w.start) x) AS trend,\n  (SELECT COALESCE(json_agg(x ORDER BY x.new_postings DESC, x.source_name), '[]')\n   FROM market_weekly_sources x WHERE x.week_start = w.start) AS sources,\n  (SELECT COALESCE(json_agg(x ORDER BY x.jobs DESC, x.skill), '[]')\n   FROM (SELECT skill, jobs, share FROM market_weekly_skills\n         WHERE week_start = w.start ORDER BY jobs DESC, skill LIMIT 10) x) AS skills,\n  (SELECT COALESCE(json_agg(x ORDER BY x.source_name), '[]') FROM market_lifetime_summary x) AS lifetimes,\n  (SELECT COALESCE(json_agg(src.name ORDER BY src.name), '[]')\n   FROM sources src\n   WHERE src.gone_signal = 'none'\n     AND EXISTS (SELECT 1 FROM market_postings p WHERE p.source_id = src.id AND p.week_start = w.start)) AS unmeasured_sources\nFROM week w, settings s;",
         "options": {
           "queryReplacement": "={{ $('Report due').first().json.week_start }}"
         }
@@ -186,7 +186,7 @@
       "executeOnce": true,
       "parameters": {
         "operation": "executeQuery",
-        "query": "INSERT INTO notifications (kind, period_date, job_count)\nVALUES ('weekly_report', $1::date, $2::integer)\nRETURNING id AS notification_id;",
+        "query": "-- Generated from db/queries/record-weekly-report.sql by `npm run build`.\nINSERT INTO notifications (kind, period_date, job_count)\nVALUES ('weekly_report', $1::date, $2::integer)\nRETURNING id AS notification_id;",
         "options": {
           "queryReplacement": "={{ $('Report due').first().json.week_start }}, {{ ($('Report data').first().json.this_week || {}).new_jobs || 0 }}"
         }

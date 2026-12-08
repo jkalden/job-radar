@@ -16,7 +16,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT now() AS server_time, current_user AS db_user;",
+        "query": "-- Generated from db/queries/server-time.sql by `npm run build`.\nSELECT now() AS server_time, current_user AS db_user;",
         "options": {}
       },
       "type": "n8n-nodes-base.postgres",

@@ -122,7 +122,7 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT j.id AS job_id,\n       j.title,\n       j.company,\n       j.location,\n       j.remote_model,\n       j.employment_type,\n       j.salary_min,\n       j.salary_max,\n       j.salary_currency,\n       j.salary_period,\n       j.description,\n       j.tags\nFROM jobs j\nWHERE NOT EXISTS (SELECT 1 FROM evaluations e WHERE e.job_id = j.id)\nORDER BY j.id;",
+        "query": "-- Generated from db/queries/jobs-to-evaluate.sql by `npm run build`.\nSELECT j.id AS job_id,\n       j.title,\n       j.company,\n       j.location,\n       j.remote_model,\n       j.employment_type,\n       j.salary_min,\n       j.salary_max,\n       j.salary_currency,\n       j.salary_period,\n       j.description,\n       j.tags\nFROM jobs j\nWHERE NOT EXISTS (SELECT 1 FROM evaluations e WHERE e.job_id = j.id)\nORDER BY j.id;",
         "options": {}
       }
     },
@@ -155,7 +155,7 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "INSERT INTO evaluations (job_id, outcome, rule_reasons)\nVALUES ($1::bigint, $2, $3::jsonb)\nON CONFLICT (job_id) DO NOTHING\nRETURNING job_id, outcome;",
+        "query": "-- Generated from db/queries/save-rule-result.sql by `npm run build`.\nINSERT INTO evaluations (job_id, outcome, rule_reasons)\nVALUES ($1::bigint, $2, $3::jsonb)\nON CONFLICT (job_id) DO NOTHING\nRETURNING job_id, outcome;",
         "options": {
           "queryReplacement": "={{ $json.job_id }}, {{ $json.outcome }}, {{ JSON.stringify($json.rule_reasons) }}"
         }
@@ -227,7 +227,7 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "WITH input AS (\n  SELECT t.text, v.vector\n  FROM jsonb_array_elements_text($2::jsonb) WITH ORDINALITY AS t (text, i)\n  JOIN jsonb_array_elements($4::jsonb) WITH ORDINALITY AS v (vector, i) USING (i)\n), saved AS (\n  INSERT INTO search_profiles (model, profile_hash, query_text, search_terms, embedding)\n  SELECT $1, md5(input.text || chr(10) || $3), input.text,\n         ARRAY(SELECT jsonb_array_elements_text($3::jsonb)), input.vector::text::vector\n  FROM input\n  ON CONFLICT (model, profile_hash) DO NOTHING\n  RETURNING id\n)\nSELECT $1::text AS model, (SELECT count(*) FROM saved)::integer AS profile_changed;",
+        "query": "-- Generated from db/queries/save-search-profile.sql by `npm run build`.\nWITH input AS (\n  SELECT t.text, v.vector\n  FROM jsonb_array_elements_text($2::jsonb) WITH ORDINALITY AS t (text, i)\n  JOIN jsonb_array_elements($4::jsonb) WITH ORDINALITY AS v (vector, i) USING (i)\n), saved AS (\n  INSERT INTO search_profiles (model, profile_hash, query_text, search_terms, embedding)\n  SELECT $1, md5(input.text || chr(10) || $3), input.text,\n         ARRAY(SELECT jsonb_array_elements_text($3::jsonb)), input.vector::text::vector\n  FROM input\n  ON CONFLICT (model, profile_hash) DO NOTHING\n  RETURNING id\n)\nSELECT $1::text AS model, (SELECT count(*) FROM saved)::integer AS profile_changed;",
         "options": {
           "queryReplacement": "={{ $json.model }}, {{ JSON.stringify(Object.values($('Profile config').first().json.data.query_texts)) }}, {{ JSON.stringify($('Profile config').first().json.data.search_terms) }}, {{ JSON.stringify($json.vectors) }}"
         }
@@ -249,7 +249,7 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT j.id AS job_id, j.title, j.description\nFROM jobs j\nLEFT JOIN job_search s ON s.job_id = j.id\nWHERE s.job_id IS NULL OR s.model <> $1\nORDER BY j.id\nLIMIT 1000;",
+        "query": "-- Generated from db/queries/jobs-to-embed.sql by `npm run build`.\nSELECT j.id AS job_id, j.title, j.description\nFROM jobs j\nLEFT JOIN job_search s ON s.job_id = j.id\nWHERE s.job_id IS NULL OR s.model <> $1\nORDER BY j.id\nLIMIT 1000;",
         "options": {
           "queryReplacement": "={{ $json.model }}"
         }
@@ -319,7 +319,7 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "INSERT INTO job_search (job_id, model, match_text, fts_text, requirements_found, embedding)\nSELECT r.job_id, r.model, r.match_text, r.fts_text, r.requirements_found, r.embedding::vector\nFROM jsonb_to_recordset($1::jsonb)\n  AS r (job_id bigint, model text, match_text text, fts_text text, requirements_found boolean, embedding text)\nON CONFLICT (job_id) DO UPDATE\n  SET model = EXCLUDED.model,\n      match_text = EXCLUDED.match_text,\n      fts_text = EXCLUDED.fts_text,\n      requirements_found = EXCLUDED.requirements_found,\n      embedding = EXCLUDED.embedding,\n      created_at = now()\nRETURNING job_id;",
+        "query": "-- Generated from db/queries/save-job-search.sql by `npm run build`.\nINSERT INTO job_search (job_id, model, match_text, fts_text, requirements_found, embedding)\nSELECT r.job_id, r.model, r.match_text, r.fts_text, r.requirements_found, r.embedding::vector\nFROM jsonb_to_recordset($1::jsonb)\n  AS r (job_id bigint, model text, match_text text, fts_text text, requirements_found boolean, embedding text)\nON CONFLICT (job_id) DO UPDATE\n  SET model = EXCLUDED.model,\n      match_text = EXCLUDED.match_text,\n      fts_text = EXCLUDED.fts_text,\n      requirements_found = EXCLUDED.requirements_found,\n      embedding = EXCLUDED.embedding,\n      created_at = now()\nRETURNING job_id;",
         "options": {
           "queryReplacement": "={{ JSON.stringify($json.rows) }}"
         }
@@ -382,7 +382,7 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT j.id AS job_id, j.title, j.tags, j.description\nFROM jobs j\nWHERE j.skills_version IS DISTINCT FROM $1\nORDER BY j.id\nLIMIT 3000;",
+        "query": "-- Generated from db/queries/jobs-to-tag.sql by `npm run build`.\nSELECT j.id AS job_id, j.title, j.tags, j.description\nFROM jobs j\nWHERE j.skills_version IS DISTINCT FROM $1\nORDER BY j.id\nLIMIT 3000;",
         "options": {
           "queryReplacement": "={{ $json.version }}"
         }
@@ -417,7 +417,7 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "WITH r AS (\n  SELECT * FROM jsonb_to_recordset($1::jsonb) AS r (job_id bigint, skills jsonb, skills_version text)\n), saved AS (\n  UPDATE jobs j\n  SET skills = ARRAY(SELECT jsonb_array_elements_text(r.skills)),\n      skills_version = r.skills_version\n  FROM r\n  WHERE j.id = r.job_id\n  RETURNING j.id\n)\nSELECT count(*) AS tagged FROM saved;",
+        "query": "-- Generated from db/queries/save-skills.sql by `npm run build`.\nWITH r AS (\n  SELECT * FROM jsonb_to_recordset($1::jsonb) AS r (job_id bigint, skills jsonb, skills_version text)\n), saved AS (\n  UPDATE jobs j\n  SET skills = ARRAY(SELECT jsonb_array_elements_text(r.skills)),\n      skills_version = r.skills_version\n  FROM r\n  WHERE j.id = r.job_id\n  RETURNING j.id\n)\nSELECT count(*) AS tagged FROM saved;",
         "options": {
           "queryReplacement": "={{ JSON.stringify($json.rows) }}"
         }
@@ -440,7 +440,7 @@
       "executeOnce": true,
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT postings_removed, jobs_removed FROM remove_expired_postings();",
+        "query": "-- Generated from db/queries/remove-expired.sql by `npm run build`.\nSELECT postings_removed, jobs_removed FROM remove_expired_postings();",
         "options": {}
       }
     },
@@ -461,7 +461,7 @@
       "executeOnce": true,
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT id AS job_id, company, title\nFROM jobs\nWHERE posting_key IS NULL\nORDER BY id\nLIMIT 5000;",
+        "query": "-- Generated from db/queries/jobs-without-posting-key.sql by `npm run build`.\nSELECT id AS job_id, company, title\nFROM jobs\nWHERE posting_key IS NULL\nORDER BY id\nLIMIT 5000;",
         "options": {}
       }
     },
@@ -494,7 +494,7 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "WITH k AS (\n  SELECT * FROM jsonb_to_recordset($1::jsonb) AS k (job_id bigint, posting_key text)\n), saved AS (\n  UPDATE jobs j SET posting_key = k.posting_key FROM k WHERE j.id = k.job_id RETURNING j.id\n)\nSELECT count(*)::integer AS saved FROM saved;",
+        "query": "-- Generated from db/queries/save-posting-keys.sql by `npm run build`.\nWITH k AS (\n  SELECT * FROM jsonb_to_recordset($1::jsonb) AS k (job_id bigint, posting_key text)\n), saved AS (\n  UPDATE jobs j SET posting_key = k.posting_key FROM k WHERE j.id = k.job_id RETURNING j.id\n)\nSELECT count(*)::integer AS saved FROM saved;",
         "options": {
           "queryReplacement": "={{ JSON.stringify($json.rows) }}"
         }

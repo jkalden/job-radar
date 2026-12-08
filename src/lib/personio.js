@@ -4,7 +4,8 @@
 // open position of the company, so a position missing from a complete feed is
 // a closing signal. Pure functions, no n8n globals; the Code node sandbox has
 // no XML parser, so the few fields we need are read with patterns.
-import { dedupeKey, normalizeCompany } from './dedupe-key.js';
+import { normalizeCompany } from './dedupe-key.js';
+import { isoDate, unifiedJob } from './normalize.js';
 import { decodeEntities, htmlToText, squash } from './text.js';
 
 const EMPLOYMENT = { permanent: 'permanent', intern: 'internship', trainee: 'other', freelance: 'freelance', temporary: 'fixed_term', working_student: 'working_student' };
@@ -61,13 +62,12 @@ function remoteModel(offices) {
 export function normalizePersonio(position, { slug, company, initialLoad }) {
   const title = position.name;
   const url = /^https:\/\/\S+$/.test(position.applyUrl) ? position.applyUrl : `https://${slug}.jobs.personio.de/job/${position.id}`;
-  const created = new Date(position.createdAt);
   const facts = [
     SCHEDULE[position.schedule],
     position.seniority,
     position.yearsOfExperience ? `${position.yearsOfExperience} Jahre Erfahrung` : '',
   ].filter(Boolean);
-  return {
+  return unifiedJob({
     source: 'watchlist',
     source_job_id: `personio:${slug}:${position.id}`,
     company,
@@ -75,17 +75,12 @@ export function normalizePersonio(position, { slug, company, initialLoad }) {
     location: position.offices.join(', ') || null,
     remote_model: remoteModel(position.offices),
     employment_type: EMPLOYMENT[position.employmentType] ?? 'unknown',
-    salary_min: null,
-    salary_max: null,
-    salary_currency: null,
-    salary_period: null,
     url,
     description: position.description,
     tags: facts,
-    posted_at: Number.isNaN(created.getTime()) ? null : created.toISOString(),
+    posted_at: isoDate(position.createdAt),
     initial_load: Boolean(initialLoad),
-    dedupe_key: dedupeKey(company, title) ?? `personio:${slug}:${position.id}`,
-  };
+  });
 }
 
 /** Personio slugs named in a text or link ("acme-gmbh.jobs.personio.de/job/1"). */

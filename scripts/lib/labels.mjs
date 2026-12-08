@@ -3,6 +3,7 @@
 // The sample is drawn before the search exists, from a fixed seed, so it does
 // not depend on any ranking. The labels belong to real postings and live in
 // private/ only; the repo holds the code and, later, aggregate numbers.
+import { splitCsvLine } from './csv.mjs';
 
 /** Deterministic PRNG (mulberry32): same seed, same sequence. */
 export function mulberry32(seed) {
@@ -71,24 +72,3 @@ export function parseLabelCsv(text) {
   return labels;
 }
 
-function splitCsvLine(line, delimiter) {
-  const cells = [];
-  let current = '';
-  let quoted = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const char = line[i];
-    if (quoted) {
-      if (char === '"' && line[i + 1] === '"') {
-        current += '"';
-        i += 1;
-      } else if (char === '"') quoted = false;
-      else current += char;
-    } else if (char === '"') quoted = true;
-    else if (char === delimiter) {
-      cells.push(current);
-      current = '';
-    } else current += char;
-  }
-  cells.push(current);
-  return cells;
-}

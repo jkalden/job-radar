@@ -8,7 +8,7 @@
 // (the id is in the link), StepStone links are encrypted redirects, so a
 // StepStone posting links to the alert mail in Gmail instead.
 import { dedupeKey } from './dedupe-key.js';
-import { employmentType } from './normalize.js';
+import { employmentType, unifiedJob } from './normalize.js';
 import { squash } from './text.js';
 
 const LINKEDIN_JOB = /linkedin\.com\/(?:comm\/)?jobs\/view\/(\d+)/;
@@ -232,13 +232,5 @@ export function alertPostings(parsed) {
   const seen = new Set();
   return parsed.jobs
     .filter((job) => !seen.has(job.source_job_id) && seen.add(job.source_job_id))
-    .map((job) => ({
-      ...job,
-      salary_min: null,
-      salary_max: null,
-      salary_currency: null,
-      salary_period: null,
-      posted_at: parsed.received_at,
-      dedupe_key: dedupeKey(job.company, job.title) ?? job.source_job_id,
-    }));
+    .map((job) => unifiedJob({ ...job, posted_at: parsed.received_at }));
 }

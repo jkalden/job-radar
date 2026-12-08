@@ -4,7 +4,8 @@
 // schema.org JobPosting data (JSON-LD), or from the page text when there is none.
 // A link that leaves the list counts as a closing signal, never the detail page.
 // Pure functions, no n8n globals.
-import { dedupeKey } from './dedupe-key.js';
+import { hostOf } from './canonical-url.js';
+import { isoDate, positiveAmount, salaryPeriod, unifiedJob } from './normalize.js';
 import { decodeEntities, htmlToText, squash } from './text.js';
 
 const JOB_PATH = /\/(job|jobs|stellen|stelle|stellenangebote|karriere|career|careers|position|positions|vacancies|o|p)\/[^/?#]+/i;
@@ -94,11 +95,11 @@ function salary(posting) {
   const scale = (v) => (unit === 'YEAR' && v > 0 && v < 1000 ? v * 1000 : v);
   const min = scale(Number(value.minValue ?? value.value));
   const max = scale(Number(value.maxValue ?? value.value));
-  const period = { YEAR: 'year', MONTH: 'month', HOUR: 'hour' }[unit] ?? null;
+  const period = salaryPeriod(unit);
   if (!period || !(min > 0 || max > 0)) return {};
   return {
-    salary_min: min > 0 ? Math.round(min) : null,
-    salary_max: max > 0 ? Math.round(max) : null,
+    salary_min: positiveAmount(min),
+    salary_max: positiveAmount(max),
     salary_currency: posting.baseSalary?.currency ? String(posting.baseSalary.currency).toUpperCase() : null,
     salary_period: period,
   };
@@ -134,26 +135,17 @@ export function jobFromDetail(html, url, company) {
     fields = { title, description: htmlToText(main).slice(0, 20000), location: '', remote_model: 'unknown', employment_type: 'unknown', tags: [] };
   }
   if (!fields.title) return null;
-  const date = new Date(fields.posted_at);
-  return {
+  return unifiedJob({
+    ...fields,
     source: 'watchlist',
     source_job_id: `${prefix}${url}`,
     company: company.name,
-    title: fields.title,
     location: fields.location || null,
-    remote_model: fields.remote_model,
-    employment_type: fields.employment_type,
-    salary_min: fields.salary_min ?? null,
-    salary_max: fields.salary_max ?? null,
-    salary_currency: fields.salary_currency ?? null,
-    salary_period: fields.salary_period ?? null,
     url,
-    description: fields.description,
     tags: fields.tags.filter(Boolean),
-    posted_at: fields.posted_at && !Number.isNaN(date.getTime()) ? date.toISOString() : null,
+    posted_at: isoDate(fields.posted_at),
     initial_load: Boolean(company.initial),
-    dedupe_key: dedupeKey(company.name, fields.title) ?? `${prefix}${url}`,
-  };
+  });
 }
 
 const ATS_LINK = /\bhref\s*=\s*["'](https:\/\/(?:[a-z0-9-]+\.jobs\.personio\.(?:de|com)|(?:job-boards(?:\.eu)?|boards)\.greenhouse\.io\/[a-z0-9_-]+|jobs\.ashbyhq\.com\/[a-z0-9_.-]+|[a-z0-9-]+\.recruitee\.com)[^"']*)["']/i;
@@ -179,8 +171,7 @@ export function readCareerPages(responses, companies) {
     if (typeof response.data !== 'string' || !/<a\b/i.test(response.data)) return fail('answer is not an HTML page with links');
     // The page points to an ATS: its interface is the better list; nothing from this page is counted.
     const ats = embeddedAtsLink(response.data);
-    const host = (url) => /^https?:\/\/([^/?#]+)/i.exec(url ?? '')?.[1]?.toLowerCase();
-    if (ats && host(ats) !== host(company.feed_url)) return { ...fail(`career page points to ${ats}`), switch_to: ats };
+    if (ats && hostOf(ats) !== hostOf(company.feed_url)) return { ...fail(`career page points to ${ats}`), switch_to: ats };
     const links = findJobLinks(response.data, company.feed_url);
     if (links.length === 0) return fail('no job links found on the career page (layout changed, or no openings)');
     return { company_id: company.company_id, prefix, ok: true, error: null, ids: links.map((l) => `${prefix}${l}`), links };

@@ -16,7 +16,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT value AS chat_id FROM app_settings WHERE key = 'telegram_chat_id';",
+        "query": "-- Generated from db/queries/telegram-chat.sql by `npm run build`.\nSELECT value AS chat_id FROM app_settings WHERE key = 'telegram_chat_id';",
         "options": {}
       },
       "type": "n8n-nodes-base.postgres",

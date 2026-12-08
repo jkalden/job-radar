@@ -2,72 +2,40 @@
 import { normalizeArbeitnow } from './normalize.js';
 import { normalizeHimalayas } from './normalize-himalayas.js';
 import { normalizeJobicy } from './normalize-jobicy.js';
-import { createScopeFilter } from './scope.js';
+import { createScopeFilter, keepInScope } from './scope.js';
+
+// Per source: where a page holds its entries (null when the page is no API answer) and how one is read.
+const SOURCES = {
+  arbeitnow: { name: 'Arbeitnow', field: 'data', entries: (page) => page?.data, normalize: normalizeArbeitnow },
+  jobicy: { name: 'Jobicy', field: 'jobs', entries: (page) => (page?.success === false ? null : page?.jobs), normalize: normalizeJobicy },
+  himalayas: { name: 'Himalayas', field: 'jobs', entries: (page) => page?.jobs, normalize: normalizeHimalayas },
+};
 
 /**
- * @param pages  response bodies of the Arbeitnow API, one per page
- * @param scope  content of config/scope.json
+ * @param pages response bodies of one source, one per page; several queries
+ *              (Himalayas) can return the same job more than once, it is kept once
+ * @param scope content of config/scope.json
  * @returns unified jobs with an extra `scope_keywords` field
  *
  * Throws when a page does not look like an API response. An error page must
  * not be mistaken for "no jobs today": later stages treat missing jobs as gone.
  */
-export function collectArbeitnow(pages, scope) {
-  const inScope = createScopeFilter(scope);
-  const jobs = [];
-  pages.forEach((page, index) => {
-    if (!Array.isArray(page?.data)) throw new Error(`Arbeitnow page ${index + 1}: no "data" array in the response`);
-    for (const entry of page.data) {
-      const job = normalizeArbeitnow(entry);
-      if (!job) continue;
-      const { in_scope: isInScope, matched } = inScope(job);
-      if (isInScope) jobs.push({ ...job, scope_keywords: matched });
-    }
-  });
-  return jobs;
-}
-
-/**
- * @param pages  response bodies of the Jobicy Jobs API, one per cursor page
- * @param scope  content of config/scope.json
- * Throws when a page is not a successful API response.
- */
-export function collectJobicy(pages, scope) {
-  const inScope = createScopeFilter(scope);
-  const jobs = [];
-  pages.forEach((page, index) => {
-    if (page?.success === false || !Array.isArray(page?.jobs)) {
-      throw new Error(`Jobicy page ${index + 1}: no "jobs" array in the response`);
-    }
-    for (const entry of page.jobs) {
-      const job = normalizeJobicy(entry);
-      if (!job) continue;
-      const { in_scope: isInScope, matched } = inScope(job);
-      if (isInScope) jobs.push({ ...job, scope_keywords: matched });
-    }
-  });
-  return jobs;
-}
-
-/**
- * @param pages  answers of the Himalayas search API, several queries with
- *               several pages each; the same job can come back more than once
- * @param scope  content of config/scope.json
- * Throws when a page is not a search answer.
- */
-export function collectHimalayas(pages, scope) {
-  const inScope = createScopeFilter(scope);
+function collect(source, pages, scope) {
   const seen = new Set();
   const jobs = [];
   pages.forEach((page, index) => {
-    if (!Array.isArray(page?.jobs)) throw new Error(`Himalayas page ${index + 1}: no "jobs" array in the response`);
-    for (const entry of page.jobs) {
-      const job = normalizeHimalayas(entry);
+    const entries = source.entries(page);
+    if (!Array.isArray(entries)) throw new Error(`${source.name} page ${index + 1}: no "${source.field}" array in the response`);
+    for (const entry of entries) {
+      const job = source.normalize(entry);
       if (!job || seen.has(job.source_job_id)) continue;
       seen.add(job.source_job_id);
-      const { in_scope: isInScope, matched } = inScope(job);
-      if (isInScope) jobs.push({ ...job, scope_keywords: matched });
+      jobs.push(job);
     }
   });
-  return jobs;
+  return keepInScope(jobs, createScopeFilter(scope));
 }
+
+export const collectArbeitnow = (pages, scope) => collect(SOURCES.arbeitnow, pages, scope);
+export const collectJobicy = (pages, scope) => collect(SOURCES.jobicy, pages, scope);
+export const collectHimalayas = (pages, scope) => collect(SOURCES.himalayas, pages, scope);
