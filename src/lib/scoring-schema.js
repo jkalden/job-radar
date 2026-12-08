@@ -15,7 +15,7 @@ export const TRAINING_SHARE = ['none', 'part', 'core', 'unknown'];
 export const SCHEDULES = ['full_time', 'full_or_part', 'part_time_only', 'unknown'];
 export const CONTRACTS = ['permanent', 'fixed_term', 'freelance', 'other', 'unknown'];
 
-const LIMITS = { reason: 300, item: 80, requirements: 5, skills: 10, open: 5, evidence: 200, years: 60 };
+const LIMITS = { reason: 300, item: 80, requirements: 5, skills: 10, open: 5, evidence: 200, years: 60, company: 200 };
 
 // Only keywords the API supports for structured output: no minimum/maximum,
 // no length limits, additionalProperties false on every object.
@@ -39,6 +39,7 @@ export const EVALUATION_SCHEMA = {
     schedule: { type: 'string', enum: SCHEDULES },
     contract: { type: 'string', enum: CONTRACTS },
     open_points: { type: 'array', items: { type: 'string' } },
+    company_summary: { type: 'string', description: 'What the hiring company does, one short German sentence, or empty' },
   },
   required: [
     'fit',
@@ -58,6 +59,7 @@ export const EVALUATION_SCHEMA = {
     'schedule',
     'contract',
     'open_points',
+    'company_summary',
   ],
   additionalProperties: false,
 };
@@ -104,7 +106,7 @@ export function validateEvaluation(value) {
   }
   if (typeof value.reason !== 'string' || value.reason.trim() === '') problems.push('invalid_value:reason');
   if (typeof value.injection_suspected !== 'boolean') problems.push('invalid_value:injection_suspected');
-  for (const key of ['remote_evidence', 'years_experience']) if (typeof value[key] !== 'string') problems.push(`invalid_value:${key}`);
+  for (const key of ['remote_evidence', 'years_experience', 'company_summary']) if (typeof value[key] !== 'string') problems.push(`invalid_value:${key}`);
   if (!Number.isInteger(value.salary_max_eur_per_year) || value.salary_max_eur_per_year < 0) problems.push('invalid_value:salary_max_eur_per_year');
   if (problems.length > 0) return { evaluation: null, problems };
 
@@ -127,6 +129,7 @@ export function validateEvaluation(value) {
       schedule: value.schedule,
       contract: value.contract,
       open_points: cleanList(value.open_points, LIMITS.open),
+      company_summary: shorten(value.company_summary, LIMITS.company),
     },
     problems,
   };

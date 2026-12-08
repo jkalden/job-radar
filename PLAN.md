@@ -28,6 +28,7 @@ Weitere Bewerbermanagement-Systeme (Greenhouse, Ashby, Recruitee, Lever) kommen 
 ### Was die Morgenmeldung zeigt
 
 - Je neuer passender Stelle: Firma, Titel, direkter Stellen- oder Bewerbungslink, ein konkreter Satz zur Passung.
+- Ein kurzer Satz, was die Firma macht, so wie die Anzeige sie beschreibt (seit 08.12.; ältere Bewertungen haben ihn nicht).
 - Entscheidungsrelevante offene Angaben, z. B. „Gehalt unbekannt“ oder „Homeoffice-Anteil unklar“.
 - Keine Auffüllung: Gibt es nur zwei gute neue Stellen, stehen zwei drin.
 - Am Ende eine Zeile zum Zustand der Quellen.

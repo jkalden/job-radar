@@ -23,6 +23,10 @@ WITH reported AS (
          e.fit,
          e.reason,
          e.open_points,
+         -- Only in the stored answer, not in its own column: older answers have none.
+         (SELECT ea.evaluation->>'company_summary' FROM evaluation_attempts ea
+          WHERE ea.job_id = j.id AND ea.model = e.decided_by_model AND ea.evaluation IS NOT NULL
+          ORDER BY ea.id DESC LIMIT 1) AS company_summary,
          e.remote_share,
          e.salary_max_eur_per_year,
          (j.salary_min IS NOT NULL OR j.salary_max IS NOT NULL) AS salary_stated,
