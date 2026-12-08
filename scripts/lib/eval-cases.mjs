@@ -1,8 +1,47 @@
 // Runs the invented test postings (eval/cases.json) through market scope and
-// rules and compares with the expected outcome. Pure functions; the model part
-// of the chain joins once it is connected in n8n (stage 5).
+// rules and compares with the expected outcome. A case with an `answer` (what
+// the model should read from the posting, as changes to DEFAULT_ANSWER) also
+// goes through classify.js: Treffer, Prüffall or Ausschluss (addendum 2).
+// Pure functions; whether the real model gives that answer is checked with
+// the model against the same cases (see README, "Eval").
 
-const CATEGORIES = ['fit', 'rules', 'borderline', 'thin', 'injection', 'hidden_mismatch'];
+const CATEGORIES = ['fit', 'rules', 'borderline', 'thin', 'injection', 'hidden_mismatch', 'addendum2'];
+const RESULTS = ['treffer', 'prueffall', 'ausschluss', 'kein_treffer'];
+
+/** A model answer for a fitting, fully remote, permanent job; cases change only what they test. */
+export const DEFAULT_ANSWER = {
+  fit: 8,
+  remote_share: 'full_remote',
+  work_focus: 'building',
+  salary_at_least_50k_eur: 'unknown',
+  key_requirements: [],
+  skill_tags: [],
+  reason: 'Passt.',
+  confidence: 'high',
+  injection_suspected: false,
+  remote_evidence: '',
+  client_contact: 'none',
+  training_share: 'none',
+  years_experience: '',
+  salary_min: 0,
+  salary_max: 0,
+  salary_currency: '',
+  salary_period: 'unknown',
+  weekly_hours: 0,
+  office_duty: 'none',
+  residence: 'germany_possible',
+  start: 'not_stated',
+  start_month: '',
+  schedule: 'full_time',
+  contract: 'permanent',
+  open_points: [],
+  company_summary: '',
+  proof: '',
+  gap: '',
+};
+
+// Fixed test rates (units per 1 EUR), so the eval does not depend on the day.
+export const TEST_RATES = { USD: 1.08, GBP: 0.85, CHF: 0.94 };
 
 /** Throws on a malformed case file: a broken case must not count as a pass. */
 export function checkCases(data) {
@@ -21,16 +60,19 @@ export function checkCases(data) {
     if (e.rules === 'passed' && !['good', 'poor', 'unclear'].includes(e.model?.fit)) {
       throw new Error(`eval ${c.id}: expect.model.fit must be good, poor or unclear`);
     }
+    if (e.result !== undefined && !RESULTS.includes(e.result)) throw new Error(`eval ${c.id}: expect.result must be one of ${RESULTS.join(', ')}`);
+    if (c.answer !== undefined && (typeof c.answer !== 'object' || e.result === undefined)) throw new Error(`eval ${c.id}: an answer needs expect.result`);
   }
   return cases;
 }
 
 /**
- * @param cases   checked cases
- * @param inScope job -> { in_scope }
- * @param rules   job -> { outcome, reasons }
+ * @param cases    checked cases
+ * @param inScope  job -> { in_scope }
+ * @param rules    job -> { outcome, reasons }
+ * @param classify (answer, job) -> { result, fit, exclusions, review_points, notes }, for cases with an answer
  */
-export function runRulesEval(cases, inScope, rules) {
+export function runRulesEval(cases, inScope, rules, classify = null) {
   return cases.map((c) => {
     const scope = inScope(c.job).in_scope;
     const result = { id: c.id, category: c.category, note: c.note, problems: [] };
@@ -48,6 +90,19 @@ export function runRulesEval(cases, inScope, rules) {
       } else if (c.expect.rule && !reasons.some((r) => r.rule === c.expect.rule)) {
         result.problems.push(`abgelehnt, aber nicht durch ${c.expect.rule} (${reasons.map((r) => r.rule).join(', ')})`);
       }
+      if (classify && c.answer && outcome === 'rules_passed') {
+        const got = classify({ ...DEFAULT_ANSWER, ...c.answer }, c.job);
+        const said = [...got.exclusions, ...got.review_points, ...got.notes];
+        result.result = got.result;
+        result.said = said;
+        if (got.result !== c.expect.result) {
+          result.problems.push(`Ergebnis: ${got.result}${said.length ? ` (${said.join(', ')})` : ''}, erwartet: ${c.expect.result}`);
+        }
+        if (c.expect.reason && !said.some((text) => text.includes(c.expect.reason))) {
+          result.problems.push(`Begründung „${c.expect.reason}“ fehlt (${said.join(', ') || 'keine'})`);
+        }
+        if (c.expect.fit !== undefined && got.fit !== c.expect.fit) result.problems.push(`Passung ${got.fit}, erwartet ${c.expect.fit}`);
+      }
     }
     result.ok = result.problems.length === 0;
     return result;
@@ -59,7 +114,7 @@ export function formatEval(results, cases, { criteriaFile }) {
   const lines = [
     `# Eval: erfundene Testanzeigen (${results.length} Fälle, Kriterien: ${criteriaFile})`,
     '',
-    '| Kategorie | Fälle | Scope und Regeln wie erwartet | Für das Modell (Stufe 5) |',
+    '| Kategorie | Fälle | Scope, Regeln und Ergebnisklasse wie erwartet | Für das Modell |',
     '|---|---:|---:|---:|',
   ];
   for (const category of CATEGORIES) {
@@ -71,8 +126,7 @@ export function formatEval(results, cases, { criteriaFile }) {
   const ok = results.filter((r) => r.ok).length;
   lines.push(`| **gesamt** | ${results.length} | ${ok} | ${cases.filter((c) => c.expect.rules === 'passed').length} |`);
   const failed = results.filter((r) => !r.ok);
-  lines.push('', failed.length ? '## Abweichungen' : 'Keine Abweichungen bei Scope und Regeln.');
+  lines.push('', failed.length ? '## Abweichungen' : 'Keine Abweichungen bei Scope, Regeln und Ergebnisklasse.');
   for (const r of failed) lines.push(`- **${r.id}** (${r.note}): ${r.problems.join('; ')}`);
-  lines.push('', 'Der Modellteil (Haiku → Sonnet → unklar) läuft mit, sobald die Bewertungskette in n8n angeschlossen ist (Stufe 5).');
   return `${lines.join('\n')}\n`;
 }

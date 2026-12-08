@@ -9,20 +9,27 @@ which skills are in demand).
 
 Built with [n8n](https://n8n.io) and Postgres, running locally in Docker Compose.
 
-> **Status:** in daily use since 2026-12-07 with Arbeitnow, Jobicy and company feeds; job alert mails (LinkedIn, StepStone, Bundesagentur) are being connected. See [PLAN.md](PLAN.md) (German).
+> **Status:** in daily use since 2026-12-07 with Arbeitnow, Jobicy, company feeds and the job alert mails of LinkedIn and StepStone; the Bundesagentur's mail is still to come. See [PLAN.md](PLAN.md) (German).
 
 ## Daily run
 
 | Time | Workflow | What it does |
 |---|---|---|
-| 07:00–07:16 | `01`, `05`, `08`, `10` | Fetch Arbeitnow, Jobicy and the employers on the watchlist: their Personio, Greenhouse, Ashby or Recruitee feed, or their career page |
-| 07:20 | `04 Process New Jobs` | Fixed rules, embeddings, skills and the posting key for new jobs; deletes expired postings where a source's terms require it |
-| 07:30 | `09 Score Jobs` | Claude Haiku reads each job that passed the rules once (Sonnet when the answer is unusable or uncertain), within a monthly budget |
-| from 08:00, hourly until sent | `03 Morning Digest` | One Telegram message a day: each new recommendation with company, title, link, one sentence on the fit and what the posting leaves open; then the state of every source |
+| 07:00–07:16 | `01`, `05`, `08`, `10`, `12` | Fetch Arbeitnow, Jobicy and the employers on the watchlist (their Personio, Greenhouse, Ashby or Recruitee feed, or their career page); read new job alert mails under one Gmail label, read-only |
+| 07:20, 07:46 | `04 Process New Jobs` | Fixed rules, embeddings, skills and the posting key for new jobs; deletes expired postings where a source's terms require it |
+| 07:30, 07:50 | `09 Score Jobs` | Claude Haiku reads each job that passed the rules (Sonnet when the answer is unusable or uncertain), within a monthly budget; the radar then sorts it into Treffer, Prüffall or Ausschluss |
+| 07:40 | `13 Find Alert Postings` | Alert postings without text that the title alone rates fit 5 or more: Claude with web search looks for the same posting on the employer's own site or ATS (at most 5 a day); a found page with the same title adds its text to the job, which is then checked and scored again |
+| from 08:00, hourly until sent | `03 Morning Digest` | One Telegram message a day: each new Treffer with company, title, link, one sentence on the fit, which of the candidate's projects proves the main requirement and the main gap; then the Prüffälle with their open question; then the state of every source |
 | Mondays | `06 Weekly Report` | Market statistics |
-| Sundays | `11 Find Employers` | Claude with web search looks for the job pages of companies known only by name and for employers that post matching jobs on their own site; every page is checked (robots.txt, readable list) before it joins the watchlist |
+| Sundays | `11 Find Employers` | Claude with web search looks for the job pages of companies known only by name (up to 20 a week, including the companies of promising alert postings) and for employers that post matching jobs on their own site; every page is checked (robots.txt, readable list) before it joins the watchlist |
 
-Every step catches up after the computer was off. A job is recommended only when the model scores it at the fit threshold or above **and** it violates no hard criterion: a stated maximum salary below the minimum, part-time only, fixed office days every week, on-site, fixed-term or freelance, training or client work as the core of the role. Anything the posting does not state never excludes; it shows up as an open point ("Gehalt unbekannt"). The same posting found again on another portal or under a title variant ("AI Engineer (m/w/d) – remote" / "AI Engineer") is never recommended twice; "Senior Automation Engineer" and "Automation Engineer" stay apart. "No new jobs" is only said when every source ran; a failed source, a failing company feed, unscored jobs or an exhausted budget are named in the message.
+Every step catches up after the computer was off. Every scored job gets one of three results (`src/lib/classify.js`):
+
+- **Treffer:** fit at the threshold or above, nothing decisive open. Hints such as "Gehaltsangebot klären" (a salary range across the minimum), "Starttermin klären" ("ab sofort") or "befristet" (fit −1) stay with it.
+- **Prüffall:** fit at the threshold or above, but something decisive is open: a fixed office rhythm longer than a month, "hybrid" or "mobiles Arbeiten" without its extent, a region such as "Remote EMEA" or a place the lists do not know, an unclear contract type. The digest lists these separately, with the question.
+- **Ausschluss:** a must-have is clearly broken: on-site, fixed office days every week or every month, residence only abroad, part-time only, freelance, internship or apprenticeship, a stated maximum salary below the minimum (monthly figures ×12, hourly ×1,700, other currencies at the day's ECB rate, part-time figures scaled to full-time), a binding start before the earliest possible date, training or client work as the core of the role.
+
+The model reports what the posting says (office rhythm, residence, start date, the salary as written); the radar draws the conclusions, so they are the same for every model and can be tested offline (`eval/cases.json`). Anything the posting does not state never excludes; it shows up as an open point ("Gehalt unbekannt"). The same posting found again on another portal or under a title variant ("AI Engineer (m/w/d) – remote" / "AI Engineer") is never recommended twice; "Senior Automation Engineer" and "Automation Engineer" stay apart. "No new jobs" is only said when every source ran; a failed source, a failing company feed, unscored jobs or an exhausted budget are named in the message.
 
 ## Stack
 
@@ -76,7 +83,7 @@ npm run build                 # bundle Code node code into dist/ and workflows/
 npm run import-workflows      # import workflows/ into the running n8n, publish the active ones
 npm run export-workflows      # export the project workflows from n8n back into workflows/
 npm run rules:recheck         # apply changed criteria to jobs only the rules have judged (-- --apply writes)
-npm run eval                  # invented postings through market scope and rules, table of deviations
+npm run eval                  # invented postings through market scope, rules and result classes, table of deviations
 npm run compare:agent -- private/agent-search/<list>   # does the radar know every job an agent search found?
 ```
 
@@ -113,6 +120,9 @@ repository.
 | [Arbeitnow](https://www.arbeitnow.com) | Job Board API, newest 6 pages once a day | Link back to Arbeitnow |
 | [Jobicy](https://jobicy.com) | Jobs API and its batch status endpoint, once a day at minute 07 | Credit Jobicy with a link to the listing; at most hourly, never at minute 00 |
 | Employer watchlist | Public job board interfaces (Personio XML, Greenhouse, Ashby, Recruitee) or the career page itself (schema.org JobPosting, else the page text), once a day | robots.txt checked per host; sites that keep AI crawlers out are skipped; a posting counts as closed only after two complete list fetches in a row without it, never because of its detail page |
+| LinkedIn, StepStone (alert mails) | Gmail API with the read-only scope `gmail.readonly`, only mails under the label `Job-Radar`; every mail is read once (ids kept in Postgres, the mailbox is never changed) | No page of LinkedIn or StepStone is fetched; tracking links are not stored: LinkedIn postings keep the bare job link, StepStone postings link to the alert mail; StepStone's estimated salaries are never treated as the employer's figure |
+| Employer's own posting (for alert postings without text) | Claude web search names a link; only the employer's site or ATS is used, never a job board, and only where robots.txt allows it | The page must be a posting with the same title; it is fetched once |
+| [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) | Daily XML, once per scoring run | Source named; used only to convert foreign salaries |
 | [Himalayas](https://himalayas.app) | Search API with a short keyword list (never the whole feed), jobs open in Germany, once a day | Name and link Himalayas; keep its application link unchanged; show jobs only in apps you operate; remove jobs once they expire, so they are deleted after their expiry date and stay out of the market statistics |
 
 ## Market tracking

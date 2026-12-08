@@ -110,7 +110,7 @@ BEGIN
     UPDATE evaluations ev
     SET outcome                 = v_final->>'outcome',
         decided_by_model        = v_final->>'model',
-        fit                     = (v_eval->>'fit')::smallint,
+        fit                     = COALESCE((v_final->>'fit')::smallint, (v_eval->>'fit')::smallint),
         remote_share            = v_eval->>'remote_share',
         work_focus              = v_eval->>'work_focus',
         salary_at_least_50k_eur = v_eval->>'salary_at_least_50k_eur',
@@ -124,11 +124,20 @@ BEGIN
         client_contact          = v_eval->>'client_contact',
         training_share          = v_eval->>'training_share',
         years_experience        = v_eval->>'years_experience',
-        salary_max_eur_per_year = (v_eval->>'salary_max_eur_per_year')::integer,
+        salary_max_eur_per_year = COALESCE((v_final->>'salary_max_eur_per_year')::integer, (v_eval->>'salary_max_eur_per_year')::integer),
         schedule                = v_eval->>'schedule',
         contract                = v_eval->>'contract',
         open_points             = jsonb_text_array(v_eval->'open_points'),
         exclusions              = jsonb_text_array(v_final->'exclusions'),
+        result                  = v_final->>'result',
+        review_points           = jsonb_text_array(v_final->'review_points'),
+        notes                   = jsonb_text_array(v_final->'notes'),
+        office_duty             = v_eval->>'office_duty',
+        residence               = v_eval->>'residence',
+        start_kind              = v_eval->>'start',
+        start_month             = NULLIF(v_eval->>'start_month', ''),
+        proof                   = NULLIF(v_eval->>'proof', ''),
+        gap                     = NULLIF(v_eval->>'gap', ''),
         cost_usd                = (SELECT COALESCE(sum(ea.cost_usd), 0)
                                    FROM evaluation_attempts ea WHERE ea.job_id = v_job_id),
         scored_at               = now()
@@ -249,6 +258,25 @@ BEGIN
 
   IF NOT v_is_new THEN
     UPDATE jobs j SET last_seen_at = now(), gone_at = NULL WHERE j.id = v_job_id;
+
+    IF length(btrim(COALESCE(job->>'description', ''))) >= 300 THEN
+      UPDATE jobs j
+      SET description = job->>'description',
+          location = COALESCE(NULLIF(j.location, ''), job->>'location'),
+          remote_model = CASE WHEN j.remote_model = 'unknown' THEN COALESCE(job->>'remote_model', 'unknown') ELSE j.remote_model END,
+          employment_type = CASE WHEN j.employment_type = 'unknown' THEN COALESCE(job->>'employment_type', 'unknown') ELSE j.employment_type END,
+          salary_min = CASE WHEN j.salary_max IS NULL AND j.salary_min IS NULL THEN (job->>'salary_min')::integer ELSE j.salary_min END,
+          salary_max = CASE WHEN j.salary_max IS NULL AND j.salary_min IS NULL THEN (job->>'salary_max')::integer ELSE j.salary_max END,
+          salary_currency = CASE WHEN j.salary_max IS NULL AND j.salary_min IS NULL THEN job->>'salary_currency' ELSE j.salary_currency END,
+          salary_period = CASE WHEN j.salary_max IS NULL AND j.salary_min IS NULL THEN job->>'salary_period' ELSE j.salary_period END,
+          tags = COALESCE((SELECT array_agg(DISTINCT t) FROM unnest(j.tags || jsonb_text_array(job->'tags')) AS t), '{}')
+      WHERE j.id = v_job_id AND length(btrim(j.description)) < 300;
+
+      IF FOUND THEN
+        DELETE FROM evaluations e WHERE e.job_id = v_job_id;
+        DELETE FROM job_search s WHERE s.job_id = v_job_id;
+      END IF;
+    END IF;
   END IF;
 
   INSERT INTO job_sources (job_id, source_id, source_job_id, url, posted_at, expires_at, initial_load)
@@ -285,7 +313,8 @@ CREATE TABLE public.api_costs (
     problems text[] DEFAULT '{}'::text[] NOT NULL,
     found integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT api_costs_purpose_check CHECK ((purpose = 'discovery'::text))
+    job_id bigint,
+    CONSTRAINT api_costs_purpose_check CHECK ((purpose = ANY (ARRAY['discovery'::text, 'posting_lookup'::text])))
 );
 
 
@@ -423,8 +452,18 @@ CREATE TABLE public.evaluations (
     contract text,
     open_points text[] DEFAULT '{}'::text[] NOT NULL,
     exclusions text[] DEFAULT '{}'::text[] NOT NULL,
+    result text,
+    review_points text[] DEFAULT '{}'::text[] NOT NULL,
+    notes text[] DEFAULT '{}'::text[] NOT NULL,
+    office_duty text,
+    residence text,
+    start_kind text,
+    start_month text,
+    proof text,
+    gap text,
     CONSTRAINT evaluations_fit_check CHECK (((fit >= 1) AND (fit <= 10))),
-    CONSTRAINT evaluations_outcome_check CHECK ((outcome = ANY (ARRAY['rules_rejected'::text, 'rules_passed'::text, 'model_scored'::text, 'unclear'::text])))
+    CONSTRAINT evaluations_outcome_check CHECK ((outcome = ANY (ARRAY['rules_rejected'::text, 'rules_passed'::text, 'model_scored'::text, 'unclear'::text]))),
+    CONSTRAINT evaluations_result_check CHECK ((result = ANY (ARRAY['treffer'::text, 'prueffall'::text, 'ausschluss'::text, 'kein_treffer'::text])))
 );
 
 
@@ -527,6 +566,24 @@ ALTER TABLE public.jobs ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
+);
+
+
+--
+-- Name: mail_messages; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.mail_messages (
+    message_id text NOT NULL,
+    provider text,
+    kind text NOT NULL,
+    received_at timestamp with time zone,
+    postings integer DEFAULT 0 NOT NULL,
+    postings_in_scope integer DEFAULT 0 NOT NULL,
+    problems text[] DEFAULT '{}'::text[] NOT NULL,
+    run_id bigint,
+    processed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT mail_messages_kind_check CHECK ((kind = ANY (ARRAY['alert'::text, 'ignored'::text, 'unknown'::text])))
 );
 
 
@@ -941,6 +998,14 @@ ALTER TABLE ONLY public.jobs
 
 
 --
+-- Name: mail_messages mail_messages_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mail_messages
+    ADD CONSTRAINT mail_messages_pkey PRIMARY KEY (message_id);
+
+
+--
 -- Name: notification_jobs notification_jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1002,6 +1067,13 @@ ALTER TABLE ONLY public.search_profiles
 
 ALTER TABLE ONLY public.sources
     ADD CONSTRAINT sources_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: api_costs_job_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX api_costs_job_id_idx ON public.api_costs USING btree (job_id) WHERE (job_id IS NOT NULL);
 
 
 --
@@ -1068,6 +1140,14 @@ CREATE INDEX runs_source_started_idx ON public.runs USING btree (source_id, star
 
 
 --
+-- Name: api_costs api_costs_job_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.api_costs
+    ADD CONSTRAINT api_costs_job_id_fkey FOREIGN KEY (job_id) REFERENCES public.jobs(id) ON DELETE SET NULL;
+
+
+--
 -- Name: evaluation_attempts evaluation_attempts_job_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1113,6 +1193,14 @@ ALTER TABLE ONLY public.job_sources
 
 ALTER TABLE ONLY public.jobs
     ADD CONSTRAINT jobs_first_source_id_fkey FOREIGN KEY (first_source_id) REFERENCES public.sources(id);
+
+
+--
+-- Name: mail_messages mail_messages_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mail_messages
+    ADD CONSTRAINT mail_messages_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.runs(id);
 
 
 --
@@ -1164,4 +1252,7 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261207140000'),
     ('20261207160000'),
     ('20261208100000'),
-    ('20261208110000');
+    ('20261208110000'),
+    ('20261208120000'),
+    ('20261208140000'),
+    ('20261208160000');

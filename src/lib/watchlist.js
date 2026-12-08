@@ -6,7 +6,7 @@ import { normalizeCompany } from './dedupe-key.js';
 import { personioCandidates } from './personio.js';
 
 // Job boards and portals: a link there says nothing about the employer's own page.
-const BOARDS = /(^|\.)(linkedin\.com|stepstone\.[a-z]+|indeed\.[a-z.]+|xing\.com|arbeitsagentur\.de|arbeitnow\.com|jobicy\.com|himalayas\.app|jobexport\.de|administrator\.de|remotely\.de|zuhausejobs\.com|remoterocketship\.com|jobgether\.com|instaffo\.com|glassdoor\.[a-z.]+|kununu\.com|myworkdaysite\.com|myworkdayjobs\.com|getro\.com)$/i;
+export const BOARDS = /(^|\.)(linkedin\.com|stepstone\.[a-z]+|indeed\.[a-z.]+|xing\.com|arbeitsagentur\.de|arbeitnow\.com|jobicy\.com|himalayas\.app|jobexport\.de|administrator\.de|remotely\.de|zuhausejobs\.com|remoterocketship\.com|jobgether\.com|instaffo\.com|glassdoor\.[a-z.]+|kununu\.com|myworkdaysite\.com|myworkdayjobs\.com|getro\.com|jobware\.de|monster\.[a-z.]+)$/i;
 const URL_PARTS = /^https?:\/\/([^/?#]+)([^?#]*)/i;
 
 /**

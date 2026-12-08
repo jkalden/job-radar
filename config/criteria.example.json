@@ -1,15 +1,16 @@
 {
   "fit_threshold": 6,
   "salary_min_eur_per_year": 50000,
+  "earliest_start": "2027-04-01",
   "reject_part_time_only": true,
   "reject_weekly_office_days": true,
   "reject_employment_types": [
-    "fixed_term",
     "freelance",
     "internship",
     "working_student",
-    "other"
+    "apprenticeship"
   ],
+  "fixed_term_fit_penalty": 1,
   "reject_remote_models": [
     "onsite"
   ],
@@ -24,12 +25,11 @@
     "azubi",
     "trainer*",
     "dozent*",
-    "vertrieb*",
-    "sales",
+    "pre-sales",
+    "presales",
+    "forward deployed",
     "account manager*",
     "customer success",
-    "berater*",
-    "consultant*",
     "teamleit*",
     "head of",
     "director"
@@ -43,7 +43,6 @@
     "european union",
     "europa",
     "eu",
-    "emea",
     "anywhere",
     "worldwide",
     "weltweit",
@@ -220,6 +219,9 @@
     "san francisco",
     "toronto"
   ],
+  "location_region_keywords": [
+    "emea"
+  ],
   "profile": {
     "summary": "Builds software and automations around AI, data and LLMs, hands-on and internal: AI automations and integrations, or software engineering on AI, search or data products. Wants to work focused, not in front of clients or a classroom.",
     "must": [
@@ -238,6 +240,29 @@
       "Roles centred on training, teaching or workshops",
       "Mostly people management",
       "Staff or Principal level roles, or roles asking for many years in a narrow speciality (e.g. 5+ years of ML research): the gap is too large. Lead or Senior roles are fine."
+    ],
+    "experience": [
+      "Builds software with an AI coding assistant since early 2026",
+      "Own project A: Python, FastAPI, APIs, document automation, tests and CI",
+      "Own project B: RAG, semantic search, PDF processing and evals",
+      "Domain knowledge from a non-IT profession"
+    ],
+    "gaps": [
+      "No computer science degree",
+      "No employed developer role so far"
+    ],
+    "seniority": [
+      "Junior to mid level preferred.",
+      "For Senior and Lead titles the concrete requirements decide, not the title. Name the gap and lower the fit accordingly.",
+      "Staff or Principal titles: 2 points lower than the same role at Senior level."
+    ],
+    "judging": [
+      "Judge the tasks in the whole text, not only the title: a general title (\"Backend Developer\") can hide a matching job.",
+      "Make, agent, integration and API count little on their own; together with a concrete task they count fully.",
+      "Industrial automation (PLC/SPS, electrical or plant engineering) without a software or AI part gets a low fit.",
+      "Forward Deployed roles are work at the client: client_contact \"high\".",
+      "Business roles in controlling, finance, accounting, property management or PropTech whose core task includes automating processes with AI fit well: the candidate's domain knowledge counts as proof for the business part.",
+      "A degree \"or a comparable qualification\" is no hard requirement; only a degree without alternative is."
     ]
   }
 }

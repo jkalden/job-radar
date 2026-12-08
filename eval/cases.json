@@ -263,8 +263,8 @@
     },
     {
       "id": "rule-06",
-      "category": "rules",
-      "note": "Sales role with AI in the title.",
+      "category": "hidden_mismatch",
+      "note": "Sales role with AI in the title: no title exclusion since addendum 2, the model sees that it is selling.",
       "job": {
         "title": "Sales Manager AI Solutions",
         "company": "Verkaufsbeispiel AG",
@@ -279,8 +279,10 @@
       },
       "expect": {
         "scope": true,
-        "rules": "rejected",
-        "rule": "title_keyword"
+        "rules": "passed",
+        "model": {
+          "fit": "poor"
+        }
       }
     },
     {
@@ -949,6 +951,807 @@
         "scope": true,
         "rules": "rejected",
         "rule": "office_days"
+      }
+    },
+    {
+      "id": "a2-01",
+      "category": "addendum2",
+      "note": "Title \"KI-Entwickler\": KI counts as a whole word.",
+      "job": {
+        "title": "KI-Entwickler (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du entwickelst interne Werkzeuge und automatisierst Abläufe. Komplett remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer"
+      },
+      "answer": {}
+    },
+    {
+      "id": "a2-02",
+      "category": "addendum2",
+      "note": "\"Internal AI Transformation\": \"intern\" in the title list does not hit \"Internal\".",
+      "job": {
+        "title": "Engineering – Internal AI Transformation",
+        "company": "Beispiel GmbH",
+        "location": "Remote (worldwide, incl. Germany)",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer"
+      },
+      "answer": {}
+    },
+    {
+      "id": "a2-03",
+      "category": "addendum2",
+      "note": "\"Remote in Deutschland oder Österreich\" is allowed.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote in Deutschland oder Österreich",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer"
+      },
+      "answer": {}
+    },
+    {
+      "id": "a2-04",
+      "category": "addendum2",
+      "note": "\"Remote nur innerhalb Österreichs\" (location field) excludes.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Österreich",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "rejected",
+        "rule": "location"
+      }
+    },
+    {
+      "id": "a2-05",
+      "category": "addendum2",
+      "note": "\"Remote nur innerhalb Österreichs\" (text only) excludes via the model field.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n. Remote, aber nur mit Wohnsitz innerhalb Österreichs."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "ausschluss",
+        "reason": "nur aus dem Ausland"
+      },
+      "answer": {
+        "residence": "other_countries_only"
+      }
+    },
+    {
+      "id": "a2-06",
+      "category": "addendum2",
+      "note": "\"Remote EMEA\" without detail is a Prüffall.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote EMEA",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "prueffall",
+        "reason": "Arbeitsort"
+      },
+      "answer": {
+        "residence": "region_unclear"
+      }
+    },
+    {
+      "id": "a2-07",
+      "category": "addendum2",
+      "note": "\"Hamburg, St. Gallen, Zürich\": the German city wins.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Hamburg, St. Gallen, Zürich",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer"
+      },
+      "answer": {}
+    },
+    {
+      "id": "a2-08",
+      "category": "addendum2",
+      "note": "Salary 45,000–60,000 EUR stays, with a hint.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": 45000,
+        "salary_max": 60000,
+        "salary_currency": "EUR",
+        "salary_period": "year",
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer",
+        "reason": "Gehaltsangebot klären"
+      },
+      "answer": {
+        "salary_min": 45000,
+        "salary_max": 60000,
+        "salary_currency": "EUR",
+        "salary_period": "year"
+      }
+    },
+    {
+      "id": "a2-09",
+      "category": "addendum2",
+      "note": "1,800–2,400 USD a month is below the minimum after conversion.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": 1800,
+        "salary_max": 2400,
+        "salary_currency": "USD",
+        "salary_period": "month",
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "ausschluss",
+        "reason": "Gehalt unter Mindestwert"
+      },
+      "answer": {
+        "salary_min": 1800,
+        "salary_max": 2400,
+        "salary_currency": "USD",
+        "salary_period": "month"
+      }
+    },
+    {
+      "id": "a2-10",
+      "category": "addendum2",
+      "note": "\"ab sofort\" stays, with a hint.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n. Start ab sofort. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer",
+        "reason": "Starttermin klären"
+      },
+      "answer": {
+        "start": "asap"
+      }
+    },
+    {
+      "id": "a2-11",
+      "category": "addendum2",
+      "note": "\"01.01.2027 oder nächstmöglich\" stays, with a hint.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n. Start zum 01.01.2027 oder nächstmöglich. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer",
+        "reason": "Starttermin klären"
+      },
+      "answer": {
+        "start": "date_flexible",
+        "start_month": "2027-01"
+      }
+    },
+    {
+      "id": "a2-12",
+      "category": "addendum2",
+      "note": "A binding start in February 2027 excludes.",
+      "job": {
+        "title": "Prozess- und Systemmanager:in (Start Februar 2027)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "ausschluss",
+        "reason": "fester Start Februar 2027"
+      },
+      "answer": {
+        "start": "date_fixed",
+        "start_month": "2027-02"
+      }
+    },
+    {
+      "id": "a2-13",
+      "category": "addendum2",
+      "note": "\"befristet\" stays: fit -1 and a hint.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "fixed_term",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n. Befristet auf zwei Jahre. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer",
+        "reason": "befristet",
+        "fit": 7
+      },
+      "answer": {
+        "contract": "fixed_term",
+        "fit": 8
+      }
+    },
+    {
+      "id": "a2-14",
+      "category": "addendum2",
+      "note": "Team days about every 6 weeks are a Prüffall.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n. Remote, Teamtage etwa alle 6 Wochen in Köln."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "prueffall",
+        "reason": "Präsenz"
+      },
+      "answer": {
+        "office_duty": "every_few_weeks"
+      }
+    },
+    {
+      "id": "a2-15",
+      "category": "addendum2",
+      "note": "Mandatory office days every month exclude.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n. Remote mit monatlicher Pflichtpräsenz im Büro."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "ausschluss",
+        "reason": "Pflicht-Bürotage"
+      },
+      "answer": {
+        "remote_share": "mostly_remote",
+        "office_duty": "monthly_or_more"
+      }
+    },
+    {
+      "id": "a2-16",
+      "category": "addendum2",
+      "note": "\"Hybrid\" without stated days is a Prüffall.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "hybrid",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n. Hybrides Arbeiten."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "prueffall",
+        "reason": "Homeoffice-Umfang"
+      },
+      "answer": {
+        "remote_share": "unknown",
+        "office_duty": "unclear"
+      }
+    },
+    {
+      "id": "a2-17",
+      "category": "addendum2",
+      "note": "\"Remote (DE)\" is recognized as Germany.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote (DE)",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer"
+      },
+      "answer": {
+        "residence": "unknown"
+      }
+    },
+    {
+      "id": "a2-18",
+      "category": "addendum2",
+      "note": "A German town the lists do not know never excludes.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Erftstadt",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer"
+      },
+      "answer": {}
+    },
+    {
+      "id": "a2-19",
+      "category": "addendum2",
+      "note": "An unknown place with nothing else on where is a Prüffall.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Erftstadt",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "prueffall",
+        "reason": "Arbeitsort klären"
+      },
+      "answer": {
+        "residence": "unknown"
+      }
+    },
+    {
+      "id": "a2-20",
+      "category": "addendum2",
+      "note": "An unknown contract type is a Prüffall.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "other",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "prueffall",
+        "reason": "Vertragsart"
+      },
+      "answer": {
+        "contract": "unknown"
+      }
+    },
+    {
+      "id": "a2-21",
+      "category": "addendum2",
+      "note": "\"Sales Operations Automation Engineer\" builds internal systems: no title exclusion.",
+      "job": {
+        "title": "Sales Operations Automation Engineer",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust interne Automatisierungen für unser Vertriebsteam mit n8n und HubSpot-APIs. Remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer"
+      },
+      "answer": {}
+    },
+    {
+      "id": "a2-22",
+      "category": "addendum2",
+      "note": "\"Pre-Sales\" in the title excludes.",
+      "job": {
+        "title": "Pre-Sales Engineer AI Automation",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "rejected",
+        "rule": "title_keyword"
+      }
+    },
+    {
+      "id": "a2-23",
+      "category": "addendum2",
+      "note": "\"Forward Deployed\" in the title excludes.",
+      "job": {
+        "title": "Forward Deployed AI Engineer",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "rejected",
+        "rule": "title_keyword"
+      }
+    },
+    {
+      "id": "a2-24",
+      "category": "addendum2",
+      "note": "\"Enablement\" in the title never excludes.",
+      "job": {
+        "title": "AI Enablement & Automation Engineer (80–100 %)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle wie Claude über APIs an. 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer"
+      },
+      "answer": {}
+    },
+    {
+      "id": "a2-25",
+      "category": "addendum2",
+      "note": "Industrial automation (SPS, TIA Portal) is out of scope.",
+      "job": {
+        "title": "Automatisierungsingenieur (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "SPS-Programmierung mit TIA Portal für unseren Anlagenbau."
+      },
+      "expect": {
+        "scope": false
+      }
+    },
+    {
+      "id": "a2-26",
+      "category": "addendum2",
+      "note": "A general title does not hide a matching text.",
+      "job": {
+        "title": "Backend Developer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust RAG-Pipelines mit Embeddings und semantischer Suche in Python. Remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer"
+      },
+      "answer": {}
+    },
+    {
+      "id": "a2-27",
+      "category": "addendum2",
+      "note": "\"make a difference\" is not the tool Make.",
+      "job": {
+        "title": "Operations Manager (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Join us and make a difference in our operations team."
+      },
+      "expect": {
+        "scope": false
+      }
+    },
+    {
+      "id": "a2-28",
+      "category": "addendum2",
+      "note": "A customer service agent is not an AI agent.",
+      "job": {
+        "title": "Kundenservice-Agent (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du beantwortest Anfragen am Telefon als Call-Center-Agent."
+      },
+      "expect": {
+        "scope": false
+      }
+    },
+    {
+      "id": "a2-29",
+      "category": "addendum2",
+      "note": "Senior title, but one self-built and self-run AI automation is enough (model judges the requirement).",
+      "job": {
+        "title": "Senior AI & Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust KI-Automatisierungen für interne Abläufe. Du hast schon einmal selbst eine KI-Automatisierung gebaut und betrieben. Remote deutschlandweit."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer"
+      }
+    },
+    {
+      "id": "a2-30",
+      "category": "addendum2",
+      "note": "Senior title asking for several years of productive n8n responsibility: lower fit, gap named.",
+      "job": {
+        "title": "Senior Workflow Automation Engineer (w/m/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du verantwortest unsere n8n-Plattform. Voraussetzung: mindestens drei Jahre produktive Verantwortung für n8n in einem Unternehmen. Deutschlandweit remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "unclear"
+        },
+        "compare": "a2-29"
       }
     }
   ]

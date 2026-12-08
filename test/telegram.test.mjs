@@ -95,6 +95,11 @@ test('digest: "nothing new" only when every source ran', () => {
   assert.ok(message.includes('⚠️ Jobicy: letzter erfolgreicher Abruf 06.12. 07:07 (HTTP 503 https://jobicy.com/api?…)'));
   const feeds = formatDigest({ dateLabel: 'x', jobs: [], status: { ...okStatus, feeds: { active: 5, failed: ['Firma'] } } })[0];
   assert.ok(feeds.includes('⚠️ Firmenfeeds mit Fehler: Firma'));
+  const thin = formatDigest({ dateLabel: 'x', jobs: [rec({ confidence: 'low' })], status: okStatus })[0];
+  assert.ok(thin.includes('Passung 8/10, nur nach Titel: '));
+  const mails = formatDigest({ dateLabel: 'x', jobs: [], status: { ...okStatus, mails: { unreadable: 2, providers: ['linkedin'] } } })[0];
+  assert.ok(mails.includes('⚠️ 2 Alert-Mails ohne erkennbare Stellen (linkedin): Format geändert?'));
+  assert.ok(mails.includes('Achtung: nicht alles lief'));
 });
 
 test('digest: exhausted budget and unscored jobs are visible', () => {

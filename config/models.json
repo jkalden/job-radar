@@ -37,6 +37,14 @@
     "model": "claude-haiku-5-5",
     "max_tokens": 8000,
     "tool": "web_search_20250305",
-    "max_uses": 12
+    "max_uses": 25
+  },
+  "posting_lookup": {
+    "model": "claude-haiku-5-5",
+    "max_tokens": 3000,
+    "tool": "web_search_20250305",
+    "max_uses": 3,
+    "per_day": 5,
+    "note": "Alert postings without text looked up on the employer site: about 3 US cents each (test 2026-12-08), at most per_day a day."
   }
 }

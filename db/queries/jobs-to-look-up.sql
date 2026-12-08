@@ -1,0 +1,34 @@
+-- Postgres node "Jobs to look up" in 13 Find Alert Postings: alert postings
+-- without text (LinkedIn, StepStone digests) that the title-only scoring
+-- rated fit 5 or more without an exclusion (also "unclear" ones, which
+-- keep the model's fit), first seen in the last 3 days and
+-- never looked up. Best fit first, at most $2 lookups a day, none once this
+-- month's model budget ($1) is used up.
+WITH spent AS (
+  SELECT usd FROM model_spend_this_month
+), today AS (
+  SELECT count(*)::integer AS n
+  FROM api_costs a, app_settings tz
+  WHERE tz.key = 'timezone' AND a.purpose = 'posting_lookup'
+    AND (a.created_at AT TIME ZONE tz.value)::date = (now() AT TIME ZONE tz.value)::date
+), candidates AS (
+  SELECT j.id AS job_id, j.title, j.company, j.dedupe_key,
+         row_number() OVER (ORDER BY e.fit DESC, j.first_seen_at DESC, j.id) AS rank
+  FROM jobs j
+  JOIN evaluations e ON e.job_id = j.id
+  CROSS JOIN spent
+  WHERE e.outcome IN ('model_scored', 'unclear')
+    AND e.fit >= 5
+    AND cardinality(e.exclusions) = 0
+    AND length(btrim(j.description)) < 300
+    AND j.gone_at IS NULL
+    AND j.dedupe_key IS NOT NULL
+    AND j.first_seen_at > now() - interval '3 days'
+    AND spent.usd < $1::numeric
+    AND EXISTS (SELECT 1 FROM job_sources js WHERE js.job_id = j.id AND js.source_id IN ('linkedin', 'stepstone'))
+    AND NOT EXISTS (SELECT 1 FROM api_costs a WHERE a.job_id = j.id)
+)
+SELECT job_id, title, company, dedupe_key
+FROM candidates
+WHERE rank <= $2::integer - (SELECT n FROM today)
+ORDER BY rank;

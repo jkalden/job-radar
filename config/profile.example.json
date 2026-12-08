@@ -1,5 +1,9 @@
 {
-  "query_text": "Job building AI automations: workflows and integrations with n8n, Make or Zapier, LLMs such as Claude in production, APIs, Python or TypeScript. Hands-on engineering work, remote, permanent position. Stelle zum Bauen von KI-Automatisierungen und Workflows, Integration von Sprachmodellen, Prozessautomatisierung.",
+  "query_texts": {
+    "automation": "KI-Automatisierungen und Workflows bauen, interne Prozessautomatisierung, n8n, Make, Zapier, APIs und Integrationen, Sprachmodelle wie Claude im Echtbetrieb. Building AI automations and workflows, internal process automation, APIs and integrations, LLMs such as Claude in production.",
+    "ai_engineering": "Software mit LLMs bauen: RAG, semantische Suche, Retrieval, Embeddings, Agenten mit Tool-Use, MCP, Evals, Dokumentenverarbeitung, Python oder TypeScript. Building software with LLMs: RAG, semantic search, retrieval, embeddings, agents with tool use, MCP, evals, document processing.",
+    "business_automation": "Fachrolle in Controlling, Finanzen, Buchhaltung, Immobilienverwaltung, PropTech oder Immobilien-IT, deren Kernaufgabe es ist, Prozesse mit KI zu automatisieren. Business role in controlling, finance, accounting or property management whose core task is automating processes with AI."
+  },
   "search_terms": [
     "n8n",
     "make",

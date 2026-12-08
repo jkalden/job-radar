@@ -61,7 +61,7 @@ test('collectArbeitnow keeps the postings inside the scope, with the reason', ()
       'llm-engineer-muenchen-100004',
     ],
   );
-  assert.deepEqual(jobs[0].scope_keywords, ['ai', 'automation', 'n8n', 'llms', 'claude']);
+  assert.deepEqual(jobs[0].scope_keywords, ['ai', 'automation', 'n8n', 'llms', 'claude', 'ai automation']);
   assert.equal(jobs[0].dedupe_key, jobs[1].dedupe_key);
 });
 

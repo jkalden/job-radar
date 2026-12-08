@@ -4,7 +4,14 @@
 // A finding is { path, line, rule, excerpt }. The excerpt is masked so the
 // scan output never repeats a secret in full.
 
-const ALLOWED_EMAILS = new Set(['noreply@anthropic.com', 'git@github.com']);
+// Public no-reply senders of job alerts, used by the invented test mails.
+const ALLOWED_EMAILS = new Set([
+  'noreply@anthropic.com',
+  'git@github.com',
+  'jobalerts-noreply@linkedin.com',
+  'noreply@jobagent.stepstone.de',
+  'info@email.stepstone.de',
+]);
 const ALLOWED_EMAIL_DOMAINS = [
   /(^|\.)users\.noreply\.github\.com$/,
   /(^|\.)example\.(com|org|net)$/,
