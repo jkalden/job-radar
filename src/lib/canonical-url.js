@@ -44,6 +44,11 @@ function isTracking(name) {
   return name.startsWith('utm_') || TRACKING_PARAMS.has(name);
 }
 
+/** The lowercased host of an http(s) link, without port, or null. */
+export function hostOf(url) {
+  return /^https?:\/\/([^/?#:]+)/i.exec(String(url ?? ''))?.[1]?.toLowerCase() ?? null;
+}
+
 /**
  * Returns the cleaned URL, or null when the input is not an http(s) URL.
  * Removes credentials, the fragment and tracking parameters, sorts the

@@ -53,7 +53,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT value AS chat_id FROM app_settings WHERE key = 'telegram_chat_id';",
+        "query": "-- Generated from db/queries/telegram-chat.sql by `npm run build`.\nSELECT value AS chat_id FROM app_settings WHERE key = 'telegram_chat_id';",
         "options": {}
       },
       "type": "n8n-nodes-base.postgres",
@@ -73,7 +73,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE runs\nSET status = 'failed', finished_at = now(), error = left($2, 2000)\nWHERE n8n_execution_id = $1::text AND status = 'running'\nRETURNING id AS run_id, source_id, status;",
+        "query": "-- Generated from db/queries/fail-run.sql by `npm run build`.\nUPDATE runs\nSET status = 'failed',\n    finished_at = now(),\n    error = left($2, 2000)\nWHERE n8n_execution_id = $1::text\n  AND status = 'running'\nRETURNING id AS run_id, source_id, status;",
         "options": {
           "queryReplacement": "={{ $('Error Trigger').first().json.execution.id }}, {{ $('Error Trigger').first().json.execution.error.message }}"
         }

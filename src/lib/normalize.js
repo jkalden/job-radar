@@ -5,8 +5,9 @@
 //   source, source_job_id, company, title, location,
 //   remote_model     'remote' | 'hybrid' | 'onsite' | 'unknown'
 //   employment_type  'permanent' | 'fixed_term' | 'freelance' | 'internship'
-//                    | 'working_student' | 'other' | 'unknown'
+//                    | 'working_student' | 'apprenticeship' | 'other' | 'unknown'
 //   salary_min, salary_max, salary_currency, salary_period (null if not given)
+//   (built with unifiedJob below, which fills the defaults and the dedupe_key)
 //   url (canonical), description (plain text), tags, posted_at (ISO), dedupe_key
 import { canonicalUrl } from './canonical-url.js';
 import { dedupeKey } from './dedupe-key.js';
@@ -37,10 +38,46 @@ export function employmentType(labels) {
   return found.size === 1 ? [...found][0] : 'unknown';
 }
 
-function isoFromUnixSeconds(seconds) {
-  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return null;
-  const date = new Date(seconds * 1000);
+/** A date in any form `Date` reads -> ISO time, or null when empty or unreadable. */
+export function isoDate(value) {
+  if (value == null || value === '') return null;
+  const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** Unix seconds (number or numeric text) -> ISO time; null for anything else, 0 and below included. */
+export function isoFromUnixSeconds(value) {
+  const seconds = Number(value);
+  return value != null && value !== '' && seconds > 0 ? isoDate(seconds * 1000) : null;
+}
+
+/** A salary figure -> a whole positive number, or null. */
+export function positiveAmount(value) {
+  const number = Number(value);
+  return value != null && value !== '' && Number.isFinite(number) && number > 0 ? Math.round(number) : null;
+}
+
+const SALARY_PERIODS = { year: 'year', yearly: 'year', annual: 'year', month: 'month', monthly: 'month', hour: 'hour', hourly: 'hour' };
+
+/** A source's period label ("YEAR", "annual", "monthly") -> 'year' | 'month' | 'hour', or null. */
+export function salaryPeriod(label) {
+  return SALARY_PERIODS[squash(String(label ?? '')).toLowerCase()] ?? null;
+}
+
+/**
+ * Completes a posting to the unified format: no salary unless given, and the
+ * dedupe_key from company and title. Without a company or title there is
+ * nothing to match across sources, so the key falls back to `fallbackKey`.
+ */
+export function unifiedJob(job, fallbackKey = job.source_job_id) {
+  return {
+    salary_min: null,
+    salary_max: null,
+    salary_currency: null,
+    salary_period: null,
+    ...job,
+    dedupe_key: dedupeKey(job.company, job.title) ?? fallbackKey,
+  };
 }
 
 /**
@@ -55,7 +92,7 @@ export function normalizeArbeitnow(raw) {
   if (!title || !url || !sourceJobId) return null;
 
   const company = squash(raw.company_name);
-  return {
+  return unifiedJob({
     source: 'arbeitnow',
     source_job_id: sourceJobId,
     company: company || null,
@@ -64,15 +101,9 @@ export function normalizeArbeitnow(raw) {
     // `remote: false` only means "not flagged as remote"; it can still be hybrid.
     remote_model: raw.remote === true ? 'remote' : 'unknown',
     employment_type: employmentType(raw.job_types),
-    salary_min: null,
-    salary_max: null,
-    salary_currency: null,
-    salary_period: null,
     url,
     description: htmlToText(raw.description),
     tags: (Array.isArray(raw.tags) ? raw.tags : []).map(squash).filter(Boolean),
     posted_at: isoFromUnixSeconds(raw.created_at),
-    // Without a company there is nothing to match across sources.
-    dedupe_key: dedupeKey(company, title) ?? `arbeitnow:${sourceJobId}`,
-  };
+  }, `arbeitnow:${sourceJobId}`);
 }

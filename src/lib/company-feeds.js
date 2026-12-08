@@ -7,8 +7,9 @@
 //   greenhouse  https://boards-api.greenhouse.io/v1/boards/<token>/jobs?content=true
 //   ashby       https://api.ashbyhq.com/posting-api/job-board/<org>?includeCompensation=true
 //   recruitee   https://<slug>.recruitee.com/api/offers/
-import { dedupeKey } from './dedupe-key.js';
+import { isoDate, positiveAmount, salaryPeriod, unifiedJob } from './normalize.js';
 import { normalizePersonio, parsePersonioXml } from './personio.js';
+import { keepInScope } from './scope.js';
 import { htmlToText, squash } from './text.js';
 
 export const FEED_URLS = {
@@ -18,37 +19,26 @@ export const FEED_URLS = {
   recruitee: (slug) => `https://${slug}.recruitee.com/api/offers/`,
 };
 
-function iso(value) {
-  const date = new Date(value);
-  return value && !Number.isNaN(date.getTime()) ? date.toISOString() : null;
-}
-
 function httpsUrl(value) {
   const url = squash(String(value ?? ''));
   return /^https:\/\/\S+$/.test(url) ? url : null;
 }
 
 function base(company, ats, id, fields) {
-  const title = squash(fields.title);
-  return {
+  return unifiedJob({
+    ...fields,
     source: 'watchlist',
     source_job_id: `${ats}:${company.slug}:${id}`,
     company: company.name,
-    title,
+    title: squash(fields.title),
     location: squash(fields.location) || null,
     remote_model: fields.remote_model ?? 'unknown',
     employment_type: fields.employment_type ?? 'unknown',
-    salary_min: fields.salary_min ?? null,
-    salary_max: fields.salary_max ?? null,
-    salary_currency: fields.salary_currency ?? null,
-    salary_period: fields.salary_period ?? null,
-    url: fields.url,
     description: fields.description ?? '',
     tags: (fields.tags ?? []).map(squash).filter(Boolean),
-    posted_at: iso(fields.posted_at),
+    posted_at: isoDate(fields.posted_at),
     initial_load: Boolean(company.initial),
-    dedupe_key: dedupeKey(company.name, title) ?? `${ats}:${company.slug}:${id}`,
-  };
+  });
 }
 
 const ASHBY_EMPLOYMENT = { FullTime: 'permanent', PartTime: 'permanent', Intern: 'internship', Contract: 'freelance', Temporary: 'fixed_term' };
@@ -119,10 +109,10 @@ const PARSERS = {
             location: [o.location, o.country].filter(Boolean).join(', '),
             remote_model: remote,
             employment_type: RECRUITEE_EMPLOYMENT.find(([pattern]) => pattern.test(code))?.[1] ?? 'unknown',
-            salary_min: Number(salary.min) > 0 ? Math.round(Number(salary.min)) : null,
-            salary_max: Number(salary.max) > 0 ? Math.round(Number(salary.max)) : null,
+            salary_min: positiveAmount(salary.min),
+            salary_max: positiveAmount(salary.max),
             salary_currency: salary.currency ? String(salary.currency).toUpperCase() : null,
-            salary_period: { year: 'year', month: 'month', hour: 'hour' }[salary.period] ?? null,
+            salary_period: salaryPeriod(salary.period),
             url: httpsUrl(o.careers_url),
             description: [htmlToText(o.description), htmlToText(o.requirements)].filter(Boolean).join('\n\n'),
             tags: [o.department, /parttime/.test(code) && !/fulltime/.test(code) ? 'Teilzeit' : null],
@@ -157,11 +147,7 @@ export function readCompanyFeeds(responses, companies, inScope) {
       return fail(`answer is not a ${company.ats} feed: ${error.message}`);
     }
     if (!parsed.complete) return fail(`answer is not a complete ${company.ats} feed`);
-    for (const { job } of parsed.items) {
-      if (!job.title || !job.url) continue;
-      const { in_scope: isInScope, matched } = inScope(job);
-      if (isInScope) jobs.push({ ...job, scope_keywords: matched });
-    }
+    jobs.push(...keepInScope(parsed.items.map(({ job }) => job).filter((job) => job.title && job.url), inScope));
     return { company_id: company.company_id, prefix, ok: true, error: null, ids: parsed.items.map((item) => `${prefix}${item.id}`) };
   });
   return { jobs, results };

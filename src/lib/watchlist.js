@@ -1,6 +1,7 @@
 // Watchlist bookkeeping: which company feed a link points to, rows for
 // save-watchlist-companies.sql, and the Personio probe for companies without a
 // known feed. Pure functions, no n8n globals.
+import { hostOf } from './canonical-url.js';
 import { FEED_URLS, readCompanyFeeds } from './company-feeds.js';
 import { normalizeCompany } from './dedupe-key.js';
 import { personioCandidates } from './personio.js';
@@ -13,7 +14,7 @@ const URL_PARTS = /^https?:\/\/([^/?#]+)([^?#]*)/i;
 
 /** Workday detail pages are readable (only its lists are not), so they count as the employer's own. */
 export function isJobBoard(url) {
-  const host = /^https?:\/\/([^/?#:]+)/i.exec(String(url ?? ''))?.[1]?.toLowerCase();
+  const host = hostOf(url);
   return !host || (BOARDS.test(host) && !/(^|\.)myworkday(site|jobs)\.com$/.test(host));
 }
 

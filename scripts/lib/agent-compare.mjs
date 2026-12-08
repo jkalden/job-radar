@@ -3,8 +3,9 @@
 // would it show them? Pure functions; scripts/compare-agent.mjs does the I/O.
 //
 // The agent's list holds real postings, so lists and reports stay in private/.
-import { canonicalUrl } from '../../src/lib/canonical-url.js';
+import { canonicalUrl, hostOf } from '../../src/lib/canonical-url.js';
 import { normalizeCompany, normalizeTitle } from '../../src/lib/dedupe-key.js';
+import { splitCsvLine } from './csv.mjs';
 
 // ---------------------------------------------------------------------------
 // Reading the agent's list: CSV (";" or ","), a Markdown table, or any text
@@ -28,21 +29,6 @@ function columnIndexes(cells) {
     if (i >= 0) index[field] = i;
   }
   return index.url !== undefined && (index.title !== undefined || index.company !== undefined) ? index : null;
-}
-
-function splitCsvLine(line, delimiter) {
-  const cells = [];
-  let cell = '';
-  let quoted = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i];
-    if (quoted) {
-      if (ch === '"' && line[i + 1] === '"') { cell += '"'; i += 1; } else if (ch === '"') quoted = false; else cell += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === delimiter) { cells.push(cell); cell = ''; } else cell += ch;
-  }
-  cells.push(cell);
-  return cells;
 }
 
 function firstUrl(text) {
@@ -120,7 +106,7 @@ function sameCompany(a, b) {
  * @param jobs radar jobs: [{ job_id, title, company, urls: [..], ... }]
  * @returns entry -> { job, how: 'url' | 'company+title' } or null
  */
-export function createMatcher(jobs, { minTitleSimilarity = 0.75 } = {}) {
+export function createJobMatcher(jobs, { minTitleSimilarity = 0.75 } = {}) {
   const byUrl = new Map();
   for (const job of jobs) {
     for (const url of job.urls ?? []) {
@@ -160,8 +146,7 @@ const CONNECTED = [
 ];
 
 function host(url) {
-  const clean = canonicalUrl(url);
-  return clean ? /^https?:\/\/([^/:]+)/.exec(clean)[1] : '';
+  return hostOf(canonicalUrl(url)) ?? '';
 }
 
 /**
@@ -195,7 +180,7 @@ export function explainMiss(entry, inScope) {
  * @param inScope market scope filter
  */
 export function compareWithAgent(entries, jobs, inScope) {
-  const match = createMatcher(jobs);
+  const match = createJobMatcher(jobs);
   const rows = entries.map((entry) => {
     const found = match(entry);
     if (!found) return { entry, status: 'missing', ...explainMiss(entry, inScope) };

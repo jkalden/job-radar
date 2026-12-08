@@ -14,6 +14,14 @@
 //                           is industrial automation, not our field
 import { createMatcher } from './keywords.js';
 
+/** The jobs inside the scope, each with the keywords that put it there (`scope_keywords`). */
+export function keepInScope(jobs, inScope) {
+  return jobs.flatMap((job) => {
+    const { in_scope: isInScope, matched } = inScope(job);
+    return isInScope ? [{ ...job, scope_keywords: matched }] : [];
+  });
+}
+
 /** Returns a function job -> { in_scope, matched }. */
 export function createScopeFilter(scope) {
   const inTitle = createMatcher(scope?.title_keywords);

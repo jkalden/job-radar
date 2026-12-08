@@ -65,7 +65,7 @@ n8n is then available at <http://localhost:5678>. All ports bind to `127.0.0.1` 
 | `config/` | Market scope, skill dictionary, criteria and search profile; mounted read-only into n8n at `/config`. `criteria.json` and `profile.json` are personal and stay local; the repo has `*.example.json` |
 | `embedder/` | The local embedding service (Python, onnxruntime), reachable only inside Docker |
 | `db/migrations/` | Schema as plain SQL (dbmate): `docker compose run --rm dbmate up` |
-| `db/queries/` | The SQL used by the Postgres nodes, one file per node |
+| `db/queries/` | The SQL of the Postgres nodes, one file per query; `npm run build` puts it into the workflows |
 | `workflows/` | The n8n workflows as JSON, the source of truth for what runs |
 | `scripts/` | Build, workflow import/export, publish-safety scan, label sampling, eval, comparison with an agent search |
 | `eval/` | Invented test postings with expected outcomes for `npm run eval` |
@@ -74,8 +74,9 @@ n8n is then available at <http://localhost:5678>. All ports bind to `127.0.0.1` 
 Code nodes cannot import files, so `npm run build` bundles each entry with its
 imports into one script, written in plain ASCII so copy and paste cannot mangle
 umlauts, and puts it into the matching Code node in `workflows/` (the first line
-of the node's code names its source). `npm run check` fails when a workflow holds
-outdated code. A test runs the built code in a sandbox that offers only what n8n's
+of the node's code names its source). The Postgres nodes get their query from
+`db/queries/` the same way, without the comment lines. `npm run check` fails when
+a workflow holds outdated code or SQL, or a query that is not linked to a file. A test runs the built code in a sandbox that offers only what n8n's
 task runner provides (no `URL`, no `require`).
 
 ```sh

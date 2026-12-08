@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canonicalUrl } from '../src/lib/canonical-url.js';
+import { canonicalUrl, hostOf } from '../src/lib/canonical-url.js';
 
 test('removes tracking parameters, fragment and trailing slash', () => {
   assert.equal(
@@ -34,4 +34,11 @@ test('rejects everything that is not an http(s) URL', () => {
   for (const value of ['', '   ', 'not a url', 'javascript:alert(1)', 'mailto:hr@example.com', 'ftp://example.com/a', null, undefined, 42]) {
     assert.equal(canonicalUrl(value), null);
   }
+});
+
+test('hostOf gives the lowercased host without port, or null', () => {
+  assert.equal(hostOf('https://Jobs.Example.COM:8443/a?b#c'), 'jobs.example.com');
+  assert.equal(hostOf('http://example.org'), 'example.org');
+  assert.equal(hostOf('ftp://example.org/x'), null);
+  assert.equal(hostOf(undefined), null);
 });
