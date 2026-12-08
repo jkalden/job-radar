@@ -6,6 +6,9 @@
 // cut-off answer may not match at all, and the posting text that the model
 // read is untrusted.
 
+// Used only when config/criteria.json sets no fit_threshold.
+export const DEFAULT_FIT_THRESHOLD = 6;
+
 export const REMOTE_SHARES = ['full_remote', 'mostly_remote', 'hybrid', 'onsite', 'unknown'];
 export const WORK_FOCUSES = ['building', 'mixed', 'client_facing', 'teaching', 'unknown'];
 export const SALARY_ANSWERS = ['yes', 'no', 'unknown'];
@@ -186,7 +189,7 @@ export function validateEvaluation(value) {
  * together with a clear "no" on a must-have means the answer is unreliable.
  */
 export function findContradictions(evaluation, criteria) {
-  const threshold = criteria?.fit_threshold ?? 7;
+  const threshold = criteria?.fit_threshold ?? DEFAULT_FIT_THRESHOLD;
   if (evaluation.fit < threshold) return [];
   // Salary, place and office days are no contradiction: the model leaves them
   // out of the fit on purpose and classify.js applies them (addendum 2).

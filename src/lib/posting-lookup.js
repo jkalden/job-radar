@@ -6,18 +6,12 @@
 // so upsert_job adds its text to that job and the job is scored again.
 // Pure functions, no n8n globals.
 import { jobFromDetail } from './careers.js';
-import { firstJsonObject, USD_PER_SEARCH } from './discovery.js';
-import { THIN_DESCRIPTION_CHARS, costUsd } from './scoring.js';
+import { readWebSearchAnswer } from './discovery.js';
+import { THIN_DESCRIPTION_CHARS } from './scoring.js';
 import { fold } from './text.js';
-import { BOARDS } from './watchlist.js';
+import { BOARD_NAMES, isJobBoard } from './watchlist.js';
 
 const one = (text, max) => String(text ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, max);
-
-/** Workday detail pages are readable (only its lists are not), so they count as the employer's own. */
-export function isJobBoard(url) {
-  const host = /^https?:\/\/([^/?#:]+)/i.exec(String(url ?? ''))?.[1]?.toLowerCase();
-  return !host || (BOARDS.test(host) && !/(^|\.)myworkday(site|jobs)\.com$/.test(host));
-}
 
 /** @param settings models.json "posting_lookup": { model, max_tokens, tool, max_uses } */
 export function buildLookupRequest(job, settings) {
@@ -32,25 +26,19 @@ export function buildLookupRequest(job, settings) {
 Job title: ${one(job.title, 150)}
 Company: ${one(job.company, 80)}
 
-Never return links to job boards (linkedin.com, stepstone.de, indeed.com, xing.com, arbeitsagentur.de, glassdoor, kununu, jobware, monster) or recruiting agencies. If you are not sure it is the same company and the same job, return null for "url".
+Never return links to job boards (${BOARD_NAMES}) or recruiting agencies. If you are not sure it is the same company and the same job, return null for "url".
 Answer format: {"url": "https://... or null"}`,
     }],
   };
 }
 
 /** The Messages API answer -> { url, cost_usd, searches, problems }. */
-export function readLookupAnswer(response, { model, prices }) {
-  if (!response || response.error || response.type === 'error') {
-    return { url: null, cost_usd: 0, searches: 0, problems: [`api_error: ${one(response?.error?.message ?? response?.error ?? 'no answer', 200)}`] };
-  }
-  const searches = Number(response.usage?.server_tool_use?.web_search_requests ?? 0);
-  const cost = Math.round(((costUsd(response.model ?? model, response.usage, prices) ?? 0) + searches * USD_PER_SEARCH) * 1e6) / 1e6;
-  const text = (response.content ?? []).filter((b) => b?.type === 'text').map((b) => b.text).join('');
-  const parsed = firstJsonObject(text);
-  if (!parsed) return { url: null, cost_usd: cost, searches, problems: [response.stop_reason === 'max_tokens' ? 'max_tokens' : 'no_json'] };
+export function readLookupAnswer(response, options) {
+  const { parsed, ...answer } = readWebSearchAnswer(response, options);
+  if (!parsed) return { url: null, ...answer };
   const url = typeof parsed.url === 'string' && /^https:\/\/\S+$/.test(parsed.url.trim()) ? parsed.url.trim() : null;
-  if (url && isJobBoard(url)) return { url: null, cost_usd: cost, searches, problems: ['job_board_link'] };
-  return { url, cost_usd: cost, searches, problems: url ? [] : ['not_found'] };
+  if (url && isJobBoard(url)) return { url: null, ...answer, problems: ['job_board_link'] };
+  return { url, ...answer, problems: url ? [] : ['not_found'] };
 }
 
 const STOP = new Set(['und', 'and', 'for', 'the', 'mit', 'remote', 'der', 'die', 'das']);

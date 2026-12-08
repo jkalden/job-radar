@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { eurPerYear } from '../src/lib/classify.js';
-import { parseEcbRates } from '../src/lib/fx.js';
+import { eurPerYear, parseEcbRates } from '../src/lib/fx.js';
 
 // The result classes themselves are checked case by case in eval/cases.json (test/eval-cases.test.mjs).
 

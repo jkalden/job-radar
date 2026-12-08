@@ -49,19 +49,15 @@ export function checkStepItem(request, response, config) {
   let final = null;
   if (decision.action === 'final') {
     // config.rates: ECB exchange rates of the day; without them a foreign salary never excludes.
-    const result = classify(decision.attempt.evaluation, request.job, config.criteria, config.rates);
+    const { salary_eur: salary, ...result } = classify(decision.attempt.evaluation, request.job, config.criteria, config.rates);
     final = {
       outcome: decision.outcome,
       step: decision.attempt.step,
       model: decision.attempt.model,
       evaluation: decision.attempt.evaluation,
       doubts: decision.doubts,
-      result: result.result,
-      fit: result.fit,
-      exclusions: result.exclusions,
-      review_points: result.review_points,
-      notes: result.notes,
-      salary_max_eur_per_year: result.salary_eur.max ?? 0,
+      ...result,
+      salary_max_eur_per_year: salary.max ?? 0,
     };
   }
 

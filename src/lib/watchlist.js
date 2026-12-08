@@ -7,7 +7,15 @@ import { personioCandidates } from './personio.js';
 
 // Job boards and portals: a link there says nothing about the employer's own page.
 export const BOARDS = /(^|\.)(linkedin\.com|stepstone\.[a-z]+|indeed\.[a-z.]+|xing\.com|arbeitsagentur\.de|arbeitnow\.com|jobicy\.com|himalayas\.app|jobexport\.de|administrator\.de|remotely\.de|zuhausejobs\.com|remoterocketship\.com|jobgether\.com|instaffo\.com|glassdoor\.[a-z.]+|kununu\.com|myworkdaysite\.com|myworkdayjobs\.com|getro\.com|jobware\.de|monster\.[a-z.]+)$/i;
+// The same boards in words, for prompts that tell a model where not to link.
+export const BOARD_NAMES = 'linkedin.com, stepstone.de, indeed.com, xing.com, arbeitsagentur.de, glassdoor, kununu, jobware, monster';
 const URL_PARTS = /^https?:\/\/([^/?#]+)([^?#]*)/i;
+
+/** Workday detail pages are readable (only its lists are not), so they count as the employer's own. */
+export function isJobBoard(url) {
+  const host = /^https?:\/\/([^/?#:]+)/i.exec(String(url ?? ''))?.[1]?.toLowerCase();
+  return !host || (BOARDS.test(host) && !/(^|\.)myworkday(site|jobs)\.com$/.test(host));
+}
 
 /**
  * The company feed a job link belongs to:

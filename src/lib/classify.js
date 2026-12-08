@@ -7,29 +7,11 @@
 // Hints ("befristet", "Starttermin klären") stay with a Treffer and change
 // nothing but, for a fixed-term contract, the fit.
 // Pure functions, no n8n globals.
+import { eurPerYear } from './fx.js';
 import { placeOf } from './rules.js';
+import { DEFAULT_FIT_THRESHOLD } from './scoring-schema.js';
 
-const PER_YEAR = { year: 1, month: 12, hour: 1700 };
-const FULL_TIME_HOURS = 40;
 const EXCLUDED_CONTRACTS = { freelance: 'freiberuflich', internship: 'Praktikum', working_student: 'Werkstudent', apprenticeship: 'Ausbildung' };
-
-/**
- * One salary figure -> EUR per year for full-time work, or null when it
- * cannot be converted (no figure, unknown period, no exchange rate).
- * @param rates units of a currency per 1 EUR, as the ECB publishes them
- */
-export function eurPerYear(amount, { currency, period, weeklyHours = 0, rates = {} }) {
-  const factor = PER_YEAR[period];
-  if (!(Number(amount) > 0) || !factor) return null;
-  const code = String(currency || 'EUR').toUpperCase();
-  const rate = code === 'EUR' ? 1 : Number(rates?.[code]);
-  if (!(rate > 0)) return null;
-  let value = (Number(amount) * factor) / rate;
-  // A part-time figure counts as what the same job pays full-time; an hourly rate already does.
-  if (period !== 'hour' && weeklyHours > 0 && weeklyHours < 35) value = (value * FULL_TIME_HOURS) / weeklyHours;
-  // A yearly figure under 1,000 is a typo or thousands, never a salary.
-  return value >= 1000 ? Math.round(value) : null;
-}
 
 /** The salary range in EUR per year: what the model read in the text, else the source's own fields. */
 export function salaryRange(evaluation, job, rates) {
@@ -59,7 +41,7 @@ function monthLabel(month) {
  *            fit, exclusions, review_points, notes, salary_eur }
  */
 export function classify(evaluation, job, criteria, rates = {}) {
-  const threshold = criteria?.fit_threshold ?? 6;
+  const threshold = criteria?.fit_threshold ?? DEFAULT_FIT_THRESHOLD;
   const exclusions = [];
   const review = [];
   const notes = [];
