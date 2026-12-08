@@ -43,7 +43,7 @@ ${bulletList(profile.avoids)}
 How to answer:
 - fit: 1 to 10. ${threshold} or more means the candidate should look at this posting. A posting that clearly misses a must-have gets 4 or less.
 - Every field states what the posting says. Use "unknown" (or an empty string, or 0) when it does not say; do not guess from the company, the city or the job title.
-- remote_share: "full_remote" = fully remote; "mostly_remote" = remote with occasional office or team days less often than every week (monthly, onboarding, events); "hybrid" = fixed office days in every week (one day a week or more); "onsite" = office work. "Home office possible" without a share is "unknown".
+- remote_share: "full_remote" = fully remote; "mostly_remote" = remote with occasional office or team days less often than every week (monthly, onboarding, events); "hybrid" = fixed office days in every week (one day a week or more); "onsite" = office work. "Home office possible" without a share is "unknown". A posting that never mentions remote work or home office but describes working in its office, or asks the candidate to live near it or relocate, is "onsite"; a location field alone (a city name) is not enough for "onsite".
 - remote_evidence: the posting's own words that decide remote_share (at most one sentence), or "" when it says nothing.
 - work_focus: "building" when most of the time goes into building and automating, "client_facing" when client meetings, pre-sales or account work dominate, "teaching" when training or workshops dominate, "mixed" otherwise.
 - client_contact: "high" when consulting at clients' sites, client projects, pre-sales or account work are a main part of the job; "low" when clients appear only now and then; "none" for internal roles.
