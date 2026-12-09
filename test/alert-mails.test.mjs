@@ -161,6 +161,89 @@ test('StepStone matches: short entries; a cut-off "Teilzeit, Vo..." never become
   assert.doesNotMatch(JSON.stringify(jobs), /click\.stepstone/);
 });
 
+const BA_ONE = `Guten Tag,
+
+zu Ihrer gespeicherten Stellensuche "KI Automatisierung" liegt 1 neuer Treffer vor:
+
+KI-Automatisierer (m/w/d)
+Musterwerk GmbH
+Kassel (120 km)
+Vollzeit
+Unbefristet
+
+Homeoffice (bis zu 80 %)
+
+https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1000000001-S
+
+Alle aktuellen Stellenangebote zu Ihrer Stellensuche: https://www.arbeitsagentur.de/jobsuche/suche?was=KI
+Benachrichtigungen zu dieser Stellensuche abbestellen: https://rest.arbeitsagentur.de/abbestellen?token=secret
+`;
+
+const BA_THREE = `Guten Tag,
+
+zu Ihrer gespeicherten Stellensuche "AI Engineer" liegen 3 neue Treffer vor:
+
+1. AI Engineer (w/m/d)
+Beispiel Software AG
+Berlin
+Vollzeit
+Unbefristet
+
+Homeoffice (bis zu 100 %)
+
+https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1000000002-S
+
+2. Prozessautomatisierer KI
+Muster Logistik GmbH
+Bremen (90 km)
+Vollzeit, Teilzeit
+Unbefristet
+
+https://www.arbeitsagentur.de/jobsuche/jobdetail/13644-200003-S
+
+3. Python-Entwickler LLM
+Beispiel Forschung e. V.
+Leipzig (300 km)
+Vollzeit
+Befristet
+
+https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1000000004-S
+
+Alle aktuellen Stellenangebote zu Ihrer Stellensuche: https://www.arbeitsagentur.de/jobsuche/suche?was=AI
+`;
+
+test('Bundesagentur: title, employer, place without distance, contract, home office, bare job link', () => {
+  const parsed = parseAlertMail(gmail({ from: 'Bundesagentur für Arbeit <jobsuche@arbeitsagentur.de>', text: BA_ONE }));
+  assert.deepEqual([parsed.provider, parsed.kind, parsed.problems], ['arbeitsagentur', 'alert', []]);
+  const [job] = alertPostings(parsed);
+  assert.equal(job.source, 'arbeitsagentur');
+  assert.equal(job.source_job_id, 'arbeitsagentur:10001-1000000001-S');
+  assert.deepEqual([job.title, job.company, job.location], ['KI-Automatisierer (m/w/d)', 'Musterwerk GmbH', 'Kassel']);
+  assert.equal(job.employment_type, 'permanent');
+  assert.equal(job.url, 'https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1000000001-S');
+  assert.match(job.description, /Vollzeit, Unbefristet, Homeoffice \(bis zu 80 %\)/);
+  assert.deepEqual(job.tags, ['Vollzeit', 'Homeoffice (bis zu 80 %)']);
+  assert.doesNotMatch(JSON.stringify(job), /secret|suche\?/);
+});
+
+test('Bundesagentur: numbered entries with and without home office, fixed term', () => {
+  const jobs = alertPostings(parseAlertMail(gmail({ from: 'jobsuche@arbeitsagentur.de', text: BA_THREE })));
+  assert.deepEqual(jobs.map((j) => [j.title, j.location, j.employment_type]), [
+    ['AI Engineer (w/m/d)', 'Berlin', 'permanent'],
+    ['Prozessautomatisierer KI', 'Bremen', 'permanent'],
+    ['Python-Entwickler LLM', 'Leipzig', 'fixed_term'],
+  ]);
+  assert.deepEqual(jobs[1].tags, []);
+  assert.equal(jobs[1].description, 'Angaben der Bundesagentur: Vollzeit, Teilzeit, Unbefristet');
+});
+
+test('Bundesagentur: fewer postings than announced is a problem', () => {
+  const cut = BA_THREE.replace(/3\. Python-Entwickler[\s\S]*?-S\n/, '');
+  const parsed = parseAlertMail(gmail({ from: 'jobsuche@arbeitsagentur.de', text: cut }));
+  assert.equal(parsed.jobs.length, 2);
+  assert.deepEqual(parsed.problems, ['count_mismatch:2/3']);
+});
+
 test('account mails are ignored, unknown senders and empty alerts are problems', () => {
   const ignored = parseAlertMail(gmail({ from: 'Stepstone <info@email.stepstone.de>', text: 'Willkommen bei Stepstone' }));
   assert.deepEqual([ignored.kind, ignored.jobs.length, ignored.problems], ['ignored', 0, []]);

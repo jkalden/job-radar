@@ -1,18 +1,20 @@
-// Reads job alert mails (LinkedIn, StepStone) as the Gmail API returns them
-// (users.messages.get, format=full) and turns them into postings in the
-// unified format (see normalize.js).
+// Reads job alert mails (LinkedIn, StepStone, Bundesagentur) as the Gmail API
+// returns them (users.messages.get, format=full) and turns them into postings
+// in the unified format (see normalize.js).
 //
-// Only the mail itself is read: no page of LinkedIn or StepStone is ever
-// fetched (their terms). Links in the mails carry tracking and profile
-// tokens, so none of them is stored: LinkedIn postings keep the bare job URL
-// (the id is in the link), StepStone links are encrypted redirects, so a
-// StepStone posting links to the alert mail in Gmail instead.
+// Only the mail itself is read: no page of LinkedIn, StepStone or the
+// Bundesagentur is ever fetched (their terms). Links in the mails carry
+// tracking and profile tokens, so none of them is stored: LinkedIn postings
+// keep the bare job URL (the id is in the link), StepStone links are encrypted
+// redirects, so a StepStone posting links to the alert mail in Gmail instead.
+// Bundesagentur links hold only the posting's reference number.
 import { dedupeKey } from './dedupe-key.js';
 import { employmentType, unifiedJob } from './normalize.js';
 import { squash } from './text.js';
 
 const LINKEDIN_JOB = /linkedin\.com\/(?:comm\/)?jobs\/view\/(\d+)/;
-const URL_LINE = /^<?https?:\/\/\S+>?$/;
+const BA_JOB = /arbeitsagentur\.de\/jobsuche\/jobdetail\/([A-Za-z0-9-]+)/;
+const URL_LINE =/^<?https?:\/\/\S+>?$/;
 const TRUNCATED = /(\.\.\.|…)$/;
 
 function header(message, name) {
@@ -199,6 +201,47 @@ function stepstoneMatches(lines, { messageId }) {
   return jobs;
 }
 
+// --------------------------------------------------------- Bundesagentur
+
+/**
+ * Saved-search mails ("zu Ihrer gespeicherten Stellensuche ... liegt 1 neuer
+ * Treffer vor"): per posting title, employer, place with distance, working
+ * time, contract, sometimes a home office line, then the job link. The mail
+ * says how many postings it holds, so a changed layout shows as a mismatch.
+ */
+function baJobs(text) {
+  const lines = cleanLines(text);
+  const start = lines.findIndex((l) => /\bneue[rn]? treffer vor/i.test(l));
+  if (start < 0) return { jobs: [], announced: null };
+  const announced = Number(/(\d+)\s+neue/i.exec(lines[start])?.[1]) || null;
+  const end = lines.findIndex((l, i) => i > start && /^alle aktuellen stellenangebote/i.test(l));
+  const jobs = [];
+  let block = [];
+  for (const line of lines.slice(start + 1, end > 0 ? end : undefined)) {
+    const id = BA_JOB.exec(line)?.[1];
+    if (!id) {
+      if (line) block.push(squash(line));
+      continue;
+    }
+    const [title, company, place, ...details] = block;
+    block = [];
+    if (!title || !company) continue;
+    jobs.push({
+      source: 'arbeitsagentur',
+      source_job_id: `arbeitsagentur:${id}`,
+      company,
+      title: title.replace(/^\d+\.\s+/, ''),
+      location: place ? place.replace(/\s*\(\d+\s*km\)$/i, '') || null : null,
+      remote_model: 'unknown',
+      employment_type: employmentType(details),
+      url: `https://www.arbeitsagentur.de/jobsuche/jobdetail/${id}`,
+      description: details.length ? `Angaben der Bundesagentur: ${details.join(', ')}` : '',
+      tags: details.filter((d) => /^(vollzeit|teilzeit)$|homeoffice/i.test(d)),
+    });
+  }
+  return { jobs, announced };
+}
+
 // ----------------------------------------------------------------- mail
 
 /**
@@ -222,6 +265,12 @@ export function parseAlertMail(message) {
       ? stepstoneMatches(lines, { messageId: mail.id })
       : stepstoneSingle(lines, { subject: mail.subject, messageId: mail.id });
     return { ...base, provider: 'stepstone', kind: 'alert', jobs, problems: jobs.length ? [] : ['no_postings_found'] };
+  }
+  if (/(^|\.)arbeitsagentur\.de$/.test(mail.domain)) {
+    const { jobs, announced } = baJobs(mail.text);
+    const problems = jobs.length === 0 ? ['no_postings_found']
+      : announced && announced !== jobs.length ? [`count_mismatch:${jobs.length}/${announced}`] : [];
+    return { ...base, provider: 'arbeitsagentur', kind: 'alert', jobs, problems };
   }
   if (/(^|\.)stepstone\.de$/.test(mail.domain)) return { ...base, provider: 'stepstone', kind: 'ignored' };
   return { ...base, provider: null, kind: 'unknown', problems: [`unknown_sender:${mail.domain || 'none'}`] };

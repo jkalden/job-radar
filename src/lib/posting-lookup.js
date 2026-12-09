@@ -1,4 +1,4 @@
-// Looks up an alert posting without text (LinkedIn, StepStone digests) on the
+// Looks up an alert posting without text (LinkedIn, StepStone, Bundesagentur) on the
 // employer's own website or ATS with the Claude web search (decision of
 // 2026-12-08). The model only names a link; the radar checks it itself: never
 // a job board, robots.txt must allow it, and the page must be a posting with
