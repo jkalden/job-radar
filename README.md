@@ -22,6 +22,7 @@ Built with [n8n](https://n8n.io) and Postgres, running locally in Docker Compose
 | from 08:00, hourly until sent | `03 Morning Digest` | One Telegram message a day: each new Treffer with company, title, link, one sentence on the fit, which of the candidate's projects proves the main requirement and the main gap; then the Prüffälle with their open question; then the state of every source |
 | Mondays | `06 Weekly Report` | Market statistics |
 | Sundays | `11 Find Employers` | Claude with web search looks for the job pages of companies known only by name (up to 20 a week, including the companies of promising alert postings) and for employers that post matching jobs on their own site; every page is checked (robots.txt, readable list) before it joins the watchlist |
+| on request | `14 Jobs Page` | http://localhost:5678/webhook/stellen: every posting a model scored in the last 30 days as one page, filterable by result, source and text; built from the database on each request, reachable only from this computer (n8n listens on 127.0.0.1) |
 
 Every step catches up after the computer was off: when n8n starts, the fetches run at once, `04` and `09` after 5 and 10 minutes, the lookup after 20, `04` and `09` again after 28 and 32 minutes for the postings it found, and the digest after 40. Every scored job gets one of three results (`src/lib/classify.js`):
 
