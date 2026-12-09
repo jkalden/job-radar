@@ -242,6 +242,51 @@ Dazu drei ehrliche Einschränkungen:
   - Jahresgehälter in Tausend („75“) wurden als 75 € gelesen.
   - Zwei Stichwörter des Marktausschnitts haben gefehlt (Deep Learning, Knowledge Graph/Retrieval).
 
+### Nachtrag 4 vom 09.12.: Bewerbungsfrist und Bewerbungsstatus (Vorschlag, noch nicht freigegeben)
+
+**Anlass:** Vergleich mit dem Projekt `ai-job-search` am 09.12. Zwei Dinge löst es, die dem Radar fehlen: Es erkennt Bewerbungsfristen, und es weiß, was aus einer Stelle geworden ist. Beides kommt in kleiner Form ins Radar. Lebenslauf, Anschreiben, Gesprächsvorbereitung und ein Bewerbungs-Dashboard baue ich nicht nach.
+
+**Teil A: Bewerbungsfrist**
+
+- **Modell:** ein neues Feld `application_deadline` in der Antwort (`src/lib/scoring-schema.js`). Das Modell trägt nur ein Datum ein, bis zu dem man sich laut Anzeige bewerben muss, so wie es dasteht (mit Jahr, oder nur Tag und Monat). „Laufend“, „ab sofort“ und „bis die Stelle besetzt ist“ sind keine Frist, das Feld bleibt leer.
+- **Radar zieht den Schluss** (`src/lib/classify.js`), wie bei Gehalt und Starttermin:
+  - Fehlt das Jahr, gilt das nächste Vorkommen des Datums ab dem Veröffentlichungstag der Anzeige.
+  - Frist am Bewertungstag schon vorbei: Ausschluss „Bewerbungsfrist abgelaufen (TT.MM.)“.
+  - Frist in höchstens 7 Tagen: Hinweis „Bewerbungsfrist TT.MM.“ an erster Stelle der Hinweise in der Morgenmeldung.
+  - Frist später: Das Datum steht nur in der Stellenliste.
+- **Datenbank:** Spalte `evaluations.application_deadline` (Datum), eine Migration.
+- **Stellenliste:** Spalte „Frist“. Eine inzwischen abgelaufene Frist wird beim Aufruf der Seite erkannt und wie „nicht mehr online“ behandelt.
+- **Nicht genutzt:** `validThrough` aus den JobPosting-Daten der Karriereseiten. Annahme: Bewerbermanagement-Systeme setzen es oft automatisch (z. B. 30 oder 60 Tage), es ist dann keine echte Frist. Das prüfe ich beim Bauen an den gespeicherten Stellen; stimmt die Annahme nicht, melde ich mich.
+- **Grenzen:** Schon bewertete Stellen bekommen keine Frist (keine Nachbewertung, das kostete Budget). Alert-Stellen, die nur nach Titel bekannt sind, haben keine.
+- **Kosten:** ein kurzes Feld mehr pro Antwort, bei etwa 0,1 Cent pro Stelle nicht messbar.
+
+**Teil B: Bewerbungsstatus**
+
+- **Werte:** leer (offen), `beworben`, `gespraech`, `angebot`, `absage`, `kein_interesse`.
+- **Datenbank:** Spalten `jobs.application_status` und `jobs.application_status_at`, eine Migration. Der Status gilt für die Stelle samt ihren Duplikaten (gleicher `posting_key`). Gespeichert wird nur der aktuelle Stand, kein Verlauf.
+- **Eingabe über die Stellenliste:** je Zeile ein Auswahlfeld. `14 Jobs Page` bekommt einen zweiten Webhook (`POST /webhook/stellen/status`), der Stellen-ID und Status prüft (ganze Zahl, Wert aus der Liste) und speichert.
+- **Schutz:** n8n hört nur auf `127.0.0.1`. Eine fremde Webseite in deinem Browser könnte trotzdem ein Formular an `localhost` schicken; der Webhook nimmt deshalb nur Anfragen an, deren `Origin` die Stellenliste selbst ist. Schlimmster Fall ohne diesen Schutz wäre ein falsch gesetzter Status.
+- **Anzeige:** Spalte und Filter „Status“. Stellen mit Status bleiben in der Liste, auch wenn sie älter als 30 Tage sind.
+- **Telegram als Eingabe** geht nicht ohne Weiteres: Telegram erreicht deinen Rechner nicht, n8n müsste Nachrichten regelmäßig abholen. Das lasse ich weg.
+- **Nicht enthalten:** Verlauf der Statuswechsel, Erinnerung „seit 10 Tagen keine Antwort“, Zahlen zu Bewerbungen im Wochenbericht, Abgleich mit Antwort-Mails in Gmail. Jedes davon ist später ein eigener kleiner Schritt, wenn du es brauchst.
+
+**Abnahme**
+
+| | Nachweis |
+|---|---|
+| A1 | vier erfundene Fälle in `eval/cases.json`: Frist in 3 Tagen (Hinweis), Frist vorbei (Ausschluss), Frist ohne Jahr, „laufend“ (keine Frist); alle wie erwartet, offline und durch Haiku |
+| A2 | eine echte Stelle mit Frist: Datum stimmt mit der Anzeige überein, Hinweis in der Morgenmeldung |
+| B1 | Status in der Stellenliste gesetzt, Seite neu geladen: Status steht da, auch beim Duplikat derselben Stelle |
+| B2 | Anfrage mit fremdem `Origin`, unbekanntem Status oder unbekannter ID wird abgelehnt, nichts gespeichert |
+| B3 | Stelle mit Status, älter als 30 Tage, bleibt sichtbar |
+
+**Aufwand:** etwa zwei Sitzungen, Teil A zuerst.
+
+**Von dir zu entscheiden:**
+1. Abgelaufene Frist als Ausschluss (mein Vorschlag) oder nur als Hinweis?
+2. Reichen die fünf Statuswerte?
+3. Freigabe für beide Teile, oder nur einen?
+
 ### Von dir (Vorlauf beachten)
 
 - **Anthropic-Credential in n8n:** für Klassifikation und Passungssatz, ohne den gibt es keine Empfehlungen.
