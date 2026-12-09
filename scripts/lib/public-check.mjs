@@ -11,6 +11,7 @@ const ALLOWED_EMAILS = new Set([
   'jobalerts-noreply@linkedin.com',
   'noreply@jobagent.stepstone.de',
   'info@email.stepstone.de',
+  'jobsuche@arbeitsagentur.de',
 ]);
 const ALLOWED_EMAIL_DOMAINS = [
   /(^|\.)users\.noreply\.github\.com$/,

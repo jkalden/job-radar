@@ -9,7 +9,7 @@ which skills are in demand).
 
 Built with [n8n](https://n8n.io) and Postgres, running locally in Docker Compose.
 
-> **Status:** in daily use since 2026-12-07 with Arbeitnow, Jobicy, company feeds and the job alert mails of LinkedIn and StepStone; the Bundesagentur's mail is still to come. See [PLAN.md](PLAN.md) (German).
+> **Status:** in daily use since 2026-12-07 with Arbeitnow, Jobicy, company feeds and the job alert mails of LinkedIn, StepStone and the Bundesagentur. See [PLAN.md](PLAN.md) (German).
 
 ## Daily run
 
@@ -121,7 +121,7 @@ repository.
 | [Arbeitnow](https://www.arbeitnow.com) | Job Board API, newest 6 pages once a day | Link back to Arbeitnow |
 | [Jobicy](https://jobicy.com) | Jobs API and its batch status endpoint, once a day at minute 07 | Credit Jobicy with a link to the listing; at most hourly, never at minute 00 |
 | Employer watchlist | Public job board interfaces (Personio XML, Greenhouse, Ashby, Recruitee) or the career page itself, including a company's public JOIN or Breezy page (schema.org JobPosting, else the page text), once a day | robots.txt checked per host; sites that keep AI crawlers out are skipped; a posting counts as closed only after two complete list fetches in a row without it, never because of its detail page |
-| LinkedIn, StepStone (alert mails) | Gmail API with the read-only scope `gmail.readonly`, only mails under the label `Job-Radar`; every mail is read once (ids kept in Postgres, the mailbox is never changed) | No page of LinkedIn or StepStone is fetched; tracking links are not stored: LinkedIn postings keep the bare job link, StepStone postings link to the alert mail; StepStone's estimated salaries are never treated as the employer's figure |
+| LinkedIn, StepStone, Bundesagentur (alert mails) | Gmail API with the read-only scope `gmail.readonly`, only mails under the label `Job-Radar`; every mail is read once (ids kept in Postgres, the mailbox is never changed) | No page of LinkedIn, StepStone or the Bundesagentur is fetched; tracking links are not stored: LinkedIn postings keep the bare job link, StepStone postings link to the alert mail, Bundesagentur postings keep the job link with its reference number; StepStone's estimated salaries are never treated as the employer's figure |
 | Employer's own posting (for alert postings without text) | Claude web search names a link; only the employer's site or ATS is used, never a job board, and only where robots.txt allows it | The page must be a posting with the same title; it is fetched once |
 | [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) | Daily XML, once per scoring run | Source named; used only to convert foreign salaries |
 | [Himalayas](https://himalayas.app) | Search API with a short keyword list (never the whole feed), jobs open in Germany, once a day | Name and link Himalayas; keep its application link unchanged; show jobs only in apps you operate; remove jobs once they expire, so they are deleted after their expiry date and stay out of the market statistics |
