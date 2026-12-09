@@ -11,6 +11,8 @@ const RESULTS = [
   ['ausschluss', 'Ausschluss'],
 ];
 const LABEL = Object.fromEntries(RESULTS);
+// Tie-break for "best fit first": Treffer before Prüffall before the rest.
+const RANK = Object.fromEntries(RESULTS.map(([key], i) => [key, i]));
 const SHOWN_FIRST = new Set(['treffer', 'prueffall']);
 
 function list(value) {
@@ -45,7 +47,9 @@ function row(job, timeZone) {
     list(job.review_points).length ? `<p><b>Zu klären:</b> ${escapeHtml(list(job.review_points).join('; '))}</p>` : '',
     list(job.notes).length ? `<p><b>Hinweis:</b> ${escapeHtml(list(job.notes).join('; '))}</p>` : '',
   ].join('');
-  return `<tr data-result="${result}" data-sources="${escapeHtml(sources.join('|'))}">
+  const seen = new Date(job.first_seen_at).getTime();
+  const sortKeys = `data-fit="${job.fit == null ? 0 : Number(job.fit)}" data-rank="${RANK[result]}" data-seen="${Number.isFinite(seen) ? seen : 0}" data-gone="${job.gone_at ? 1 : 0}"`;
+  return `<tr data-result="${result}" data-sources="${escapeHtml(sources.join('|'))}" ${sortKeys}>
 <td class="res"><span class="pill ${result}">${LABEL[result]}</span><span class="fit">${job.fit == null ? '–' : Number(job.fit)}</span></td>
 <td><div class="title">${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${title}</a>` : title}${badges}</div>
 <div class="meta">${escapeHtml(job.company)}${job.location ? ` · ${escapeHtml(job.location)}` : ''}</div>
@@ -104,6 +108,8 @@ details{margin-top:4px;font-size:14px}summary{cursor:pointer;color:var(--mute)}d
 <p class="sub">${rows.length} bewertete Stellen der letzten 30 Tage, Stand ${escapeHtml(stamp)}. Neu laden holt den aktuellen Stand.</p>
 <div class="filters">${boxes}
 <select id="source"><option value="">alle Quellen</option>${options}</select>
+<label><input type="checkbox" id="online"> nur noch online</label>
+<select id="sort"><option value="new">Neueste zuerst</option><option value="fit">Beste Eignung zuerst</option></select>
 <input type="search" id="q" placeholder="Firma, Titel, Begründung …">
 <span id="shown" class="sub"></span></div>
 </header>
@@ -111,13 +117,21 @@ details{margin-top:4px;font-size:14px}summary{cursor:pointer;color:var(--mute)}d
 <tbody>${rows.map((job) => row(job, timeZone)).join('\n')}</tbody></table><p id="none" hidden>Keine Stelle passt zum Filter.</p></main>
 <script>
 const rows=[...document.querySelectorAll('tbody tr')];
+const sort=document.getElementById('sort');
+if(new URLSearchParams(location.search).get('sort')==='fit')sort.value='fit';
+const num=(tr,key)=>Number(tr.dataset[key]);
 const apply=()=>{
   const results=new Set([...document.querySelectorAll('input[name=result]:checked')].map((b)=>b.value));
   const source=document.getElementById('source').value;
+  const online=document.getElementById('online').checked;
   const q=document.getElementById('q').value.trim().toLowerCase();
+  const order=sort.value==='fit'
+    ?(a,b)=>num(b,'fit')-num(a,'fit')||num(a,'rank')-num(b,'rank')||num(b,'seen')-num(a,'seen')
+    :(a,b)=>num(b,'seen')-num(a,'seen')||num(b,'fit')-num(a,'fit');
+  document.querySelector('tbody').append(...[...rows].sort(order));
   let n=0;
   for(const tr of rows){
-    const show=results.has(tr.dataset.result)&&(!source||tr.dataset.sources.split('|').includes(source))&&(!q||tr.textContent.toLowerCase().includes(q));
+    const show=results.has(tr.dataset.result)&&(!source||tr.dataset.sources.split('|').includes(source))&&(!online||tr.dataset.gone==='0')&&(!q||tr.textContent.toLowerCase().includes(q));
     tr.hidden=!show;if(show)n++;
   }
   document.getElementById('shown').textContent=n+' angezeigt';
