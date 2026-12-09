@@ -499,6 +499,21 @@
           "queryReplacement": "={{ JSON.stringify($json.rows) }}"
         }
       }
+    },
+    {
+      "id": "3b0aa69e-63d0-4bac-b966-20b9c66a8c6a",
+      "name": "Wait for lookups",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        576
+      ],
+      "webhookId": "0fad0f3d-ea3e-45e7-a7cc-8c5c84702e54",
+      "parameters": {
+        "resume": "specificTime",
+        "dateTime": "={{ DateTime.fromISO($('Instance started').first().json.timestamp).plus({ minutes: 28 }).toISO() }}"
+      }
     }
   ],
   "connections": {
@@ -529,6 +544,11 @@
         [
           {
             "node": "Wait for fetches",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Wait for lookups",
             "type": "main",
             "index": 0
           }
@@ -780,6 +800,17 @@
         [
           {
             "node": "Save posting keys",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for lookups": {
+      "main": [
+        [
+          {
+            "node": "Start",
             "type": "main",
             "index": 0
           }

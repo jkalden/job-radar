@@ -23,7 +23,7 @@ Built with [n8n](https://n8n.io) and Postgres, running locally in Docker Compose
 | Mondays | `06 Weekly Report` | Market statistics |
 | Sundays | `11 Find Employers` | Claude with web search looks for the job pages of companies known only by name (up to 20 a week, including the companies of promising alert postings) and for employers that post matching jobs on their own site; every page is checked (robots.txt, readable list) before it joins the watchlist |
 
-Every step catches up after the computer was off. Every scored job gets one of three results (`src/lib/classify.js`):
+Every step catches up after the computer was off: when n8n starts, the fetches run at once, `04` and `09` after 5 and 10 minutes, the lookup after 20, `04` and `09` again after 28 and 32 minutes for the postings it found, and the digest after 40. Every scored job gets one of three results (`src/lib/classify.js`):
 
 - **Treffer:** fit at the threshold or above, nothing decisive open. Hints such as "Gehaltsangebot klären" (a salary range across the minimum), "Starttermin klären" ("ab sofort") or "befristet" (fit −1) stay with it.
 - **Prüffall:** fit at the threshold or above, but something decisive is open: a fixed office rhythm longer than a month, "hybrid" or "mobiles Arbeiten" without its extent, a region such as "Remote EMEA" or a place the lists do not know, an unclear contract type. The digest lists these separately, with the question.
