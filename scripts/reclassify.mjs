@@ -9,7 +9,7 @@
 // exclusions would come out differently is left alone and listed, so a
 // missing exchange rate or an older answer format never changes a decision.
 import { readFileSync } from 'node:fs';
-import { classify } from '../src/lib/classify.js';
+import { berlinDay, classify } from '../src/lib/classify.js';
 import { parseEcbRates } from '../src/lib/fx.js';
 import { radarExecute, radarQuery } from './lib/stack.mjs';
 
@@ -26,6 +26,7 @@ try {
 const rows = radarQuery(`
   SELECT j.id AS job_id, j.title, j.location, j.remote_model, j.employment_type,
          j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
+         j.posted_at, j.first_seen_at, e.scored_at,
          e.fit, e.result, e.exclusions, e.review_points, e.notes,
          (SELECT a.evaluation FROM evaluation_attempts a
           WHERE a.job_id = j.id AND a.model = e.decided_by_model AND a.evaluation IS NOT NULL
@@ -39,7 +40,8 @@ const changes = [];
 const skipped = [];
 for (const row of rows) {
   if (!row.answer) continue;
-  const got = classify(row.answer, row, criteria, rates);
+  // The deadline is judged on the scoring day, as it was then: a deadline that passed since never turns a job around here.
+  const got = classify(row.answer, row, criteria, rates, { today: berlinDay(row.scored_at) ?? berlinDay() });
   if (got.fit !== row.fit || !same(got.exclusions, row.exclusions)) {
     skipped.push(`#${row.job_id} ${row.title}`);
     continue;

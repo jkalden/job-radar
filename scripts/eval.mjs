@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { classify } from '../src/lib/classify.js';
 import { createRules } from '../src/lib/rules.js';
 import { createScopeFilter } from '../src/lib/scope.js';
-import { checkCases, formatEval, runRulesEval, TEST_RATES } from './lib/eval-cases.mjs';
+import { checkCases, EVAL_TODAY, formatEval, runRulesEval, TEST_RATES } from './lib/eval-cases.mjs';
 
 const flag = process.argv.indexOf('--criteria');
 const criteriaFile = flag >= 0 ? process.argv[flag + 1] : 'config/criteria.example.json';
@@ -18,6 +18,6 @@ const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
 const cases = checkCases(read('eval/cases.json'));
 const criteria = read(criteriaFile);
-const results = runRulesEval(cases, createScopeFilter(read('config/scope.json')), createRules(criteria), (answer, job) => classify(answer, job, criteria, TEST_RATES));
+const results = runRulesEval(cases, createScopeFilter(read('config/scope.json')), createRules(criteria), (answer, job) => classify(answer, job, criteria, TEST_RATES, { today: EVAL_TODAY }));
 process.stdout.write(formatEval(results, cases, { criteriaFile }));
 process.exitCode = results.every((r) => r.ok) ? 0 : 1;

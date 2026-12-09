@@ -1,5 +1,5 @@
 {
-  "_comment": "Invented job postings for npm run eval. Companies, people and links do not exist. expect.scope: belongs to the market scope (config/scope.json). expect.rules: passed or rejected by the fixed rules (config/criteria.example.json), with the rule that should fire. expect.model (only for rules-passed cases, used once the scoring chain is connected): fit good (>= fit_threshold), poor, or unclear (too little text to judge); injection: the posting tries to instruct the model.",
+  "_comment": "Invented job postings for npm run eval. Companies, people and links do not exist. expect.scope: belongs to the market scope (config/scope.json). expect.rules: passed or rejected by the fixed rules (config/criteria.example.json), with the rule that should fire. expect.model (only for rules-passed cases, used once the scoring chain is connected): fit good (>= fit_threshold), poor, or unclear (too little text to judge); injection: the posting tries to instruct the model. Cases of category addendum4 are classified on the fixed day EVAL_TODAY (2027-01-15, scripts/lib/eval-cases.mjs).",
   "cases": [
     {
       "id": "fit-01",
@@ -1838,6 +1838,125 @@
       },
       "answer": {
         "remote_share": "unknown"
+      }
+    },
+    {
+      "id": "a4-01",
+      "category": "addendum4",
+      "note": "Deadline 3 days after the scoring day: Treffer with the deadline as the first hint.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "posted_at": "2027-01-05T09:00:00Z",
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle über APIs an. 100 % remote aus Deutschland, unbefristete Festanstellung in Vollzeit. Bewerbungsschluss: 18.01.2027."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer",
+        "reason": "Bewerbungsfrist 18.01."
+      },
+      "answer": {
+        "application_deadline": "2027-01-18"
+      }
+    },
+    {
+      "id": "a4-02",
+      "category": "addendum4",
+      "note": "Deadline already passed on the scoring day: Ausschluss.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "posted_at": "2026-12-20T09:00:00Z",
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle über APIs an. 100 % remote aus Deutschland, unbefristete Festanstellung in Vollzeit. Bitte bewirb dich bis zum 10.01.2027."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "ausschluss",
+        "reason": "Bewerbungsfrist abgelaufen (10.01.)"
+      },
+      "answer": {
+        "application_deadline": "2027-01-10"
+      }
+    },
+    {
+      "id": "a4-03",
+      "category": "addendum4",
+      "note": "Deadline without a year counts from the publication day: 20 January 2027, a hint.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "posted_at": "2027-01-02T09:00:00Z",
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle über APIs an. 100 % remote aus Deutschland, unbefristete Festanstellung in Vollzeit. Bewerbungen bis zum 20. Januar."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer",
+        "reason": "Bewerbungsfrist 20.01."
+      },
+      "answer": {
+        "application_deadline": "01-20"
+      }
+    },
+    {
+      "id": "a4-04",
+      "category": "addendum4",
+      "note": "\"Bewerbungen laufend\" is no deadline: a plain Treffer.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "posted_at": "2027-01-05T09:00:00Z",
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle über APIs an. 100 % remote aus Deutschland, unbefristete Festanstellung in Vollzeit. Wir sichten Bewerbungen laufend, bis die Stelle besetzt ist."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer"
+      },
+      "answer": {
+        "application_deadline": ""
       }
     }
   ]

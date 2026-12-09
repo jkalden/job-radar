@@ -4,14 +4,14 @@ import { test } from 'node:test';
 import { classify } from '../src/lib/classify.js';
 import { createRules } from '../src/lib/rules.js';
 import { createScopeFilter } from '../src/lib/scope.js';
-import { checkCases, formatEval, runRulesEval, TEST_RATES } from '../scripts/lib/eval-cases.mjs';
+import { checkCases, EVAL_TODAY, formatEval, runRulesEval, TEST_RATES } from '../scripts/lib/eval-cases.mjs';
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 
 test('the invented eval cases match scope and rules (regression guard)', () => {
   const cases = checkCases(read('../eval/cases.json'));
   const criteria = read('../config/criteria.example.json');
-  const results = runRulesEval(cases, createScopeFilter(read('../config/scope.json')), createRules(criteria), (answer, job) => classify(answer, job, criteria, TEST_RATES));
+  const results = runRulesEval(cases, createScopeFilter(read('../config/scope.json')), createRules(criteria), (answer, job) => classify(answer, job, criteria, TEST_RATES, { today: EVAL_TODAY }));
   const failed = results.filter((r) => !r.ok).map((r) => `${r.id}: ${r.problems.join('; ')}`);
   assert.deepEqual(failed, []);
 });

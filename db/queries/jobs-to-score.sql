@@ -21,6 +21,9 @@ SELECT j.id AS job_id,
        j.salary_currency,
        j.salary_period,
        j.description,
+       -- A deadline without a year counts from the publication day (classify.js).
+       j.posted_at,
+       j.first_seen_at,
        (SELECT count(*)::integer FROM evaluation_attempts ea
         WHERE ea.job_id = j.id AND ea.status = 'api_error') AS previous_api_errors
 FROM jobs j

@@ -31,8 +31,8 @@ test('job page: escapes every value and links only http(s)', () => {
 
 test('job page: results, sources, badges and the default filter', () => {
   const html = renderJobsPage(JOBS, { generatedAt: '2026-12-09T10:00:00Z' });
-  assert.match(html, /<tr data-result="treffer" data-sources="Jobicy\|Arbeitgeberseite" data-fit="8" data-rank="0" data-seen="1796796000000" data-gone="0">/);
-  assert.match(html, /<tr data-result="ausschluss" data-sources="StepStone" data-fit="3" data-rank="3" data-seen="1796709600000" data-gone="1">/);
+  assert.match(html, /<tr data-result="treffer" data-sources="Jobicy\|Arbeitgeberseite" data-fit="8" data-rank="0" data-seen="1796796000000" data-gone="0" data-status="offen">/);
+  assert.match(html, /<tr data-result="ausschluss" data-sources="StepStone" data-fit="3" data-rank="3" data-seen="1796709600000" data-gone="1" data-status="offen">/);
   assert.match(html, /<option value="fit">Beste Eignung zuerst<\/option>/);
   assert.match(html, /get\('sort'\)==='fit'/);
   assert.match(html, /value="treffer" checked> Treffer \(1\)/);
@@ -48,4 +48,49 @@ test('job page: an empty query result still gives a page', () => {
   const html = renderJobsPage([{}], { generatedAt: '2026-12-09T10:00:00Z' });
   assert.match(html, /0 bewertete Stellen/);
   assert.match(html, /<tbody><\/tbody>/);
+});
+
+test('job page: deadline column, passed deadline counts as gone, status selector and filter (addendum 4)', () => {
+  const jobs = [
+    { ...JOBS[0], application_deadline: '2026-12-20', deadline_passed: false, application_status: 'beworben' },
+    { ...JOBS[0], job_id: 3, application_deadline: '2026-12-01', deadline_passed: true, application_status: null },
+  ];
+  const html = renderJobsPage(jobs, { generatedAt: '2026-12-09T10:00:00Z' });
+  assert.match(html, /<th class="day">Frist<\/th>/);
+  assert.match(html, /<span class="">20\.12\.2026<\/span>/);
+  assert.match(html, /<span class="late">01\.12\.2026<\/span>/);
+  assert.match(html, /Frist abgelaufen/);
+  assert.match(html, /data-gone="1" data-status="offen">/, 'a passed deadline is filtered like a posting no longer online');
+  assert.match(html, /data-gone="0" data-status="beworben">/);
+  assert.match(html, /<select class="status" data-job="1" data-v="beworben" aria-label="Bewerbungsstatus">.*<option value="beworben" selected>beworben<\/option>/s);
+  assert.match(html, /<option value="gespraech">Gespräch<\/option>/);
+  assert.match(html, /<select id="status"><option value="">jeder Status<\/option>.*<option value="any">mit Status<\/option><\/select>/s);
+  assert.match(html, /fetch\('\/webhook\/stellen\/status'/);
+  assert.match(html, /und älter mit Bewerbungsstatus \(1 mit Status\)/);
+  // Still only the page's own script and no external resources.
+  assert.equal((html.match(/<script>/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /<script src|<link |@import|url\(/);
+});
+
+test('status webhook: only the page itself, a known status and a real id pass (addendum 4)', async () => {
+  const { checkStatusRequest, statusAnswer } = await import('../src/lib/jobs-page.js');
+  const ok = (origin, body) => checkStatusRequest({ headers: { origin }, body });
+  assert.deepEqual(ok('http://localhost:5678', { job_id: 42, status: 'beworben' }), { ok: true, job_id: '42', status: 'beworben' });
+  assert.equal(ok('http://127.0.0.1:5678', { job_id: '42', status: 'offen' }).ok, true);
+  for (const origin of ['https://evil.example', 'http://localhost.evil.example', 'null', '', undefined, 'http://localhost:5678/x']) {
+    assert.equal(ok(origin, { job_id: 42, status: 'beworben' }).code, 403, String(origin));
+  }
+  for (const id of [0, -1, '1; DROP TABLE jobs', 1.5, '', null, '1e3', '9999999999999999']) {
+    assert.equal(ok('http://localhost:5678', { job_id: id, status: 'beworben' }).code, 400, String(id));
+  }
+  for (const status of ['hired', '', 'Beworben', null, ['beworben'], 'beworben,absage']) {
+    assert.equal(ok('http://localhost:5678', { job_id: 42, status }).code, 400, String(status));
+  }
+  assert.equal(checkStatusRequest({ headers: { origin: 'http://localhost:5678' } }).code, 400, 'no body');
+  assert.equal(checkStatusRequest(undefined).code, 403);
+
+  const good = ok('http://localhost:5678', { job_id: 42, status: 'absage' });
+  assert.deepEqual(statusAnswer(good, 2), { code: 200, body: { ok: true, job_id: 42, status: 'absage', updated: 2 } });
+  assert.equal(statusAnswer(good, 0).code, 404, 'unknown job id');
+  assert.deepEqual(statusAnswer(ok('https://evil.example', {}), undefined), { code: 403, body: { ok: false, error: 'Nur von der Stellenliste selbst.' } });
 });

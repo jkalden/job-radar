@@ -49,6 +49,7 @@ const good = {
   residence: 'germany_possible',
   start: 'not_stated',
   start_month: '',
+  application_deadline: '',
   schedule: 'full_time',
   contract: 'permanent',
   open_points: ['Gehalt unbekannt'],
@@ -286,7 +287,7 @@ test('flow: Haiku answers well, the job is final after one call', () => {
   assert.equal(after.next_step, null);
   assert.deepEqual(after.record.final, {
     outcome: 'model_scored', step: 'haiku', model: 'claude-haiku-5-5', evaluation: good, doubts: [],
-    result: 'treffer', fit: 8, exclusions: [], review_points: [], notes: [], salary_max_eur_per_year: 0,
+    result: 'treffer', fit: 8, exclusions: [], review_points: [], notes: [], salary_max_eur_per_year: 0, application_deadline: null,
   });
   assert.equal(after.record.job_id, '7');
   assert.equal(after.record.attempt.cost_usd, 0.0002);
@@ -315,4 +316,15 @@ test('Sonnet request carries the server-side fallback when configured', () => {
   const models = { max_description_chars: 1000, steps: { sonnet: { model: 'claude-sonnet-5-5', max_tokens: 6000, effort: 'medium', fallbacks: 'default' }, haiku: { model: 'claude-haiku-5-5', max_tokens: 4096, effort: 'low' } } };
   assert.equal(buildRequest(job, 'sonnet', { criteria: {}, models }).fallbacks, 'default');
   assert.equal('fallbacks' in buildRequest(job, 'haiku', { criteria: {}, models }), false);
+});
+
+test('flow: the resolved application deadline goes into the record (addendum 4)', () => {
+  const withDeadline = { ...good, application_deadline: '20.01.' };
+  const postedJob = { ...job, posted_at: '2027-01-02T08:00:00Z' };
+  const after = checkStepItem(buildStepItem(postedJob, 'haiku', config), apiResponse(withDeadline), { ...config, today: '2027-01-15' });
+  assert.equal(after.record.final.application_deadline, '2027-01-20');
+  assert.equal(after.record.final.notes[0], 'Bewerbungsfrist 20.01.');
+  const late = checkStepItem(buildStepItem(postedJob, 'haiku', config), apiResponse(withDeadline), { ...config, today: '2027-01-21' });
+  assert.equal(late.record.final.result, 'ausschluss');
+  assert.deepEqual(late.record.final.exclusions, ['Bewerbungsfrist abgelaufen (20.01.)']);
 });
