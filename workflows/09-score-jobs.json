@@ -402,6 +402,21 @@
       "name": "ECB rates",
       "onError": "continueRegularOutput",
       "executeOnce": true
+    },
+    {
+      "id": "56e308c7-1b22-4615-be88-d8be7256c954",
+      "name": "Wait for lookups",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        576
+      ],
+      "webhookId": "0f1fd3bc-6aa3-4ee2-813f-39ad7d80ee10",
+      "parameters": {
+        "resume": "specificTime",
+        "dateTime": "={{ DateTime.fromISO($('Instance started').first().json.timestamp).plus({ minutes: 32 }).toISO() }}"
+      }
     }
   ],
   "connections": {
@@ -432,6 +447,11 @@
         [
           {
             "node": "Wait for processing",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Wait for lookups",
             "type": "main",
             "index": 0
           }
@@ -608,6 +628,17 @@
         [
           {
             "node": "Jobs to score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for lookups": {
+      "main": [
+        [
+          {
+            "node": "Start",
             "type": "main",
             "index": 0
           }
