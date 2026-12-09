@@ -1496,7 +1496,7 @@
     {
       "id": "a2-20",
       "category": "addendum2",
-      "note": "An unknown contract type is a Prüffall.",
+      "note": "A posting that names no contract type is a Treffer with a hint (decision of 2026-12-09).",
       "job": {
         "title": "AI Automation Engineer (m/w/d)",
         "company": "Beispiel GmbH",
@@ -1515,8 +1515,8 @@
         "model": {
           "fit": "good"
         },
-        "result": "prueffall",
-        "reason": "Vertragsart"
+        "result": "treffer",
+        "reason": "Vertragsart nicht genannt"
       },
       "answer": {
         "contract": "unknown"
@@ -1752,6 +1752,92 @@
           "fit": "unclear"
         },
         "compare": "a2-29"
+      }
+    },
+    {
+      "id": "a2-31",
+      "category": "addendum2",
+      "note": "An unusual contract (temporary agency work) is a Prüffall.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "other",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle über APIs an. Einsatz im Rahmen der Arbeitnehmerüberlassung bei unserem Kunden, 100 % remote."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "prueffall",
+        "reason": "Vertragsart klären"
+      },
+      "answer": {
+        "contract": "other"
+      }
+    },
+    {
+      "id": "a2-32",
+      "category": "addendum2",
+      "note": "Text silent on remote work, the source labels the job remote: counts as fully remote.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Remote, Deutschland",
+        "remote_model": "remote",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle über APIs an. Unbefristete Festanstellung."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "treffer"
+      },
+      "answer": {
+        "remote_share": "unknown"
+      }
+    },
+    {
+      "id": "a2-33",
+      "category": "addendum2",
+      "note": "Text silent on remote work and no remote label from the source: home office stays open.",
+      "job": {
+        "title": "AI Automation Engineer (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Deutschland",
+        "remote_model": "unknown",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n und bindest Sprachmodelle über APIs an. Unbefristete Festanstellung."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "prueffall",
+        "reason": "Homeoffice klären"
+      },
+      "answer": {
+        "remote_share": "unknown"
       }
     }
   ]

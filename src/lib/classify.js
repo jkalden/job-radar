@@ -51,10 +51,13 @@ export function classify(evaluation, job, criteria, rates = {}) {
   if (evaluation.remote_share === 'onsite') exclusions.push('vor Ort');
   if (evaluation.remote_share === 'hybrid' && criteria?.reject_weekly_office_days === true) exclusions.push('hybrid mit festen Bürotagen');
   if (evaluation.office_duty === 'monthly_or_more') exclusions.push('regelmäßige Pflicht-Bürotage');
+  // Text silent on remote work, but the source's own data says remote (JSON-LD
+  // TELECOMMUTE, an ATS or board flag): that counts as fully remote (decision of 2026-12-09).
+  const fullRemote = evaluation.remote_share === 'full_remote' || (evaluation.remote_share === 'unknown' && job?.remote_model === 'remote');
   if (evaluation.office_duty === 'every_few_weeks') review.push('Präsenz in festem Rhythmus: Wie oft vor Ort, und wo?');
   // "Fully remote" next to an unclear office duty: the remote statement wins.
-  else if (evaluation.office_duty === 'unclear' && evaluation.remote_share !== 'full_remote') review.push('Homeoffice-Umfang klären');
-  else if (evaluation.remote_share === 'unknown') review.push('Homeoffice klären');
+  else if (evaluation.office_duty === 'unclear' && !fullRemote) review.push('Homeoffice-Umfang klären');
+  else if (evaluation.remote_share === 'unknown' && !fullRemote) review.push('Homeoffice klären');
 
   // Where the candidate may live.
   const place = placeOf(job?.location, criteria);
@@ -73,7 +76,12 @@ export function classify(evaluation, job, criteria, rates = {}) {
     notes.push('befristet');
   }
   // The source's own label ("Festanstellung" in a feed) answers what the text leaves open.
-  if ((evaluation.contract === 'unknown' || evaluation.contract === 'other') && job?.employment_type !== 'permanent') review.push('Vertragsart klären');
+  // An unusual contract ("Projektvertrag", temporary agency work) is open; a posting
+  // that names none is a hint only, most German postings never say "unbefristet" (2026-12-09).
+  if (job?.employment_type !== 'permanent') {
+    if (evaluation.contract === 'other') review.push('Vertragsart klären');
+    else if (evaluation.contract === 'unknown') notes.push('Vertragsart nicht genannt');
+  }
 
   // Salary: only a stated maximum below the minimum excludes; a range across it is a hint.
   const salary = salaryRange(evaluation, job, rates);
