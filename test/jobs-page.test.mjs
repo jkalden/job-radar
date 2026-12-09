@@ -31,7 +31,10 @@ test('job page: escapes every value and links only http(s)', () => {
 
 test('job page: results, sources, badges and the default filter', () => {
   const html = renderJobsPage(JOBS, { generatedAt: '2026-12-09T10:00:00Z' });
-  assert.match(html, /<tr data-result="treffer" data-sources="Jobicy\|Arbeitgeberseite">/);
+  assert.match(html, /<tr data-result="treffer" data-sources="Jobicy\|Arbeitgeberseite" data-fit="8" data-rank="0" data-seen="1796796000000" data-gone="0">/);
+  assert.match(html, /<tr data-result="ausschluss" data-sources="StepStone" data-fit="3" data-rank="3" data-seen="1796709600000" data-gone="1">/);
+  assert.match(html, /<option value="fit">Beste Eignung zuerst<\/option>/);
+  assert.match(html, /get\('sort'\)==='fit'/);
   assert.match(html, /value="treffer" checked> Treffer \(1\)/);
   assert.match(html, /value="ausschluss"> Ausschluss \(1\)/);
   assert.match(html, /<option value="Arbeitgeberseite">/);
