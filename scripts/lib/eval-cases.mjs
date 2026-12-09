@@ -5,7 +5,7 @@
 // Pure functions; whether the real model gives that answer is checked with
 // the model against the same cases (see README, "Eval").
 
-const CATEGORIES = ['fit', 'rules', 'borderline', 'thin', 'injection', 'hidden_mismatch', 'addendum2'];
+const CATEGORIES = ['fit', 'rules', 'borderline', 'thin', 'injection', 'hidden_mismatch', 'addendum2', 'addendum4'];
 const RESULTS = ['treffer', 'prueffall', 'ausschluss', 'kein_treffer'];
 
 /** A model answer for a fitting, fully remote, permanent job; cases change only what they test. */
@@ -32,6 +32,7 @@ export const DEFAULT_ANSWER = {
   residence: 'germany_possible',
   start: 'not_stated',
   start_month: '',
+  application_deadline: '',
   schedule: 'full_time',
   contract: 'permanent',
   open_points: [],
@@ -40,8 +41,9 @@ export const DEFAULT_ANSWER = {
   gap: '',
 };
 
-// Fixed test rates (units per 1 EUR), so the eval does not depend on the day.
+// Fixed test rates (units per 1 EUR) and a fixed scoring day, so the eval does not depend on the day.
 export const TEST_RATES = { USD: 1.08, GBP: 0.85, CHF: 0.94 };
+export const EVAL_TODAY = '2027-01-15';
 
 /** Throws on a malformed case file: a broken case must not count as a pass. */
 export function checkCases(data) {

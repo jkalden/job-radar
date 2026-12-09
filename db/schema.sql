@@ -138,6 +138,7 @@ BEGIN
         start_month             = NULLIF(v_eval->>'start_month', ''),
         proof                   = NULLIF(v_eval->>'proof', ''),
         gap                     = NULLIF(v_eval->>'gap', ''),
+        application_deadline    = NULLIF(v_final->>'application_deadline', '')::date,
         cost_usd                = (SELECT COALESCE(sum(ea.cost_usd), 0)
                                    FROM evaluation_attempts ea WHERE ea.job_id = v_job_id),
         scored_at               = now()
@@ -461,6 +462,7 @@ CREATE TABLE public.evaluations (
     start_month text,
     proof text,
     gap text,
+    application_deadline date,
     CONSTRAINT evaluations_fit_check CHECK (((fit >= 1) AND (fit <= 10))),
     CONSTRAINT evaluations_outcome_check CHECK ((outcome = ANY (ARRAY['rules_rejected'::text, 'rules_passed'::text, 'model_scored'::text, 'unclear'::text]))),
     CONSTRAINT evaluations_result_check CHECK ((result = ANY (ARRAY['treffer'::text, 'prueffall'::text, 'ausschluss'::text, 'kein_treffer'::text])))
@@ -548,6 +550,10 @@ CREATE TABLE public.jobs (
     skills text[],
     skills_version text,
     posting_key text,
+    application_status text,
+    application_status_at timestamp with time zone,
+    CONSTRAINT jobs_application_status_at_check CHECK (((application_status IS NULL) = (application_status_at IS NULL))),
+    CONSTRAINT jobs_application_status_check CHECK ((application_status = ANY (ARRAY['beworben'::text, 'gespraech'::text, 'angebot'::text, 'absage'::text, 'kein_interesse'::text]))),
     CONSTRAINT jobs_check CHECK ((last_seen_at >= first_seen_at)),
     CONSTRAINT jobs_employment_type_check CHECK ((employment_type = ANY (ARRAY['permanent'::text, 'fixed_term'::text, 'freelance'::text, 'internship'::text, 'working_student'::text, 'other'::text, 'unknown'::text]))),
     CONSTRAINT jobs_remote_model_check CHECK ((remote_model = ANY (ARRAY['remote'::text, 'hybrid'::text, 'onsite'::text, 'unknown'::text]))),
@@ -1256,4 +1262,6 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261208120000'),
     ('20261208140000'),
     ('20261208160000'),
-    ('20261209110000');
+    ('20261209110000'),
+    ('20261209150000'),
+    ('20261209160000');

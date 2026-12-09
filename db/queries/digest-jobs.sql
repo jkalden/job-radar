@@ -1,7 +1,8 @@
 -- Postgres node "Digest jobs" in 03 Morning Digest ("Always Output Data" on,
 -- so a day without jobs still produces a message).
 -- Recommendations: scored by a model with at least the fit threshold, no hard
--- criterion clearly violated, still online, seen within the last 14 days, and
+-- criterion clearly violated, still online, its application deadline (if any)
+-- not passed, seen within the last 14 days, and
 -- the posting never reported before - under no source and no title variant
 -- (posting_key). One row per posting; jobs from the first fetch of a newly
 -- watched company come last, marked as "Erstbestand".
@@ -44,6 +45,8 @@ WITH reported AS (
     AND e.fit >= $1::integer
     AND cardinality(e.exclusions) = 0
     AND j.gone_at IS NULL
+    -- A deadline that passed after scoring: no longer worth reporting (addendum 4).
+    AND (e.application_deadline IS NULL OR e.application_deadline >= (now() AT TIME ZONE 'Europe/Berlin')::date)
     AND j.first_seen_at > now() - interval '14 days'
     AND j.posting_key IS NOT NULL
     AND j.posting_key NOT IN (SELECT posting_key FROM reported WHERE posting_key IS NOT NULL)

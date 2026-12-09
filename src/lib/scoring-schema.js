@@ -53,6 +53,7 @@ export const EVALUATION_SCHEMA = {
     residence: { type: 'string', enum: RESIDENCES },
     start: { type: 'string', enum: STARTS },
     start_month: { type: 'string', description: 'Stated start as YYYY-MM, or empty' },
+    application_deadline: { type: 'string', description: 'Last day to apply, day first: DD.MM.YYYY, or DD.MM. when no year is given; empty when none' },
     schedule: { type: 'string', enum: SCHEDULES },
     contract: { type: 'string', enum: CONTRACTS },
     open_points: { type: 'array', items: { type: 'string' } },
@@ -83,6 +84,7 @@ export const EVALUATION_SCHEMA = {
     'residence',
     'start',
     'start_month',
+    'application_deadline',
     'schedule',
     'contract',
     'open_points',
@@ -96,6 +98,24 @@ export const EVALUATION_SCHEMA = {
 function shorten(text, max) {
   const value = text.replace(/\s+/g, ' ').trim();
   return value.length <= max ? value : `${value.slice(0, max - 1).trimEnd()}…`;
+}
+
+/**
+ * The model writes the deadline day first, as German postings do ("15.01.2027",
+ * "31.03."): a month-day form made Haiku swap day and month in a test. Returns
+ * the stored form, YYYY-MM-DD or MM-DD without a year, or '' when the text is
+ * no real calendar day (29 February allowed without a year).
+ */
+export function normalizeDeadline(value) {
+  const text = String(value ?? '').trim();
+  const german = /^(\d{1,2})\.(\d{1,2})\.(\d{4})?$/.exec(text);
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!german && !iso) return '';
+  const [day, month, year] = german ? [german[1], german[2], german[3]] : [iso[3], iso[2], iso[1]];
+  const date = new Date(Date.UTC(year ? Number(year) : 2028, Number(month) - 1, Number(day)));
+  if (date.getUTCMonth() !== Number(month) - 1 || date.getUTCDate() !== Number(day)) return '';
+  const monthDay = `${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+  return year ? `${year}-${monthDay}` : monthDay;
 }
 
 function cleanList(list, maxItems) {
@@ -139,7 +159,7 @@ export function validateEvaluation(value) {
   }
   if (typeof value.reason !== 'string' || value.reason.trim() === '') problems.push('invalid_value:reason');
   if (typeof value.injection_suspected !== 'boolean') problems.push('invalid_value:injection_suspected');
-  for (const key of ['remote_evidence', 'years_experience', 'company_summary', 'salary_currency', 'start_month', 'proof', 'gap']) {
+  for (const key of ['remote_evidence', 'years_experience', 'company_summary', 'salary_currency', 'start_month', 'application_deadline', 'proof', 'gap']) {
     if (typeof value[key] !== 'string') problems.push(`invalid_value:${key}`);
   }
   for (const key of ['salary_min', 'salary_max', 'weekly_hours']) {
@@ -173,6 +193,8 @@ export function validateEvaluation(value) {
       residence: value.residence,
       start: value.start,
       start_month: startMonth,
+      // Like the start month: a malformed date counts as not stated.
+      application_deadline: normalizeDeadline(value.application_deadline),
       schedule: value.schedule,
       contract: value.contract,
       open_points: cleanList(value.open_points, LIMITS.open),

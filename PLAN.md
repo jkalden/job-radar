@@ -110,6 +110,7 @@ Weitere Bewerbermanagement-Systeme (Greenhouse, Ashby, Recruitee, Lever) kommen 
     - LinkedIn: Die meisten fehlenden Stellen sind älter als die Alerts (seit 07.12.), ein Alert meldet sie nie. Für die Fachrollen aus Nachtrag 2 hast du am 09.12. zwei weitere Alerts angelegt (`Prozessautomatisierung KI`, `Process Automation AI`). Der Abgleich am 15.12. zählt nur Stellen, die nach dem 07.12. eingestellt wurden.
     - Seiten, die sich nur mit JavaScript aufbauen: weglassen. Zoho Recruit hätte einen erlaubten RSS-Feed, die einzige passende Stelle dort beginnt aber vor dem frühesten Starttermin; Workday liefert keine lesbare robots.txt und nur eine interne Schnittstelle. Stellen dieser Firmen kommen über Alerts, das Nachschlagen holt dann den Text.
 - **BA-Leser gebaut am 09.12.:** Die Mails der gespeicherten BA-Suche (Absender `jobsuche@arbeitsagentur.de`) liefern je Stelle Titel, Arbeitgeber, Ort, Arbeitszeit, Vertragsart, oft den Homeoffice-Anteil und den Link mit Referenznummer (ohne Tracking). Das Radar liest daraus die Vertragsart, gibt die übrigen Angaben dem Modell als Text und schlägt die Stelle beim Arbeitgeber nach wie LinkedIn- und StepStone-Stellen; die BA-Seite selbst ruft es nie ab. Die Mail nennt die Zahl der Treffer, eine Abweichung erscheint in der Morgenmeldung. Erste echte Mail gelesen: 1 Stelle, außerhalb des Marktausschnitts.
+- **Nachtrag 4 umgesetzt am 09.12.:** Bewerbungsfrist (Ausschluss, wenn vorbei; Hinweis, wenn höchstens 7 Tage) und Bewerbungsstatus in der Stellenliste, siehe unten.
 - **Stellenliste im Browser, 09.12.:** `http://localhost:5678/webhook/stellen` zeigt alle bewerteten Stellen der letzten 30 Tage (Ergebnis, Passung, Firma, Ort, Quellen, Begründung mit Beleg und Lücke), filterbar nach Ergebnis, Quelle und Freitext. Workflow `14 Jobs Page` baut die Seite bei jedem Aufruf aus der Datenbank. **Deine Entscheidung 09.12.:** keine GitHub Page, weil die Liste echte Stellen aus deinem Postfach enthält; die Seite ist nur auf deinem Rechner erreichbar.
 - **Deine Entscheidung 09.12. (Prüffall-Regeln):** Schweigt der Anzeigentext zum Homeoffice, gilt ein „remote“ aus den Daten der Quelle (JSON-LD `TELECOMMUTE`, Bewerbermanagement-System, Börse) als vollständig remote. Eine Anzeige ohne Vertragsart ist kein Prüffall mehr, sondern ein Treffer mit dem Hinweis „Vertragsart nicht genannt“; Prüffall bleibt eine ungewöhnliche Vertragsart (Projektvertrag, Arbeitnehmerüberlassung). Anlass: eine 100-%-Remote-Stelle mit Vollzeit stand als Prüffall da, weil beides nur im Infokasten der Seite stand. Neu bewertet ohne Modellaufruf (`npm run reclassify`): 6 Prüffälle wurden Treffer.
 - **Nachtrag 2 umgesetzt am 08.12. (Such- und Filterlogik):** drei Ergebnisse Treffer / Prüffall / Ausschluss (`src/lib/classify.js`), Prüffälle mit offener Frage in eigenem Abschnitt der Morgenmeldung, bei Treffern je ein Satz „Beleg“ (welches Projekt die wichtigste Anforderung belegt) und „Lücke“. Das Modell meldet nur, was die Anzeige sagt (Bürorhythmus, Wohnsitz, Starttermin, Gehalt wie angegeben), das Radar zieht die Schlüsse: Gehalt umgerechnet (Monat ×12, Stunde ×1.700, Fremdwährung zum EZB-Tageskurs, Teilzeit hochgerechnet), Start frühestens 01.04.2027, befristet −1, „Remote EMEA“ und unbekannte Orte als Prüffall, „DE“ als Landeskürzel, Industrieautomatisierung (SPS, TIA Portal) außerhalb des Marktausschnitts, nur eindeutige Titelwörter schließen aus (neu: Pre-Sales, Forward Deployed; nicht mehr: Sales, Vertrieb, Berater, Consultant). Profil mit nachweisbarer Erfahrung, Lücken und Senioritätsregeln in `config/criteria.json`, drei Suchtexte in `config/profile.json`.
@@ -242,7 +243,7 @@ Dazu drei ehrliche Einschränkungen:
   - Jahresgehälter in Tausend („75“) wurden als 75 € gelesen.
   - Zwei Stichwörter des Marktausschnitts haben gefehlt (Deep Learning, Knowledge Graph/Retrieval).
 
-### Nachtrag 4 vom 09.12.: Bewerbungsfrist und Bewerbungsstatus (Vorschlag, noch nicht freigegeben)
+### Nachtrag 4 vom 09.12.: Bewerbungsfrist und Bewerbungsstatus (freigegeben und umgesetzt am 09.12.)
 
 **Anlass:** Vergleich mit dem Projekt `ai-job-search` am 09.12. Zwei Dinge löst es, die dem Radar fehlen: Es erkennt Bewerbungsfristen, und es weiß, was aus einer Stelle geworden ist. Beides kommt in kleiner Form ins Radar. Lebenslauf, Anschreiben, Gesprächsvorbereitung und ein Bewerbungs-Dashboard baue ich nicht nach.
 
@@ -280,12 +281,29 @@ Dazu drei ehrliche Einschränkungen:
 | B2 | Anfrage mit fremdem `Origin`, unbekanntem Status oder unbekannter ID wird abgelehnt, nichts gespeichert |
 | B3 | Stelle mit Status, älter als 30 Tage, bleibt sichtbar |
 
-**Aufwand:** etwa zwei Sitzungen, Teil A zuerst.
+**Deine Entscheidungen 09.12.:** beide Teile freigegeben; abgelaufene Frist ist ein Ausschluss; die fünf Statuswerte bleiben.
 
-**Von dir zu entscheiden:**
-1. Abgelaufene Frist als Ausschluss (mein Vorschlag) oder nur als Hinweis?
-2. Reichen die fünf Statuswerte?
-3. Freigabe für beide Teile, oder nur einen?
+**Umgesetzt am 09.12.** (Bericht in `data/private/bench/nachtrag4-2026-12-09.md`):
+- **Teil A:** Feld `application_deadline` in Schema und Prompt, Schluss in `classify.js`, Spalte `evaluations.application_deadline` (Migration `20261209150000`), `record_scoring` speichert sie. Abweichungen vom Vorschlag:
+  - Das Modell schreibt das Datum wie die Anzeige, Tag zuerst (TT.MM.JJJJ oder TT.MM.), der Code rechnet um. Im Vorlauf mit Jahr-Monat-Tag ließ Haiku bei „18.01.2027“ das Jahr weg und machte aus „10.01.2027“ einmal „10-01“ (Oktober). Eine Monat-Tag-Angabe nimmt der Code vom Modell nicht mehr an.
+  - Die Morgenmeldung meldet keine Stelle, deren Frist zwischen Bewertung und Meldung abgelaufen ist (`digest-jobs.sql`).
+  - `npm run reclassify` beurteilt die Frist am damaligen Bewertungstag, damit eine seitdem abgelaufene Frist dort nichts umwirft.
+  - Stellenliste: Spalte „Frist“, abgelaufene Frist durchgestrichen und mit Hinweis „Frist abgelaufen“; der Filter heißt jetzt „nur noch offen (online, Frist nicht vorbei)“.
+- **validThrough:** Annahme bestätigt. Je Arbeitgeber eine offene Stelle abgerufen (34 Hosts): 4 setzen `validThrough`, 90, 90, 211 und 261 Tage nach Veröffentlichung, keine nennt im Text eine Frist. Bleibt ungenutzt.
+- **Teil B:** Spalten `jobs.application_status` und `jobs.application_status_at` (Migration `20261209160000`, CHECK auf die fünf Werte, beide gemeinsam gesetzt oder leer). Webhook `POST /webhook/stellen/status` in `14 Jobs Page`: `src/nodes/status-check.js` prüft Herkunft (`http://localhost` oder `http://127.0.0.1`, beliebiger Port), ID und Status, `db/queries/save-application-status.sql` schreibt über den `posting_key`, „offen“ löscht den Status. Stellenliste mit Auswahlfeld je Zeile, Filter „Status“ (auch „mit Status“), Stellen mit Status auch nach 30 Tagen.
+- Beide Migrationen wurden einmal zurückgenommen und wieder eingespielt (Sicherung vorher in `backups/`).
+
+**Abnahme, Stand 09.12.**
+
+| | Ergebnis | Beleg |
+|---|---|---|
+| A1 | bestanden | offline 4 von 4; durch Haiku zweimal 4 von 4, dazu zwei echte Stellen mit „Bewerbungsfrist: solange die Stelle online ist“ ohne Frist erkannt (0,014 $, Wegwerf-Workflow, danach archiviert) |
+| A2 | offen | keine gespeicherte Stelle nennt ein echtes Datum; kommt mit der ersten solchen Anzeige |
+| B1 | bestanden | Status für eine echte Stelle gesetzt: sie und ihr Duplikat tragen ihn, die Liste zeigt ihn nach dem Neuladen; danach wieder auf „offen“ |
+| B2 | bestanden | fremder oder fehlender `Origin` 403, unbekannter Status 400, unbekannte ID 404, ID mit SQL-Text 400; nichts geändert |
+| B3 | bestanden | in einer zurückgerollten Transaktion um 40 Tage zurückdatiert: Stelle mit Status sichtbar, Vergleichsstelle ohne Status nicht |
+
+**Noch nicht geprüft:** das Speichern per Klick in einem normalen Browser. Das Browser-Fenster der Claude-App blockiert die Anfrage selbst (`ERR_BLOCKED_BY_CLIENT`); dort setzt die Seite die Auswahl zurück und zeigt „Nicht gespeichert“. Mit `curl` und der Herkunft der Seite klappt das Speichern.
 
 ### Von dir (Vorlauf beachten)
 

@@ -1,5 +1,6 @@
 // Builds the local job list page (workflow 14, served on localhost only):
 // one self-contained HTML document, no external scripts, styles or fonts.
+// Its only request goes back to the same n8n: the status webhook (addendum 4).
 // Job texts are untrusted data: every value is escaped, and only http(s)
 // links become links.
 import { escapeHtml } from './telegram.js';
@@ -14,6 +15,43 @@ const LABEL = Object.fromEntries(RESULTS);
 // Tie-break for "best fit first": Treffer before Prüffall before the rest.
 const RANK = Object.fromEntries(RESULTS.map(([key], i) => [key, i]));
 const SHOWN_FIRST = new Set(['treffer', 'prueffall']);
+
+// Application status (addendum 4), set by hand on this page. 'offen' is no
+// stored value: it clears the status. Same values as the CHECK on jobs.application_status.
+export const APPLICATION_STATUSES = [
+  ['offen', 'offen'],
+  ['beworben', 'beworben'],
+  ['gespraech', 'Gespräch'],
+  ['angebot', 'Angebot'],
+  ['absage', 'Absage'],
+  ['kein_interesse', 'kein Interesse'],
+];
+const STATUS_LABEL = Object.fromEntries(APPLICATION_STATUSES);
+// The page's own origin. n8n listens on 127.0.0.1 only, but any web page open in
+// the same browser can still send a request to localhost: those carry their own origin.
+const PAGE_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/;
+
+/**
+ * Checks a request of the status webhook (POST /webhook/stellen/status).
+ * @param request the item of n8n's Webhook node: { headers, body }
+ * @returns { ok: true, job_id, status } or { ok: false, code, error }
+ */
+export function checkStatusRequest(request) {
+  const origin = String(request?.headers?.origin ?? '');
+  if (!PAGE_ORIGIN.test(origin)) return { ok: false, code: 403, error: 'Nur von der Stellenliste selbst.' };
+  const body = request?.body && typeof request.body === 'object' ? request.body : {};
+  const id = String(body.job_id ?? '');
+  if (!/^[1-9]\d{0,14}$/.test(id)) return { ok: false, code: 400, error: 'Ungültige Stellen-ID.' };
+  if (typeof body.status !== 'string' || !STATUS_LABEL[body.status]) return { ok: false, code: 400, error: 'Unbekannter Status.' };
+  return { ok: true, job_id: id, status: body.status };
+}
+
+/** The answer of the status webhook after "Save status" ran. */
+export function statusAnswer(check, updated) {
+  if (!check.ok) return { code: check.code, body: { ok: false, error: check.error } };
+  if (!(Number(updated) > 0)) return { code: 404, body: { ok: false, error: 'Stelle nicht gefunden.' } };
+  return { code: 200, body: { ok: true, job_id: Number(check.job_id), status: check.status, updated: Number(updated) } };
+}
 
 function list(value) {
   return Array.isArray(value) ? value.filter((v) => v != null && String(v).trim() !== '').map(String) : [];
@@ -30,14 +68,29 @@ function day(value, timeZone) {
   return date.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', timeZone });
 }
 
+function deadlineLabel(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? ''));
+  return match ? `${match[3]}.${match[2]}.${match[1]}` : '';
+}
+
+function statusSelect(jobId, status) {
+  const options = APPLICATION_STATUSES.map(([key, label]) => `<option value="${key}"${key === status ? ' selected' : ''}>${label}</option>`).join('');
+  return `<select class="status" data-job="${Number(jobId)}" data-v="${status}" aria-label="Bewerbungsstatus">${options}</select>`;
+}
+
 function row(job, timeZone) {
   const result = LABEL[job.result] ? job.result : 'kein_treffer';
+  const status = STATUS_LABEL[job.application_status] && job.application_status !== 'offen' ? job.application_status : 'offen';
+  const deadline = deadlineLabel(job.application_deadline);
+  // A passed deadline counts like a posting that is no longer online.
+  const gone = Boolean(job.gone_at || job.deadline_passed);
   const sources = list(job.sources);
   const url = safeUrl(job.url);
   const title = escapeHtml(job.title);
   const badges = [
     job.title_only ? '<span class="badge">nur nach Titel</span>' : '',
     job.gone_at ? '<span class="badge gone">nicht mehr online</span>' : '',
+    job.deadline_passed && !job.gone_at ? '<span class="badge gone">Frist abgelaufen</span>' : '',
   ].join('');
   const lines = [
     job.reason ? `<p>${escapeHtml(job.reason)}</p>` : '',
@@ -48,13 +101,15 @@ function row(job, timeZone) {
     list(job.notes).length ? `<p><b>Hinweis:</b> ${escapeHtml(list(job.notes).join('; '))}</p>` : '',
   ].join('');
   const seen = new Date(job.first_seen_at).getTime();
-  const sortKeys = `data-fit="${job.fit == null ? 0 : Number(job.fit)}" data-rank="${RANK[result]}" data-seen="${Number.isFinite(seen) ? seen : 0}" data-gone="${job.gone_at ? 1 : 0}"`;
-  return `<tr data-result="${result}" data-sources="${escapeHtml(sources.join('|'))}" ${sortKeys}>
+  const sortKeys = `data-fit="${job.fit == null ? 0 : Number(job.fit)}" data-rank="${RANK[result]}" data-seen="${Number.isFinite(seen) ? seen : 0}" data-gone="${gone ? 1 : 0}"`;
+  return `<tr data-result="${result}" data-sources="${escapeHtml(sources.join('|'))}" ${sortKeys} data-status="${status}">
 <td class="res"><span class="pill ${result}">${LABEL[result]}</span><span class="fit">${job.fit == null ? '–' : Number(job.fit)}</span></td>
 <td><div class="title">${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${title}</a>` : title}${badges}</div>
 <div class="meta">${escapeHtml(job.company)}${job.location ? ` · ${escapeHtml(job.location)}` : ''}</div>
 <details><summary>Begründung</summary>${lines || '<p>keine</p>'}</details></td>
+<td class="st">${statusSelect(job.job_id, status)}</td>
 <td class="src">${escapeHtml(sources.join(', '))}</td>
+<td class="day">${deadline ? `<span class="${job.deadline_passed ? 'late' : ''}">${deadline}</span>` : '–'}</td>
 <td class="day">${day(job.first_seen_at, timeZone)}</td>
 </tr>`;
 }
@@ -72,6 +127,8 @@ export function renderJobsPage(jobs, { generatedAt = new Date().toISOString(), t
   const boxes = RESULTS.map(([key, label]) =>
     `<label><input type="checkbox" name="result" value="${key}"${SHOWN_FIRST.has(key) ? ' checked' : ''}> ${label} (${count(key)})</label>`).join('');
   const options = sources.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+  const withStatus = rows.filter((job) => STATUS_LABEL[job.application_status] && job.application_status !== 'offen').length;
+  const statusOptions = APPLICATION_STATUSES.map(([key, label]) => `<option value="${key}">${label}</option>`).join('');
   return `<!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Job-Radar: Stellen</title>
@@ -98,6 +155,11 @@ td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .src{max-width:180px}.day{white-space:nowrap}
 .badge{margin-left:8px;font-size:12px;font-weight:500;color:var(--mute);border:1px solid var(--line);border-radius:10px;padding:0 6px}
 .badge.gone{color:#b3261e;border-color:#b3261e}
+.st select{font:inherit;font-size:13px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.st select:not([data-v=offen]){border-color:var(--ink);font-weight:600}
+.st .err{display:block;color:#b3261e;font-size:12px}
+.late{color:#b3261e;text-decoration:line-through}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 details{margin-top:4px;font-size:14px}summary{cursor:pointer;color:var(--mute)}details p{margin:4px 0}
 #none{color:var(--mute);padding:20px 8px}
 @media(max-width:700px){.src,.day,th.src,th.day{display:none}}
@@ -105,15 +167,16 @@ details{margin-top:4px;font-size:14px}summary{cursor:pointer;color:var(--mute)}d
 <body>
 <header>
 <h1>Job-Radar: Stellen</h1>
-<p class="sub">${rows.length} bewertete Stellen der letzten 30 Tage, Stand ${escapeHtml(stamp)}. Neu laden holt den aktuellen Stand.</p>
+<p class="sub">${rows.length} bewertete Stellen der letzten 30 Tage${withStatus ? ` und älter mit Bewerbungsstatus (${withStatus} mit Status)` : ''}, Stand ${escapeHtml(stamp)}. Neu laden holt den aktuellen Stand.</p>
 <div class="filters">${boxes}
 <select id="source"><option value="">alle Quellen</option>${options}</select>
-<label><input type="checkbox" id="online"> nur noch online</label>
+<select id="status"><option value="">jeder Status</option>${statusOptions}<option value="any">mit Status</option></select>
+<label><input type="checkbox" id="online"> nur noch offen (online, Frist nicht vorbei)</label>
 <select id="sort"><option value="new">Neueste zuerst</option><option value="fit">Beste Eignung zuerst</option></select>
 <input type="search" id="q" placeholder="Firma, Titel, Begründung …">
 <span id="shown" class="sub"></span></div>
 </header>
-<main><table><thead><tr><th>Ergebnis</th><th>Stelle</th><th class="src">Quellen</th><th class="day">gesehen</th></tr></thead>
+<main><table><thead><tr><th>Ergebnis</th><th>Stelle</th><th>Status</th><th class="src">Quellen</th><th class="day">Frist</th><th class="day">gesehen</th></tr></thead>
 <tbody>${rows.map((job) => row(job, timeZone)).join('\n')}</tbody></table><p id="none" hidden>Keine Stelle passt zum Filter.</p></main>
 <script>
 const rows=[...document.querySelectorAll('tbody tr')];
@@ -124,6 +187,7 @@ const apply=()=>{
   const results=new Set([...document.querySelectorAll('input[name=result]:checked')].map((b)=>b.value));
   const source=document.getElementById('source').value;
   const online=document.getElementById('online').checked;
+  const status=document.getElementById('status').value;
   const q=document.getElementById('q').value.trim().toLowerCase();
   const order=sort.value==='fit'
     ?(a,b)=>num(b,'fit')-num(a,'fit')||num(a,'rank')-num(b,'rank')||num(b,'seen')-num(a,'seen')
@@ -131,13 +195,27 @@ const apply=()=>{
   document.querySelector('tbody').append(...[...rows].sort(order));
   let n=0;
   for(const tr of rows){
-    const show=results.has(tr.dataset.result)&&(!source||tr.dataset.sources.split('|').includes(source))&&(!online||tr.dataset.gone==='0')&&(!q||tr.textContent.toLowerCase().includes(q));
+    const show=results.has(tr.dataset.result)&&(!source||tr.dataset.sources.split('|').includes(source))&&(!online||tr.dataset.gone==='0')&&(!status||(status==='any'?tr.dataset.status!=='offen':tr.dataset.status===status))&&(!q||tr.textContent.toLowerCase().includes(q));
     tr.hidden=!show;if(show)n++;
   }
   document.getElementById('shown').textContent=n+' angezeigt';
   document.getElementById('none').hidden=n>0;
 };
 document.querySelector('.filters').addEventListener('input',apply);
+document.querySelector('tbody').addEventListener('change',async(event)=>{
+  const sel=event.target.closest('select.status');if(!sel)return;
+  const tr=sel.closest('tr');const before=tr.dataset.status;
+  sel.parentElement.querySelector('.err')?.remove();sel.disabled=true;
+  try{
+    const res=await fetch('/webhook/stellen/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:Number(sel.dataset.job),status:sel.value})});
+    const answer=await res.json().catch(()=>({}));
+    if(!res.ok||!answer.ok)throw new Error(answer.error||('Fehler '+res.status));
+    tr.dataset.status=sel.value;sel.dataset.v=sel.value;
+  }catch(error){
+    sel.value=before;
+    const note=document.createElement('span');note.className='err';note.textContent='Nicht gespeichert: '+error.message;sel.after(note);
+  }finally{sel.disabled=false;apply();}
+});
 apply();
 </script>
 </body></html>`;

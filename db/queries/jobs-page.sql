@@ -1,8 +1,18 @@
 -- Postgres node "Jobs" in 14 Jobs Page: every posting a model scored in the
--- last 30 days, one row per posting (posting_key; the best-rated variant).
--- Evaluations from before the three results (08.12.) get theirs from fit and
--- exclusions. Read-only; the page is served on localhost only.
+-- last 30 days, one row per posting (posting_key; the best-rated variant),
+-- plus every older posting that has an application status. Evaluations from
+-- before the three results (08.12.) get theirs from fit and exclusions.
+-- Read-only; the page is served on localhost only.
 -- $1: fit threshold (config/criteria.json)
+WITH statuses AS (
+  -- A variant that arrived after the status was set has none of its own.
+  SELECT DISTINCT ON (COALESCE(posting_key, id::text))
+         COALESCE(posting_key, id::text) AS posting,
+         application_status
+  FROM jobs
+  WHERE application_status IS NOT NULL
+  ORDER BY COALESCE(posting_key, id::text), application_status_at DESC
+)
 SELECT * FROM (
   SELECT DISTINCT ON (COALESCE(j.posting_key, j.id::text))
          j.id AS job_id,
@@ -23,14 +33,18 @@ SELECT * FROM (
          e.exclusions,
          e.review_points,
          e.notes,
+         to_char(e.application_deadline, 'YYYY-MM-DD') AS application_deadline,
+         COALESCE(e.application_deadline < (now() AT TIME ZONE 'Europe/Berlin')::date, false) AS deadline_passed,
+         s.application_status,
          length(btrim(j.description)) < 300 AS title_only,
-         (SELECT array_agg(DISTINCT s.name ORDER BY s.name)
-          FROM job_sources js JOIN sources s ON s.id = js.source_id
+         (SELECT array_agg(DISTINCT src.name ORDER BY src.name)
+          FROM job_sources js JOIN sources src ON src.id = js.source_id
           WHERE js.job_id = j.id) AS sources
   FROM jobs j
   JOIN evaluations e ON e.job_id = j.id
+  LEFT JOIN statuses s ON s.posting = COALESCE(j.posting_key, j.id::text)
   WHERE e.outcome IN ('model_scored', 'unclear')
-    AND j.first_seen_at > now() - interval '30 days'
+    AND (j.first_seen_at > now() - interval '30 days' OR s.application_status IS NOT NULL)
   ORDER BY COALESCE(j.posting_key, j.id::text), e.fit DESC NULLS LAST, j.first_seen_at DESC, j.id
 ) postings
 ORDER BY first_seen_at DESC, fit DESC NULLS LAST, job_id;

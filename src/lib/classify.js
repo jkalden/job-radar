@@ -27,6 +27,39 @@ export function salaryRange(evaluation, job, rates) {
   return { min: eurPerYear(stated.min, options), max: eurPerYear(stated.max, options) };
 }
 
+/** The calendar day in Berlin as YYYY-MM-DD; null for an unreadable value. */
+export function berlinDay(value = new Date()) {
+  if (value === null || value === '') return null;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  // sv-SE writes dates as YYYY-MM-DD.
+  return date.toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+}
+
+const dayNumber = (isoDay) => Date.UTC(Number(isoDay.slice(0, 4)), Number(isoDay.slice(5, 7)) - 1, Number(isoDay.slice(8, 10))) / 86400000;
+
+/**
+ * The application deadline as a full date. A deadline without a year
+ * ("bis 20. Januar") is its next occurrence on or after `reference`, the day
+ * the posting was published (addendum 4).
+ * @param value     YYYY-MM-DD or MM-DD, as validateEvaluation keeps it; anything else gives null
+ * @param reference YYYY-MM-DD
+ */
+export function resolveDeadline(value, reference) {
+  const text = String(value ?? '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  if (!/^\d{2}-\d{2}$/.test(text) || !/^\d{4}-\d{2}-\d{2}$/.test(String(reference ?? ''))) return null;
+  // Up to 8 years ahead: enough for 29 February.
+  for (let year = Number(reference.slice(0, 4)), last = year + 8; year <= last; year += 1) {
+    const candidate = `${year}-${text}`;
+    const date = new Date(Date.UTC(year, Number(text.slice(0, 2)) - 1, Number(text.slice(3, 5))));
+    if (date.getUTCDate() === Number(text.slice(3, 5)) && candidate >= reference) return candidate;
+  }
+  return null;
+}
+
+const dayLabel = (isoDay) => `${isoDay.slice(8, 10)}.${isoDay.slice(5, 7)}.`;
+
 function monthLabel(month) {
   const [year, m] = month.split('-');
   return `${['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][Number(m) - 1]} ${year}`;
@@ -37,10 +70,11 @@ function monthLabel(month) {
  * @param job        { title, location, salary_* } as the radar stored it
  * @param criteria   config/criteria.json
  * @param rates      ECB rates per 1 EUR ({ USD: 1.08, ... }); missing rates never exclude
+ * @param options    { today: YYYY-MM-DD }, the scoring day (default: today in Berlin)
  * @returns { result: 'treffer' | 'prueffall' | 'ausschluss' | 'kein_treffer',
- *            fit, exclusions, review_points, notes, salary_eur }
+ *            fit, exclusions, review_points, notes, salary_eur, application_deadline }
  */
-export function classify(evaluation, job, criteria, rates = {}) {
+export function classify(evaluation, job, criteria, rates = {}, { today = berlinDay() } = {}) {
   const threshold = criteria?.fit_threshold ?? DEFAULT_FIT_THRESHOLD;
   const exclusions = [];
   const review = [];
@@ -104,8 +138,18 @@ export function classify(evaluation, job, criteria, rates = {}) {
   if (evaluation.training_share === 'core') exclusions.push('Schulung als Kern');
   if (evaluation.client_contact === 'high') exclusions.push('viel Kundenkontakt');
 
+  // Application deadline (addendum 4): past on the scoring day excludes; within
+  // a week it is the first hint, so the digest shows it before anything else.
+  const published = berlinDay(job?.posted_at ?? job?.first_seen_at ?? null) ?? today;
+  const deadline = resolveDeadline(evaluation.application_deadline, published);
+  if (deadline) {
+    const daysLeft = dayNumber(deadline) - dayNumber(today);
+    if (daysLeft < 0) exclusions.push(`Bewerbungsfrist abgelaufen (${dayLabel(deadline)})`);
+    else if (daysLeft <= 7) notes.unshift(`Bewerbungsfrist ${dayLabel(deadline)}`);
+  }
+
   let result = 'kein_treffer';
   if (exclusions.length > 0) result = 'ausschluss';
   else if (fit >= threshold) result = review.length > 0 ? 'prueffall' : 'treffer';
-  return { result, fit, exclusions, review_points: review, notes, salary_eur: salary };
+  return { result, fit, exclusions, review_points: review, notes, salary_eur: salary, application_deadline: deadline };
 }

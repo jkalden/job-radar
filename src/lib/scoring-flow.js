@@ -49,7 +49,8 @@ export function checkStepItem(request, response, config) {
   let final = null;
   if (decision.action === 'final') {
     // config.rates: ECB exchange rates of the day; without them a foreign salary never excludes.
-    const { salary_eur: salary, ...result } = classify(decision.attempt.evaluation, request.job, config.criteria, config.rates);
+    // config.today (YYYY-MM-DD) only in tests; otherwise today in Berlin.
+    const { salary_eur: salary, ...result } = classify(decision.attempt.evaluation, request.job, config.criteria, config.rates, { today: config.today });
     final = {
       outcome: decision.outcome,
       step: decision.attempt.step,

@@ -169,6 +169,7 @@ test('built scoring nodes (Run Once for Each Item) work with paired items', asyn
     residence: 'germany_possible',
     start: 'not_stated',
     start_month: '',
+    application_deadline: '',
     schedule: 'full_time',
     contract: 'permanent',
     open_points: ['Gehalt unbekannt'],
