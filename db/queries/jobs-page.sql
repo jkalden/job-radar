@@ -2,7 +2,8 @@
 -- last 30 days, one row per posting (posting_key; the best-rated variant),
 -- plus every older posting that has an application status. Evaluations from
 -- before the three results (08.12.) get theirs from fit and exclusions.
--- Read-only; the page is served on localhost only.
+-- Read-only; the page is served on localhost only. Every row carries the
+-- secret the page sends back with a status change (app_settings status_token).
 -- $1: fit threshold (config/criteria.json)
 WITH statuses AS (
   -- A variant that arrived after the status was set has none of its own.
@@ -37,6 +38,7 @@ SELECT * FROM (
          COALESCE(e.application_deadline < (now() AT TIME ZONE 'Europe/Berlin')::date, false) AS deadline_passed,
          s.application_status,
          length(btrim(j.description)) < 300 AS title_only,
+         (SELECT value FROM app_settings WHERE key = 'status_token') AS status_token,
          (SELECT array_agg(DISTINCT src.name ORDER BY src.name)
           FROM job_sources js JOIN sources src ON src.id = js.source_id
           WHERE js.job_id = j.id) AS sources
