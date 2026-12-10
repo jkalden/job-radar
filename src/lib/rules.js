@@ -14,7 +14,7 @@ const REMOTE_MODELS = ['remote', 'hybrid', 'onsite', 'unknown'];
 // "Remote (DE)", "Remote DE", "DE-weit": the country code in capitals, never the word "de".
 const GERMANY_CODE = /(^|[^\p{L}])DE(?!\p{L})/u;
 // Words that say how, not where: "Remote", "Hybrid", "100 % Homeoffice" name no place.
-const NO_PLACE = /\b(remote|home\s?office|hybrid|ortsunabhaengig|mobile?s?|arbeiten|work|from|vollzeit|teilzeit|full[\s-]?time|on[\s-]?site)\b/g;
+const NO_PLACE = /\b(remote|home[\s-]?office|hybrid|ortsunabhaengig|mobile?s?|arbeiten|work|from|vollzeit|teilzeit|full[\s-]?time|on[\s-]?site)\b/g;
 
 const placeMatchers = new WeakMap();
 

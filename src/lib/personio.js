@@ -54,7 +54,7 @@ export function parsePersonioXml(xml) {
 function remoteModel(offices) {
   const text = offices.join(' ').toLowerCase();
   if (/hybrid/.test(text)) return 'hybrid';
-  if (/remote|home\s?office|mobil/.test(text)) return 'remote';
+  if (/remote|home[\s-]?office|mobil/.test(text)) return 'remote';
   return 'unknown';
 }
 

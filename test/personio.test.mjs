@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { readCompanyFeeds } from '../src/lib/company-feeds.js';
 import { parsePersonioXml, personioCandidates, personioSlugs } from '../src/lib/personio.js';
 import { postingKey } from '../src/lib/posting-key.js';
-import { createRules } from '../src/lib/rules.js';
+import { createRules, placeOf } from '../src/lib/rules.js';
 import { createScopeFilter } from '../src/lib/scope.js';
 import { pickFeeds, probeRequests, watchlistRows } from '../src/lib/watchlist.js';
 
@@ -45,6 +45,12 @@ test('reads one run: jobs in scope, one result per company, failures kept apart'
     { company_id: 7, prefix: 'personio:musterwerk:', ok: true, error: null, ids: ['personio:musterwerk:1001', 'personio:musterwerk:1002', 'personio:musterwerk:1003'] },
     { company_id: 8, prefix: 'personio:other:', ok: false, error: 'getaddrinfo ENOTFOUND', ids: [] },
   ]);
+});
+
+test('a "Home-Office" office with a hyphen counts as remote and names no place', () => {
+  const { jobs } = readCompanyFeeds([{ data: xml.replace('<office>Remote</office>', '<office>Home-Office</office>') }], [company], scope);
+  assert.equal(jobs[0].remote_model, 'remote');
+  assert.equal(placeOf('Home-Office', {}), 'none');
 });
 
 test('structured schedule reaches the rules: "Voll- oder Teilzeit" stays, part-time only goes', () => {
