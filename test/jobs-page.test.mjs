@@ -72,25 +72,40 @@ test('job page: deadline column, passed deadline counts as gone, status selector
   assert.doesNotMatch(html, /<script src|<link |@import|url\(/);
 });
 
-test('status webhook: only the page itself, a known status and a real id pass (addendum 4)', async () => {
+test('status webhook: the secret of the page decides; origin null (the sandboxed page) passes the check (addendum 4)', async () => {
   const { checkStatusRequest, statusAnswer } = await import('../src/lib/jobs-page.js');
-  const ok = (origin, body) => checkStatusRequest({ headers: { origin }, body });
-  assert.deepEqual(ok('http://localhost:5678', { job_id: 42, status: 'beworben' }), { ok: true, job_id: '42', status: 'beworben' });
-  assert.equal(ok('http://127.0.0.1:5678', { job_id: '42', status: 'offen' }).ok, true);
-  for (const origin of ['https://evil.example', 'http://localhost.evil.example', 'null', '', undefined, 'http://localhost:5678/x']) {
+  const T = 'a'.repeat(64);
+  const ok = (origin, body) => checkStatusRequest({ headers: { origin }, body: { token: T, ...body } });
+  assert.deepEqual(ok('null', { job_id: 42, status: 'beworben' }), { ok: true, job_id: '42', status: 'beworben', token: T }, 'as Chrome sends it from the page');
+  assert.equal(ok('http://localhost:5678', { job_id: '42', status: 'offen' }).ok, true);
+  assert.equal(ok('http://127.0.0.1:5678', { job_id: 42, status: 'absage' }).ok, true);
+  for (const origin of ['https://evil.example', 'http://localhost.evil.example', '', undefined, 'http://localhost:5678/x', 'NULL']) {
     assert.equal(ok(origin, { job_id: 42, status: 'beworben' }).code, 403, String(origin));
   }
+  for (const token of [undefined, '', 'a'.repeat(63), 'A'.repeat(64), `${'a'.repeat(63)},`, 42]) {
+    assert.equal(ok('null', { job_id: 42, status: 'beworben', token }).code, 403, String(token));
+  }
   for (const id of [0, -1, '1; DROP TABLE jobs', 1.5, '', null, '1e3', '9999999999999999']) {
-    assert.equal(ok('http://localhost:5678', { job_id: id, status: 'beworben' }).code, 400, String(id));
+    assert.equal(ok('null', { job_id: id, status: 'beworben' }).code, 400, String(id));
   }
   for (const status of ['hired', '', 'Beworben', null, ['beworben'], 'beworben,absage']) {
-    assert.equal(ok('http://localhost:5678', { job_id: 42, status }).code, 400, String(status));
+    assert.equal(ok('null', { job_id: 42, status }).code, 400, String(status));
   }
-  assert.equal(checkStatusRequest({ headers: { origin: 'http://localhost:5678' } }).code, 400, 'no body');
+  assert.equal(checkStatusRequest({ headers: { origin: 'null' } }).code, 400, 'no body');
   assert.equal(checkStatusRequest(undefined).code, 403);
 
-  const good = ok('http://localhost:5678', { job_id: 42, status: 'absage' });
-  assert.deepEqual(statusAnswer(good, 2), { code: 200, body: { ok: true, job_id: 42, status: 'absage', updated: 2 } });
-  assert.equal(statusAnswer(good, 0).code, 404, 'unknown job id');
+  // Whether the secret is the stored one is the save query's answer (token_ok).
+  const good = ok('null', { job_id: 42, status: 'absage' });
+  assert.deepEqual(statusAnswer(good, { token_ok: true, updated: 2 }), { code: 200, body: { ok: true, job_id: 42, status: 'absage', updated: 2 } });
+  assert.equal(statusAnswer(good, { token_ok: true, updated: 0 }).code, 404, 'unknown job id');
+  assert.equal(statusAnswer(good, { token_ok: false, updated: 0 }).code, 403, 'wrong secret');
+  assert.equal(statusAnswer(good, {}).code, 403, 'no answer from the query');
   assert.deepEqual(statusAnswer(ok('https://evil.example', {}), undefined), { code: 403, body: { ok: false, error: 'Nur von der Stellenliste selbst.' } });
+});
+
+test('job page: the secret goes into the page script only when well-formed', () => {
+  const T = '0123456789abcdef'.repeat(4);
+  assert.match(renderJobsPage([{ ...JOBS[0], status_token: T }]), new RegExp(`token:'${T}'`));
+  assert.match(renderJobsPage([{ ...JOBS[0], status_token: "x'};alert(1);//" }]), /token:''/);
+  assert.match(renderJobsPage([]), /token:''/);
 });

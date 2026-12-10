@@ -266,7 +266,7 @@ Dazu drei ehrliche Einschränkungen:
 - **Werte:** leer (offen), `beworben`, `gespraech`, `angebot`, `absage`, `kein_interesse`.
 - **Datenbank:** Spalten `jobs.application_status` und `jobs.application_status_at`, eine Migration. Der Status gilt für die Stelle samt ihren Duplikaten (gleicher `posting_key`). Gespeichert wird nur der aktuelle Stand, kein Verlauf.
 - **Eingabe über die Stellenliste:** je Zeile ein Auswahlfeld. `14 Jobs Page` bekommt einen zweiten Webhook (`POST /webhook/stellen/status`), der Stellen-ID und Status prüft (ganze Zahl, Wert aus der Liste) und speichert.
-- **Schutz:** n8n hört nur auf `127.0.0.1`. Eine fremde Webseite in deinem Browser könnte trotzdem ein Formular an `localhost` schicken; der Webhook nimmt deshalb nur Anfragen an, deren `Origin` die Stellenliste selbst ist. Schlimmster Fall ohne diesen Schutz wäre ein falsch gesetzter Status.
+- **Schutz:** n8n hört nur auf `127.0.0.1`. Eine fremde Webseite in deinem Browser könnte trotzdem ein Formular an `localhost` schicken; der Webhook nimmt deshalb nur Anfragen der Stellenliste selbst an (umgesetzt über ein Geheimnis der Seite, siehe Nachbesserung vom 10.12.). Schlimmster Fall ohne diesen Schutz wäre ein falsch gesetzter Status.
 - **Anzeige:** Spalte und Filter „Status“. Stellen mit Status bleiben in der Liste, auch wenn sie älter als 30 Tage sind.
 - **Telegram als Eingabe** geht nicht ohne Weiteres: Telegram erreicht deinen Rechner nicht, n8n müsste Nachrichten regelmäßig abholen. Das lasse ich weg.
 - **Nicht enthalten:** Verlauf der Statuswechsel, Erinnerung „seit 10 Tagen keine Antwort“, Zahlen zu Bewerbungen im Wochenbericht, Abgleich mit Antwort-Mails in Gmail. Jedes davon ist später ein eigener kleiner Schritt, wenn du es brauchst.
@@ -290,7 +290,7 @@ Dazu drei ehrliche Einschränkungen:
   - `npm run reclassify` beurteilt die Frist am damaligen Bewertungstag, damit eine seitdem abgelaufene Frist dort nichts umwirft.
   - Stellenliste: Spalte „Frist“, abgelaufene Frist durchgestrichen und mit Hinweis „Frist abgelaufen“; der Filter heißt jetzt „nur noch offen (online, Frist nicht vorbei)“.
 - **validThrough:** Annahme bestätigt. Je Arbeitgeber eine offene Stelle abgerufen (34 Hosts): 4 setzen `validThrough`, 90, 90, 211 und 261 Tage nach Veröffentlichung, keine nennt im Text eine Frist. Bleibt ungenutzt.
-- **Teil B:** Spalten `jobs.application_status` und `jobs.application_status_at` (Migration `20261209160000`, CHECK auf die fünf Werte, beide gemeinsam gesetzt oder leer). Webhook `POST /webhook/stellen/status` in `14 Jobs Page`: `src/nodes/status-check.js` prüft Herkunft (`http://localhost` oder `http://127.0.0.1`, beliebiger Port), ID und Status, `db/queries/save-application-status.sql` schreibt über den `posting_key`, „offen“ löscht den Status. Stellenliste mit Auswahlfeld je Zeile, Filter „Status“ (auch „mit Status“), Stellen mit Status auch nach 30 Tagen.
+- **Teil B:** Spalten `jobs.application_status` und `jobs.application_status_at` (Migration `20261209160000`, CHECK auf die fünf Werte, beide gemeinsam gesetzt oder leer). Webhook `POST /webhook/stellen/status` in `14 Jobs Page`: `src/nodes/status-check.js` prüft Herkunft, ID, Status und das Geheimnis der Seite (Nachbesserung vom 10.12., siehe unten), `db/queries/save-application-status.sql` schreibt über den `posting_key`, „offen“ löscht den Status. Stellenliste mit Auswahlfeld je Zeile, Filter „Status“ (auch „mit Status“), Stellen mit Status auch nach 30 Tagen.
 - Beide Migrationen wurden einmal zurückgenommen und wieder eingespielt (Sicherung vorher in `backups/`).
 
 **Abnahme, Stand 09.12.**
@@ -299,11 +299,16 @@ Dazu drei ehrliche Einschränkungen:
 |---|---|---|
 | A1 | bestanden | offline 4 von 4; durch Haiku zweimal 4 von 4, dazu zwei echte Stellen mit „Bewerbungsfrist: solange die Stelle online ist“ ohne Frist erkannt (0,014 $, Wegwerf-Workflow, danach archiviert) |
 | A2 | offen | keine gespeicherte Stelle nennt ein echtes Datum; kommt mit der ersten solchen Anzeige |
-| B1 | bestanden | Status für eine echte Stelle gesetzt: sie und ihr Duplikat tragen ihn, die Liste zeigt ihn nach dem Neuladen; danach wieder auf „offen“ |
-| B2 | bestanden | fremder oder fehlender `Origin` 403, unbekannter Status 400, unbekannte ID 404, ID mit SQL-Text 400; nichts geändert |
+| B1 | am 09.12. mit `curl` bestanden, im echten Browser **nicht** (siehe Nachbesserung); seit 10.12. mit `Origin: null` wie aus Chrome bestanden | Status für eine echte Stelle gesetzt: sie und ihr Duplikat tragen ihn, die Liste zeigt ihn nach dem Neuladen; danach wieder auf „offen“ |
+| B2 | bestanden (10.12. neu geprüft) | ohne oder mit falschem Geheimnis 403, fremde Herkunft auch mit richtigem Geheimnis 403, unbekannter Status 400, unbekannte ID 404, ID mit SQL-Text 400; nichts geändert |
 | B3 | bestanden | in einer zurückgerollten Transaktion um 40 Tage zurückdatiert: Stelle mit Status sichtbar, Vergleichsstelle ohne Status nicht |
 
-**Noch nicht geprüft:** das Speichern per Klick in einem normalen Browser. Das Browser-Fenster der Claude-App blockiert die Anfrage selbst (`ERR_BLOCKED_BY_CLIENT`); dort setzt die Seite die Auswahl zurück und zeigt „Nicht gespeichert“. Mit `curl` und der Herkunft der Seite klappt das Speichern.
+**Nachbesserung vom 10.12.: Speichern im echten Browser.** Dein Klick in Chrome kam beim Webhook an, wurde aber abgelehnt. n8n liefert Webhook-Seiten in einer Sandbox ohne eigene Herkunft aus (`Content-Security-Policy: sandbox …` ohne `allow-same-origin`), Chrome schickt deshalb `Origin: null`. Der Test mit `curl` hatte eine echte Herkunft gesetzt und das verdeckt. Dabei fiel auf: Beide Webhooks gaben jeder fremden Herkunft `Access-Control-Allow-Origin` zurück, jede offene Webseite hätte die Stellenliste also lesen können.
+- **Geheimnis:** Ein Zufallswert (256 Bit) in `app_settings` (`status_token`, Migration `20261210100000`). Die Seite bekommt ihn beim Bauen und schickt ihn mit jeder Statusänderung; die Speicherabfrage ändert nur, wenn er stimmt. Erlaubt sind die Herkünfte `null` (die Seite selbst) und `http://localhost`/`http://127.0.0.1`; `null` schicken auch Sandbox-Frames fremder Seiten, deshalb entscheidet das Geheimnis.
+- **CORS:** `GET /webhook/stellen` erlaubt nur noch `http://localhost:5678` und `http://127.0.0.1:5678` statt jeder Herkunft, damit keine fremde Seite die Liste samt Geheimnis lesen kann. Der Status-Webhook erlaubt nur `null`, damit die Seite die Antwort lesen kann.
+- Die n8n-Sandbox bleibt an (`N8N_INSECURE_DISABLE_WEBHOOK_IFRAME_SANDBOX` nicht gesetzt).
+- **Geprüft mit `curl` wie aus Chrome** (`Origin: null`, Geheimnis aus der ausgelieferten Seite gelesen): speichert bei einer Stelle und ihrem Duplikat, danach wieder „offen“. Preflight für `null` beantwortet. Fremde Herkunft liest die Seite nicht mehr (`Access-Control-Allow-Origin` bleibt `http://localhost:5678`).
+- **Noch nicht geprüft:** der Klick in Chrome selbst. Das Browser-Fenster der Claude-App blockiert die Anfrage (`ERR_BLOCKED_BY_CLIENT`).
 
 ### Von dir (Vorlauf beachten)
 

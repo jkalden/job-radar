@@ -27,14 +27,18 @@ export const APPLICATION_STATUSES = [
   ['kein_interesse', 'kein Interesse'],
 ];
 const STATUS_LABEL = Object.fromEntries(APPLICATION_STATUSES);
-// The page's own origin. n8n listens on 127.0.0.1 only, but any web page open in
-// the same browser can still send a request to localhost: those carry their own origin.
-const PAGE_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/;
+// n8n serves the page in a sandbox without allow-same-origin, so its requests
+// carry "Origin: null" in a real browser. Any sandboxed frame on another site
+// sends that too, so the origin only keeps out plain foreign sites; the secret
+// the page was built with (app_settings status_token) decides.
+const PAGE_ORIGIN = /^(null|http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?)$/;
+const TOKEN = /^[0-9a-f]{64}$/;
 
 /**
  * Checks a request of the status webhook (POST /webhook/stellen/status).
+ * Whether body.token is the stored secret is checked by the save query.
  * @param request the item of n8n's Webhook node: { headers, body }
- * @returns { ok: true, job_id, status } or { ok: false, code, error }
+ * @returns { ok: true, job_id, status, token } or { ok: false, code, error }
  */
 export function checkStatusRequest(request) {
   const origin = String(request?.headers?.origin ?? '');
@@ -43,12 +47,14 @@ export function checkStatusRequest(request) {
   const id = String(body.job_id ?? '');
   if (!/^[1-9]\d{0,14}$/.test(id)) return { ok: false, code: 400, error: 'Ungültige Stellen-ID.' };
   if (typeof body.status !== 'string' || !STATUS_LABEL[body.status]) return { ok: false, code: 400, error: 'Unbekannter Status.' };
-  return { ok: true, job_id: id, status: body.status };
+  if (typeof body.token !== 'string' || !TOKEN.test(body.token)) return { ok: false, code: 403, error: 'Nur von der Stellenliste selbst.' };
+  return { ok: true, job_id: id, status: body.status, token: body.token };
 }
 
-/** The answer of the status webhook after "Save status" ran. */
-export function statusAnswer(check, updated) {
+/** The answer of the status webhook after "Save status" ran ({ token_ok, updated }). */
+export function statusAnswer(check, { token_ok: tokenOk, updated } = {}) {
   if (!check.ok) return { code: check.code, body: { ok: false, error: check.error } };
+  if (tokenOk !== true) return { code: 403, body: { ok: false, error: 'Nur von der Stellenliste selbst.' } };
   if (!(Number(updated) > 0)) return { code: 404, body: { ok: false, error: 'Stelle nicht gefunden.' } };
   return { code: 200, body: { ok: true, job_id: Number(check.job_id), status: check.status, updated: Number(updated) } };
 }
@@ -121,6 +127,8 @@ function row(job, timeZone) {
  */
 export function renderJobsPage(jobs, { generatedAt = new Date().toISOString(), timeZone = 'Europe/Berlin' } = {}) {
   const rows = Array.isArray(jobs) ? jobs.filter((job) => job && job.job_id != null) : [];
+  // Only a well-formed secret goes into the page's script.
+  const token = TOKEN.test(String(rows[0]?.status_token ?? '')) ? rows[0].status_token : '';
   const count = (result) => rows.filter((job) => job.result === result).length;
   const sources = [...new Set(rows.flatMap((job) => list(job.sources)))].sort((a, b) => a.localeCompare(b, 'de'));
   const stamp = new Date(generatedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short', timeZone });
@@ -207,7 +215,7 @@ document.querySelector('tbody').addEventListener('change',async(event)=>{
   const tr=sel.closest('tr');const before=tr.dataset.status;
   sel.parentElement.querySelector('.err')?.remove();sel.disabled=true;
   try{
-    const res=await fetch('/webhook/stellen/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:Number(sel.dataset.job),status:sel.value})});
+    const res=await fetch('/webhook/stellen/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:Number(sel.dataset.job),status:sel.value,token:'${token}'})});
     const answer=await res.json().catch(()=>({}));
     if(!res.ok||!answer.ok)throw new Error(answer.error||('Fehler '+res.status));
     tr.dataset.status=sel.value;sel.dataset.v=sel.value;
