@@ -6,7 +6,7 @@ const STATUSES = new Set(['active', 'closed', 'unknown']);
 
 /**
  * @param responses response bodies, one per request
- * @returns [{ id: "165459", status: "active" | "closed" | "unknown" }]
+ * @returns [{ id: "900001", status: "active" | "closed" | "unknown" }]
  * Throws on anything that is not a successful status answer: a broken answer
  * must not be read as "every posting is closed".
  */

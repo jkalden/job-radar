@@ -67,7 +67,7 @@ test('slugs from links and name candidates', () => {
 });
 
 test('posting key: same posting across portals, distinct roles stay apart', () => {
-  assert.equal(postingKey('Firma GmbH', 'AI Engineer (m/w/d) – remote & deutschlandweit'), postingKey('Firma', 'AI Engineer (m/w/d)'));
+  assert.equal(postingKey('Musterwerk GmbH', 'AI Engineer (m/w/d) – remote & deutschlandweit'), postingKey('Musterwerk', 'AI Engineer (m/w/d)'));
   assert.equal(postingKey('Beispiel AG', 'AI Enablement & Automation Engineer (80–100 %, f/m/d)'), postingKey('Beispiel', 'AI Enablement and Automation Engineer'));
   assert.notEqual(postingKey('Beispiel AG', 'Automation Engineer'), postingKey('Beispiel AG', 'Senior Automation Engineer'));
   assert.notEqual(postingKey('Beispiel AG', 'AI Engineer'), postingKey('Andere AG', 'AI Engineer'));

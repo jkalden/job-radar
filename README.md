@@ -1,15 +1,38 @@
 # job-radar
 
 A personal job radar for AI automation roles. It collects new postings every day,
-removes duplicates across sources, ranks them against my profile with a local
-hybrid search (full text + vectors), scores the best candidates with a
-rules → small model → larger model chain, sends a morning digest to Telegram and
-tracks the market over time (new postings per week, how long they stay online,
-which skills are in demand).
+removes duplicates across sources, filters them with fixed rules, scores every
+remaining candidate with a small model → larger model chain against my profile,
+sends a morning digest to Telegram and tracks the market over time (new postings
+per week, how long they stay online, which skills are in demand).
 
 Built with [n8n](https://n8n.io) and Postgres, running locally in Docker Compose.
 
 > **Status:** in daily use since 2026-12-07 with Arbeitnow, Jobicy, company feeds and the job alert mails of LinkedIn, StepStone and the Bundesagentur. See [PLAN.md](PLAN.md) (German).
+
+## How it fits together
+
+```mermaid
+flowchart TD
+  T[Schedule, caught up after the PC was off] --> A[APIs: Arbeitnow, Jobicy, Himalayas]
+  T --> W[Employer watchlist: ATS feeds and career pages]
+  T --> G[Gmail API, read-only: alert mails under one label]
+  A & W & G --> N[Normalize, clean URLs, posting key for duplicates]
+  N --> P[(Postgres: jobs, sources, runs)]
+  P --> E[Local embeddings and skills, ONNX in Docker]
+  P --> R[Fixed rules: scope, location, contract, salary]
+  G -. postings without text .-> L[Claude web search: same posting on the employer's site]
+  L --> P
+  R --> H[Claude Haiku, Sonnet when invalid or uncertain]
+  H --> C[Treffer / Prüffall / Ausschluss, decided in code]
+  C --> D[Morning digest on Telegram]
+  C --> J[Local job list with application status]
+  P --> M[Weekly market report on Telegram]
+  F[Any failed workflow] --> X[Error message on Telegram]
+```
+
+Every model call is stored with model, tokens and cost; a monthly budget stops
+scoring before it is exceeded and the digest says so.
 
 ## Daily run
 
@@ -115,7 +138,7 @@ exports that still contain pinned data, owner details or literal credentials.
 
 ## Data sources and attribution
 
-Only sources whose terms permit automated access are used; job alert mails will be
+Only sources whose terms permit automated access are used; job alert mails are
 read with a read-only mailbox scope. Every posting in a Telegram message names its
 source and links to the listing on that source. No job data is stored in this
 repository.
@@ -151,5 +174,46 @@ postings stay online. Every number comes from a SQL view (`market_*`, see
   fetch would otherwise bias it. Arbeitnow gives no such signal: its list
   holds about a week of postings on ~20 pages, the radar reads the newest 6,
   and a posting missing from them has usually just moved further back.
-  Job alert mails will not give one either; the report says so instead of
+  Job alert mails do not give one either; the report says so instead of
   guessing.
+
+## Measured results
+
+Measured against my own hand-labelled set of real postings (the goldset). The
+postings and labels stay private, so these numbers cannot be recomputed from
+this repository. With about 30 reference postings, one or two postings more or
+less are chance.
+
+| What | Result | When |
+|---|---|---|
+| Recall: reference postings the radar knows and would show | 17 of 32 (target 24 of 33) | 2026-12-09 |
+| … of those from career pages / ATS and the Bundesagentur / alert mails | 6 of 9 / 10 of 14 / 1 of 10 | 2026-12-09 |
+| Closed postings recommended as open | 0 | 2026-12-09 |
+| Model fit vs. my own rating, 33 postings rated by both | mean deviation 1.1 points, bias +0.2 | 2026-12-07 |
+| Reference postings scored as Treffer or Prüffall | 17 of 20 scored | 2026-12-08 |
+| Invented cases through scope, rules and result classes (`npm run eval`) | 77 of 77 as expected | every commit |
+| Model cost, first week (1,228 postings scored, 40 by Sonnet, plus 99 web searches) | 3.55 USD | 2026-12-07 to 12-14 |
+
+Most missing alert postings are older than the alerts themselves, so no alert
+mail will ever carry them; the recall is measured again with postings published
+after the alerts started.
+
+## Limits
+
+- **Alert mails carry little text.** LinkedIn and StepStone mails give a title,
+  a company and a link. Without the employer's own posting the model judges by
+  title alone, and the digest marks it so.
+- **No pages of LinkedIn, StepStone or the Bundesagentur are fetched** (their
+  terms), so a posting that is only there reaches the radar only through an
+  alert mail.
+- **Career pages that build themselves with JavaScript** (Workday, some Zoho
+  pages) and sites whose robots.txt keeps AI crawlers out are not read.
+- **The model varies.** Haiku can rate the same posting one point apart on two
+  runs; the rules that exclude are code, not model output, so they do not vary.
+- **The hybrid search is built but does not rank.** Every posting gets an
+  embedding and a full-text index, but scoring every candidate costs about
+  0.1 cent, so the radar has not needed a preselection yet.
+- **One machine.** The radar runs on one Windows PC; when it is off, nothing is
+  fetched, and everything catches up at the next start.
+- **Gmail access in test mode** expires every 7 days and has to be reconnected
+  until the Google app is published.

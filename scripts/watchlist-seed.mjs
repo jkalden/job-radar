@@ -42,7 +42,7 @@ for (const row of rows) {
   if (!row.feed_url) continue;
   let problem = await check(row);
   if (problem && row.ats === 'personio') {
-    // Personio's XML feed fails for some companies while their HTML job page works (seen with Firma).
+    // Personio's XML feed fails for some companies while their HTML job page works.
     const page = { ...row, ats: 'careers', slug: null, feed_url: `https://${row.slug}.jobs.personio.com/` };
     if (!(await check(page))) {
       Object.assign(row, page);

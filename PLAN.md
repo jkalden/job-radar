@@ -87,7 +87,7 @@ Weitere Bewerbermanagement-Systeme (Greenhouse, Ashby, Recruitee, Lever) kommen 
 
 ### Stand 07.12. abends
 
-- **Läuft täglich:** Arbeitnow, Jobicy, Firmenfeeds (Personio, Startliste aus 23 Arbeitgebern deiner relevanten Treffer, 4 von 5 bekannten Feeds lesbar, Firma liefert 404), Regeln, KI-Bewertung (Haiku, Sonnet bei Unsicherheit), Morgenmeldung ab 8:00 stündlich bis zugestellt, Wochenbericht montags.
+- **Läuft täglich:** Arbeitnow, Jobicy, Firmenfeeds (Personio, Startliste aus 23 Arbeitgebern deiner relevanten Treffer, 4 von 5 bekannten Feeds lesbar, einer liefert 404), Regeln, KI-Bewertung (Haiku, Sonnet bei Unsicherheit), Morgenmeldung ab 8:00 stündlich bis zugestellt, Wochenbericht montags.
 - **Kosten bisher:** 0,44 $ für die Erstbewertung von 462 Stellen (8 davon mit Sonnet).
 - **Nebenbei behoben:**
   - Der Wochenbericht brach ab, wenn an einem Tag alle beobachteten Stellen schlossen (Logarithmus von 0).
@@ -123,9 +123,9 @@ Weitere Bewerbermanagement-Systeme (Greenhouse, Ashby, Recruitee, Lever) kommen 
 | | Ergebnis | Beleg |
 |---|---|---|
 | A | Feed-Teil bestanden; Mail-Teil offen | Personio-Lauf 16:14 (Run 25) → Stelle #2903 (fit 8, kein Ausschluss, „Komplett remote“ zitiert) → Morgenmeldung per Zeitplan 17:00:43 zugestellt (Ausführung 71, Telegram bestätigt, notification 4 mit 6 Stellen). Alert-Mail: wartet auf Gmail-Zugang und erste Mails |
-| B | Arbeitnow, Jobicy, Personio betriebsbereit; LinkedIn, StepStone, BA, Himalayas offen | echte Läufe am 07.12. (Arbeitnow 453, Jobicy 570 im Marktausschnitt, Personio 4 von 5 Feeds; Firma liefert 404) |
+| B | Arbeitnow, Jobicy, Personio betriebsbereit; LinkedIn, StepStone, BA, Himalayas offen | echte Läufe am 07.12. (Arbeitnow 453, Jobicy 570 im Marktausschnitt, Personio 4 von 5 Feeds; einer liefert 404) |
 | C | bestanden | Transaktion mit echten Abfragen, zurückgerollt: neu genau einmal, zweiter Lauf nichts, gleiche Stelle über zweites Portal nicht erneut, „Automation Engineer“ und „Senior Automation Engineer“ getrennt |
-| D | bestanden | 8 Filterfälle durch Regeln und echte Modellkette (erwartet = tatsächlich), Begründungen von Tim&Co und Firma gegen den Anzeigentext geprüft |
+| D | bestanden | 8 Filterfälle durch Regeln und echte Modellkette (erwartet = tatsächlich), Begründungen von zwei Stellen gegen den Anzeigentext geprüft |
 | E | bestanden | Quellenausfall: fehlgeschlagener Abruf schließt nichts, erst zwei vollständige Abrufe ohne Stelle schließen; Zustellfehler: Ausführung 67 scheitert, nichts verbucht, 17:00 genau einmal zugestellt; Budget: 2 Stellen zurückgehalten und sichtbar, nach Wiederherstellung bewertet und genau einmal in der Auswahl |
 | F | bestanden | Ausführung 71, ausgelöst vom Zeitplan (stündlich ab 08:00, Zeitzone Europe/Berlin aus app_settings), ohne Testtermin |
 
@@ -135,19 +135,19 @@ Weitere Bewerbermanagement-Systeme (Greenhouse, Ashby, Recruitee, Lever) kommen 
 - 451 Einträge.
 - Maßstab für den Recall sind die 33 Stellen mit `referenz_0712`: relevant und am 07.12. nachweislich offen.
 
-**Ausgangswert vom 07.12.:** Das Radar kennt 7 der 33 und empfiehlt 4 davon: Firma, Firma, Kaufland, Tim&Co.
-- Firma (Fit 6) liegt unter der Schwelle 7.
-- Firma bekommt Fit 4.
-- Firma fällt an der Vertragsregel heraus. Das prüfe ich.
+**Ausgangswert vom 07.12.:** Das Radar kennt 7 der 33 und empfiehlt 4 davon.
+- Eine Stelle (Fit 6) liegt unter der Schwelle 7.
+- Eine bekommt Fit 4.
+- Eine fällt an der Vertragsregel heraus. Das prüfe ich.
 
 Woher die 26 fehlenden kommen:
 
 | Typ | Stellen | Wie das Radar sie erreichen kann |
 |---|---|---|
-| nur LinkedIn/StepStone/BA | 11 (DPT, Firma, VRG, Firma, Firma, Firma, SIV.AG, Firma, WBS, Firma, Firma) | Alerts bringen nur **neue** Anzeigen ab dem 07.12. Diese 11 sind älter. Erreichbar sind sie nur, wenn der Arbeitgeber dieselbe Stelle auf der eigenen Karriereseite oder im eigenen ATS führt (Watchlist). |
-| ATS (Personio, Workday, Recruitee, Ashby, Zoho u. a.) | 7 (IU, Firma, Firma Group, Firma, Firma, Firma, Firma) | ATS-Anbindungen mit Watchlist. Firma: Das Personio-XML liefert 404, die Stellenseite läuft; deshalb der Weg über die Karriereseite. |
-| eigene Karriereseite / Vermittler | 7 (Krier, Firma, Firma, Firma, Firma, Firma, Firma über administrator.de) | Karriereseiten-Watchlist |
-| über BA-Spiegel | 1 (GFOS über jobexport.de) | BA-Mail, Arbeitgeberseite. jobexport.de nur nach Prüfung der Bedingungen. |
+| nur LinkedIn/StepStone/BA | 11 | Alerts bringen nur **neue** Anzeigen ab dem 07.12. Diese 11 sind älter. Erreichbar sind sie nur, wenn der Arbeitgeber dieselbe Stelle auf der eigenen Karriereseite oder im eigenen ATS führt (Watchlist). |
+| ATS (Personio, Workday, Recruitee, Ashby, Zoho u. a.) | 7 | ATS-Anbindungen mit Watchlist. Bei einer Firma liefert das Personio-XML 404, die Stellenseite läuft; deshalb der Weg über die Karriereseite. |
+| eigene Karriereseite / Vermittler | 7 (eine davon nur über administrator.de) | Karriereseiten-Watchlist |
+| über BA-Spiegel | 1 (über jobexport.de) | BA-Mail, Arbeitgeberseite. jobexport.de nur nach Prüfung der Bedingungen. |
 
 **Neues Gate**, ersetzt die Drei-Wochen-Hürde:
 - Recall ≥ 24 von 33.
@@ -158,7 +158,7 @@ Dazu drei ehrliche Einschränkungen:
 1. **Kreisschluss beim Recall:** Die Watchlist startet mit deinen relevanten Arbeitgebern. Findet das Radar die 33 darüber, misst das die Abdeckung der Arbeitgeberseiten, nicht das Finden neuer Stellen. Ich weise deshalb zwei Zahlen aus:
    - Recall gesamt.
    - Recall ohne die aus dem Goldset übernommenen Arbeitgeber. Das ist der faire Vergleich mit den Agenten-Läufen, die keine Startliste hatten.
-2. **Schwelle:** „relevant“ heißt bei dir Passung ≥ 6, die Morgenmeldung zeigt ab Fit 7. Als „gefunden“ zählt eine Stelle, die das Radar kennt und die Morgenmeldung zeigen würde. Bei Schwelle 7 fehlt deshalb z. B. Firma.
+2. **Schwelle:** „relevant“ heißt bei dir Passung ≥ 6, die Morgenmeldung zeigt ab Fit 7. Als „gefunden“ zählt eine Stelle, die das Radar kennt und die Morgenmeldung zeigen würde. Bei Schwelle 7 fehlt deshalb z. B. eine Stelle mit Fit 6.
 3. **Nenner:** Zur Messung sind einige der 33 schon geschlossen. Ich zähle nur Stellen, die beim ersten möglichen Abruf noch in der Liste ihres Arbeitgebers standen; die übrigen weise ich gesondert aus.
 
 **Quellen, neu oder geändert:**
@@ -174,8 +174,8 @@ Dazu drei ehrliche Einschränkungen:
    - zuerst schema.org-`JobPosting` (JSON-LD);
    - sonst die Liste der Stellenlinks: Ändert sie sich, werden nur neue Detailseiten einmal geladen und ausgewertet;
    - verweist die Seite auf ein bekanntes ATS, geht der Abruf an dessen Schnittstelle;
-   - `robots.txt` je Host. Am 07.12. geprüft: krier-information.com, Firma.de, Firma.de, Firma.com (erlaubt ClaudeBot ausdrücklich), Firma.de, Firma.io, jobexport.de, administrator.de; keiner sperrt.
-4. **Schließungen** nur über die Liste des Arbeitgebers: zwei vollständige, erfolgreiche Abrufe ohne die Stelle. Nie über die Detailseite (Firma bei Greenhouse). Ein fehlgeschlagener Abruf schließt nichts.
+   - `robots.txt` je Host. Am 07.12. geprüft: sechs Arbeitgeberseiten (eine erlaubt ClaudeBot ausdrücklich), jobexport.de, administrator.de; keiner sperrt.
+4. **Schließungen** nur über die Liste des Arbeitgebers: zwei vollständige, erfolgreiche Abrufe ohne die Stelle. Nie über die Detailseite (bei einer Greenhouse-Firma bleibt sie nach der Schließung erreichbar). Ein fehlgeschlagener Abruf schließt nichts.
 5. **BA:**
    - Die API `/pc/v6/jobs` nutze ich weiterhin nicht. Die Nutzungsbedingungen verbieten seit 10.11.2026 (§2a Abs. 3) das Auslesen über nicht autorisierte Schnittstellen. Daran ändert der funktionierende Endpunkt nichts.
    - Stattdessen kommt die gespeicherte Suche per Mail.
@@ -217,27 +217,27 @@ Dazu drei ehrliche Einschränkungen:
 - **Firmen-Watchlist mit eigener Quelle „Firmenseiten“:**
   - Interface-Feeds von Personio, Greenhouse, Ashby und Recruitee: `08 Fetch Company Feeds`, täglich 7:14.
   - Karriereseiten: `10 Fetch Career Pages`, täglich 7:16. Gelesen werden die Linkliste, nur neue Detailseiten und dort schema.org `JobPosting` oder der Seitentext.
-  - Zeigt eine Karriereseite auf ein ATS, stellt sich die Firma selbst um (GFOS → Personio).
-  - Firmen ohne Feed werden einmal unter ihrem vollen Namen bei allen vier ATS gesucht (Firma → Ashby).
-  - Personio-XML mit 404 fällt auf die Personio-HTML-Seite zurück (Firma).
-- **Startliste:** 68 Arbeitgeber aus Goldset v2, 28 davon mit geprüftem Feed. `robots.txt` geprüft; femnacare sperrt KI-Crawler und bleibt draußen.
+  - Zeigt eine Karriereseite auf ein ATS, stellt sich die Firma selbst um (Karriereseite → Personio).
+  - Firmen ohne Feed werden einmal unter ihrem vollen Namen bei allen vier ATS gesucht (so wurde eine Firma bei Ashby gefunden).
+  - Personio-XML mit 404 fällt auf die Personio-HTML-Seite zurück.
+- **Startliste:** 68 Arbeitgeber aus Goldset v2, 28 davon mit geprüftem Feed. `robots.txt` geprüft; eine Firma sperrt KI-Crawler und bleibt draußen.
 - **Neue Arbeitgeber:** `11 Find Employers`, sonntags 19:00, Claude-Websuche mit Haiku.
   - Erster Lauf: 12 Suchen, 0,22 $; 6 neue oder ergänzte Firmenseiten, jede vor der Aufnahme geprüft.
   - Die Kosten zählen in dieselbe Monatsgrenze wie die Bewertung (`model_spend_this_month`).
 - **Schwelle** der Morgenmeldung jetzt Fit 6.
 - **Messung:** `npm run recall` schreibt den Bericht nach `data/private/bench/` (privat).
-  - Stand 07.12. spät: 14 von 32. Eine Referenzstelle (Firma) steht nicht mehr in der Liste ihres Arbeitgebers und zählt nicht mit.
+  - Stand 07.12. spät: 14 von 32. Eine Referenzstelle steht nicht mehr in der Liste ihres Arbeitgebers und zählt nicht mit.
   - Ohne Startliste: 2 von 32.
   - Breite: Alerts 0/10, Karriereseiten 6/9, ATS/BA 8/14.
   - Keine geschlossene Stelle als offen empfohlen.
 - **Bewertung gegen Goldset:**
   - Bei 33 gemeinsam bewerteten Stellen liegt das Modell im Mittel 1,1 Punkte daneben, ohne Neigung (+0,2).
   - Von 17 relevanten empfiehlt es 14.
-  - Deutlich zu niedrig: GFOS (4 statt 7), Firma und Firma (je 4 statt 6).
+  - Deutlich zu niedrig: drei Stellen (einmal 4 statt 7, zweimal 4 statt 6).
 - **Bekannte Lücken:**
   - Die 10 Alert-Stellen brauchen Gmail.
-  - IU (Workday, keine lesbare Liste), Firma (Zoho, Seite lädt per JavaScript), Firma (nur auf administrator.de) und Firma (BA) erreicht das Radar noch nicht.
-  - Firma: Arbeitnow kennzeichnet die Stelle als befristet, der Anzeigentext sagt das nicht; die Regel folgt dem Label.
+  - Vier Firmen erreicht das Radar noch nicht: Workday (keine lesbare Liste), Zoho (Seite lädt per JavaScript), nur auf administrator.de, nur bei der BA.
+  - Eine Arbeitnow-Stelle: Arbeitnow kennzeichnet die Stelle als befristet, der Anzeigentext sagt das nicht; die Regel folgt dem Label.
 - **Behobene Fehler:**
   - `robots.txt`-Platzhalter wurden zu streng gelesen.
   - Jahresgehälter in Tausend („75“) wurden als 75 € gelesen.
@@ -598,6 +598,11 @@ Reihenfolge, damit die Messung nicht nachträglich an die Suche angepasst wird:
 
 - **Von dir:** Prüfbericht ansehen, Okay zum Push.
 - **Fertig, wenn:** du den Prüfbericht gesehen und das Okay zum Push gegeben hast.
+- **Stand 14.12. (Vorbereitung):**
+  - Echte Firmennamen aus PLAN.md, Code, Tests und einem Migrationskommentar entfernt; im Code stehen erfundene Namen.
+  - `.private-denylist` (privat) mit 446 Begriffen gefüllt: Arbeitgeber aus Goldset, Watchlist und Alert-Mails, dazu persönliche Begriffe. Namen, die schon als gewöhnliche Wörter in öffentlichen Dateien stehen (z. B. Personio, Celonis), sind nicht drin, weil der Scan Teilwörter findet.
+  - README mit Architekturbild, Messwerten und Grenzen; Startseite und Datenschutzerklärung für die Gmail-App in `docs/` (Entwurf).
+  - Offen: Die Git-Historie enthält die Namen noch in 7 Dateien. Vor dem Öffentlichmachen wird die Historie bereinigt (Force-Push, braucht dein Okay). Messwerte in der README nach dem Gate aktualisieren.
 
 ### Später, nur vorgemerkt
 

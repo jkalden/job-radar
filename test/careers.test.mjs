@@ -15,10 +15,10 @@ test('job links: below the list page or in a job path, same host, no files, mail
     'https://musterwerk.example.com/de/jobs/ai-automation/',
     'https://musterwerk.example.com/de/jobs/ai-engineer/',
   ]);
-  const personioLike = '<a href="/job/2716284">AI Engineer</a><a href="/about">About</a><a href="/job/2743920?lang=de">Dev</a>';
+  const personioLike = '<a href="/job/1000001">AI Engineer</a><a href="/about">About</a><a href="/job/1000002?lang=de">Dev</a>';
   assert.deepEqual(findJobLinks(personioLike, 'https://acme.jobs.personio.com/'), [
-    'https://acme.jobs.personio.com/job/2716284',
-    'https://acme.jobs.personio.com/job/2743920?lang=de',
+    'https://acme.jobs.personio.com/job/1000001',
+    'https://acme.jobs.personio.com/job/1000002?lang=de',
   ]);
   assert.deepEqual(findJobLinks('<a href="/companies/acme/170-ai-engineer">x</a><a href="/companies/other/1-y">y</a>', 'https://join.com/companies/acme'), [
     'https://join.com/companies/acme/170-ai-engineer',

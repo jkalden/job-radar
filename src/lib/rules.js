@@ -66,7 +66,7 @@ export function createRules(criteria) {
   const excludedInText = createMatcher(criteria?.exclude_text_keywords);
   // Location: a posting is rejected only when its location names a place from
   // the foreign list and nothing German or regional (see placeOf). "Germany,
-  // Spain, UK", "EMEA", "Remote (DE)" and a place we cannot place ("Neno HQ")
+  // Spain, UK", "EMEA", "Remote (DE)" and a place we cannot place ("Nirgends HQ")
   // pass; "USA", "Canada, USA" and "Hybrid London" do not. For remote postings
   // the location is usually where applicants must live.
   const foreignPlaces = createMatcher(criteria?.location_foreign_keywords);
