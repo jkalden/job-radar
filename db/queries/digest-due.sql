@@ -2,7 +2,8 @@
 -- catch-up on n8n start). Returns one row when today's digest is still to be
 -- sent: the digest time has passed and nothing is recorded for today.
 -- Returns no row otherwise, so the workflow simply ends. The hourly trigger
--- makes a failed delivery try again the next hour.
+-- makes a failed delivery try again the next hour. Within 39 minutes of an
+-- n8n start (remember-start.sql) the digest waits for the catch-up run.
 WITH local AS (
   SELECT (now() AT TIME ZONE tz.value)::date AS today,
          (now() AT TIME ZONE tz.value)::time AS time_now,
@@ -18,4 +19,7 @@ SELECT today::text AS digest_date,
 FROM local
 WHERE time_now >= digest_time
   AND NOT EXISTS (SELECT 1 FROM notifications n
-                  WHERE n.kind = 'morning_digest' AND n.period_date = today);
+                  WHERE n.kind = 'morning_digest' AND n.period_date = today)
+  AND NOT EXISTS (SELECT 1 FROM app_settings s
+                  WHERE s.key = 'instance_started_at'
+                    AND s.value::timestamptz > now() - interval '39 minutes');
