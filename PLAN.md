@@ -602,7 +602,9 @@ Reihenfolge, damit die Messung nicht nachträglich an die Suche angepasst wird:
   - Echte Firmennamen aus PLAN.md, Code, Tests und einem Migrationskommentar entfernt; im Code stehen erfundene Namen.
   - `.private-denylist` (privat) mit 446 Begriffen gefüllt: Arbeitgeber aus Goldset, Watchlist und Alert-Mails, dazu persönliche Begriffe. Namen, die schon als gewöhnliche Wörter in öffentlichen Dateien stehen (z. B. Personio, Celonis), sind nicht drin, weil der Scan Teilwörter findet.
   - README mit Architekturbild, Messwerten und Grenzen; Startseite und Datenschutzerklärung für die Gmail-App in `docs/` (Entwurf).
-  - Offen: Die Git-Historie enthält die Namen noch in 7 Dateien. Vor dem Öffentlichmachen wird die Historie bereinigt (Force-Push, braucht dein Okay). Messwerte in der README nach dem Gate aktualisieren.
+  - Git-Historie bereinigt: In alten Fassungen von 7 Dateien steht „Firma“ statt des Namens; gitleaks, eigene Regeln und Denylist über alle 32 Commits sauber. Die alte Historie liegt als Bundle in `backups/` (privat).
+  - **Deine Entscheidung 14.12.:** zwei Repos mit derselben Historie: `jkalden/job-radar-private` für dich (umbenannt, Historie per Force-Push ersetzt) und `jkalden/job-radar` öffentlich zum Vorzeigen.
+  - Offen: Messwerte in der README nach dem Gate aktualisieren; GitHub Pages aus `docs/` und Veröffentlichung der Gmail-App.
 
 ### Später, nur vorgemerkt
 
