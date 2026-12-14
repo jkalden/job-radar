@@ -1,6 +1,6 @@
 // Recognizes the same posting across portals and title variants:
-// "AI Engineer (m/w/d) – remote & deutschlandweit" at "Firma GmbH" and
-// "AI Engineer (m/w/d)" at "Firma" share one key. Rank and role words stay,
+// "AI Engineer (m/w/d) – remote & deutschlandweit" at "Musterwerk GmbH" and
+// "AI Engineer (m/w/d)" at "Musterwerk" share one key. Rank and role words stay,
 // so "Automation Engineer" and "Senior Automation Engineer" do not.
 // Pure function, no n8n globals.
 import { normalizeCompany, normalizeTitle } from './dedupe-key.js';

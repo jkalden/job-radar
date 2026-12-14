@@ -20,7 +20,7 @@ VALUES ('careers', 'Karriereseiten', 'api', 'none', NULL, false, false, true)
 ON CONFLICT (id) DO NOTHING;
 
 -- Postings of the old source 'personio' move over; their id gets the ATS in front:
--- 'Firma-gmbh:2884585' becomes 'personio:Firma-gmbh:2884585'.
+-- 'musterwerk-gmbh:1234567' becomes 'personio:musterwerk-gmbh:1234567'.
 UPDATE job_sources SET source_id = 'watchlist', source_job_id = 'personio:' || source_job_id WHERE source_id = 'personio';
 UPDATE jobs SET first_source_id = 'watchlist' WHERE first_source_id = 'personio';
 UPDATE runs SET source_id = 'watchlist' WHERE source_id = 'personio';
