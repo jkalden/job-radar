@@ -138,8 +138,12 @@ def serve(embedder: Embedder, port: int = 8000) -> None:
             # Log the request line only; texts are job data and stay out of logs.
             sys.stderr.write(f"{self.address_string()} {args[0] if args else ''}\n")
 
+    class Server(ThreadingHTTPServer):
+        # n8n sends all batches at once; the default backlog of 5 reset the rest (read ECONNRESET).
+        request_queue_size = 128
+
     print(f"embedder ready: {MODEL_NAME} on port {port}", flush=True)
-    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
+    Server(("0.0.0.0", port), Handler).serve_forever()
 
 
 if __name__ == "__main__":
