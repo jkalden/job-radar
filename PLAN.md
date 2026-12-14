@@ -604,7 +604,8 @@ Reihenfolge, damit die Messung nicht nachträglich an die Suche angepasst wird:
   - README mit Architekturbild, Messwerten und Grenzen; Startseite und Datenschutzerklärung für die Gmail-App in `docs/` (Entwurf).
   - Git-Historie bereinigt: In alten Fassungen von 7 Dateien steht „Firma“ statt des Namens; gitleaks, eigene Regeln und Denylist über alle 32 Commits sauber. Die alte Historie liegt als Bundle in `backups/` (privat).
   - **Deine Entscheidung 14.12.:** zwei Repos mit derselben Historie: `jkalden/job-radar-private` für dich (umbenannt, Historie per Force-Push ersetzt) und `jkalden/job-radar` öffentlich zum Vorzeigen.
-  - Offen: Messwerte in der README nach dem Gate aktualisieren; GitHub Pages aus `docs/` und Veröffentlichung der Gmail-App.
+  - **Fertig am 14.12.:** `jkalden/job-radar` ist öffentlich, gleicher Stand wie das private Repo, keine privaten Dateien. GitHub Pages aus `docs/`: https://jkalden.github.io/job-radar/ und https://jkalden.github.io/job-radar/privacy.html.
+  - Offen: Messwerte in der README nach dem Gate aktualisieren; Gmail-App veröffentlichen (Search Console, Branding, Veröffentlichen; von dir).
 
 ### Später, nur vorgemerkt
 
