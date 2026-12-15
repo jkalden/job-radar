@@ -125,3 +125,12 @@ test('jobs page: "Anzeige öffnen" is shown first, a closed posting says why', (
   assert.ok(html.includes('<b>Geschlossen:</b> HTTP 404'));
   assert.ok(!html.includes('value="geschlossen" checked'));
 });
+
+test('jobs page: a mark from the agent list says so, a mark by hand does not', () => {
+  const html = renderJobsPage([
+    { job_id: '1', title: 'AI Engineer', company: 'Musterwerk', url: 'https://example.com/1', result: 'treffer', fit: 8, first_seen_at: '2026-12-15T07:00:00Z', sources: ['Firmenseiten'], relevance: 'ja', relevance_source: 'agent' },
+    { job_id: '2', title: 'KI Engineer', company: 'Beispiel AG', url: 'https://example.com/2', result: 'treffer', fit: 7, first_seen_at: '2026-12-15T07:00:00Z', sources: ['Firmenseiten'], relevance: 'nein', relevance_source: 'jens' },
+  ]);
+  assert.equal((html.match(/<span class="agentmark"/g) ?? []).length, 1);
+  assert.ok(html.includes('<option value="ja" selected>relevant: ja</option>'));
+});
