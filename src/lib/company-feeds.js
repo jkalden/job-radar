@@ -131,7 +131,7 @@ const PARSERS = {
  * @param inScope   market scope filter
  * @returns { jobs, results } - jobs in scope; per company { company_id, prefix, ok, error, ids } for save_feed_results
  */
-export function readCompanyFeeds(responses, companies, inScope) {
+export function readCompanyFeeds(responses, companies, inScope, rejects = null) {
   const jobs = [];
   const results = companies.map((company, i) => {
     const response = responses[i] ?? {};
@@ -147,7 +147,7 @@ export function readCompanyFeeds(responses, companies, inScope) {
       return fail(`answer is not a ${company.ats} feed: ${error.message}`);
     }
     if (!parsed.complete) return fail(`answer is not a complete ${company.ats} feed`);
-    jobs.push(...keepInScope(parsed.items.map(({ job }) => job).filter((job) => job.title && job.url), inScope));
+    jobs.push(...keepInScope(parsed.items.map(({ job }) => job).filter((job) => job.title && job.url), inScope, rejects));
     return { company_id: company.company_id, prefix, ok: true, error: null, ids: parsed.items.map((item) => `${prefix}${item.id}`) };
   });
   return { jobs, results };

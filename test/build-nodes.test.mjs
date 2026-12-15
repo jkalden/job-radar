@@ -47,8 +47,12 @@ test('built Arbeitnow node gives the same result as the library, inside an n8n-l
     },
   });
   assert.deepEqual(requestedNodes, ['Scope config']);
-  assert.deepEqual(items, collectArbeitnow([page], scope).map((job) => ({ json: job })));
-  assert.equal(items.length, 4);
+  // The postings outside the scope come last, in one extra item for store_posting.
+  const rejects = items.at(-1).json.scope_rejects;
+  assert.deepEqual(items.slice(0, -1), collectArbeitnow([page], scope).map((job) => ({ json: job })));
+  assert.equal(items.length - 1, 4);
+  assert.ok(rejects.length > 0);
+  assert.ok(rejects.every((r) => r.source === 'arbeitnow' && r.source_job_id && r.title && r.reason));
 
   // Postings arrive, none is in scope: fail loudly instead of ending silently.
   const nothingMatches = { title_keywords: ['no-such-word'], text_keywords: [], exclude_title_keywords: [] };
