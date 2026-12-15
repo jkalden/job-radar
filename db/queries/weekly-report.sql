@@ -25,5 +25,15 @@ SELECT
   (SELECT COALESCE(json_agg(src.name ORDER BY src.name), '[]')
    FROM sources src
    WHERE src.gone_signal = 'none'
-     AND EXISTS (SELECT 1 FROM market_postings p WHERE p.source_id = src.id AND p.week_start = w.start)) AS unmeasured_sources
+     AND EXISTS (SELECT 1 FROM market_postings p WHERE p.source_id = src.id AND p.week_start = w.start)) AS unmeasured_sources,
+  -- What the market scope dropped in this week (2026-12-15): count by reason and 20 titles at random.
+  (SELECT json_build_object(
+            'count', (SELECT count(*) FROM scope_rejects r WHERE r.first_seen_at >= w.start AND r.first_seen_at < w.start + 7),
+            'reasons', (SELECT COALESCE(json_agg(x ORDER BY x.n DESC), '[]') FROM (
+                          SELECT reason, count(*) AS n FROM scope_rejects r
+                          WHERE r.first_seen_at >= w.start AND r.first_seen_at < w.start + 7 GROUP BY reason) x),
+            'sample', (SELECT COALESCE(json_agg(x.title), '[]') FROM (
+                          SELECT title FROM scope_rejects r
+                          WHERE r.first_seen_at >= w.start AND r.first_seen_at < w.start + 7
+                          ORDER BY md5(r.source_id || r.source_job_id) LIMIT 20) x))) AS scope_rejects
 FROM week w, settings s;
