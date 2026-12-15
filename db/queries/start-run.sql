@@ -5,6 +5,9 @@
 -- A run of the same source that is still "running" after an hour never
 -- finished (n8n stopped, or the workflow ended without "Finish run").
 -- It is closed as failed first, so no run stays "running" forever.
+-- days_since_success: whole days since the last successful run of this source
+-- (1 when it ran yesterday, null when never); fetches use it to reach further
+-- back after the computer was off (2026-12-15).
 WITH stale AS (
   UPDATE runs
   SET status = 'failed',
@@ -15,4 +18,6 @@ WITH stale AS (
     AND started_at < now() - interval '1 hour'
 )
 INSERT INTO runs (source_id, n8n_execution_id) VALUES ($1, $2)
-RETURNING id AS run_id, started_at;
+RETURNING id AS run_id, started_at,
+  (SELECT ceil(extract(epoch FROM now() - max(r.started_at)) / 86400)::integer
+   FROM runs r WHERE r.source_id = $1 AND r.status = 'success') AS days_since_success;
