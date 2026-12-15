@@ -36,11 +36,17 @@ const STATUS_LABEL = Object.fromEntries(APPLICATION_STATUSES);
 const PAGE_ORIGIN = /^(null|http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?)$/;
 const TOKEN = /^[0-9a-f]{64}$/;
 
+// The candidate's verdict for the weekly precision (2026-12-15); 'offen' clears it.
+export const RELEVANCE = [['offen', 'relevant?'], ['ja', 'relevant: ja'], ['nein', 'relevant: nein']];
+const RELEVANCE_LABEL = Object.fromEntries(RELEVANCE);
+
 /**
  * Checks a request of the status webhook (POST /webhook/stellen/status).
  * Whether body.token is the stored secret is checked by the save query.
+ * A request sets either the application status or the relevance verdict;
+ * the other one is '-', which the save query leaves as it is.
  * @param request the item of n8n's Webhook node: { headers, body }
- * @returns { ok: true, job_id, status, token } or { ok: false, code, error }
+ * @returns { ok: true, job_id, status, relevant, token } or { ok: false, code, error }
  */
 export function checkStatusRequest(request) {
   const origin = String(request?.headers?.origin ?? '');
@@ -48,9 +54,13 @@ export function checkStatusRequest(request) {
   const body = request?.body && typeof request.body === 'object' ? request.body : {};
   const id = String(body.job_id ?? '');
   if (!/^[1-9]\d{0,14}$/.test(id)) return { ok: false, code: 400, error: 'Ungültige Stellen-ID.' };
-  if (typeof body.status !== 'string' || !STATUS_LABEL[body.status]) return { ok: false, code: 400, error: 'Unbekannter Status.' };
+  const hasStatus = body.status !== undefined;
+  const hasRelevance = body.relevant !== undefined;
+  if (hasStatus === hasRelevance) return { ok: false, code: 400, error: 'Unbekannter Status.' };
+  if (hasStatus && (typeof body.status !== 'string' || !STATUS_LABEL[body.status])) return { ok: false, code: 400, error: 'Unbekannter Status.' };
+  if (hasRelevance && (typeof body.relevant !== 'string' || !RELEVANCE_LABEL[body.relevant])) return { ok: false, code: 400, error: 'Unbekannte Bewertung.' };
   if (typeof body.token !== 'string' || !TOKEN.test(body.token)) return { ok: false, code: 403, error: 'Nur von der Stellenliste selbst.' };
-  return { ok: true, job_id: id, status: body.status, token: body.token };
+  return { ok: true, job_id: id, status: hasStatus ? body.status : '-', relevant: hasRelevance ? body.relevant : '-', token: body.token };
 }
 
 /** The answer of the status webhook after "Save status" ran ({ token_ok, updated }). */
@@ -58,7 +68,7 @@ export function statusAnswer(check, { token_ok: tokenOk, updated } = {}) {
   if (!check.ok) return { code: check.code, body: { ok: false, error: check.error } };
   if (tokenOk !== true) return { code: 403, body: { ok: false, error: 'Nur von der Stellenliste selbst.' } };
   if (!(Number(updated) > 0)) return { code: 404, body: { ok: false, error: 'Stelle nicht gefunden.' } };
-  return { code: 200, body: { ok: true, job_id: Number(check.job_id), status: check.status, updated: Number(updated) } };
+  return { code: 200, body: { ok: true, job_id: Number(check.job_id), status: check.status, relevant: check.relevant, updated: Number(updated) } };
 }
 
 function list(value) {
@@ -84,6 +94,11 @@ function deadlineLabel(value) {
 function statusSelect(jobId, status) {
   const options = APPLICATION_STATUSES.map(([key, label]) => `<option value="${key}"${key === status ? ' selected' : ''}>${label}</option>`).join('');
   return `<select class="status" data-job="${Number(jobId)}" data-v="${status}" aria-label="Bewerbungsstatus">${options}</select>`;
+}
+
+function relevanceSelect(jobId, relevance) {
+  const options = RELEVANCE.map(([key, label]) => `<option value="${key}"${key === relevance ? ' selected' : ''}>${label}</option>`).join('');
+  return `<select class="rel" data-job="${Number(jobId)}" data-v="${relevance}" aria-label="Relevant für dich?">${options}</select>`;
 }
 
 function row(job, timeZone) {
@@ -116,7 +131,7 @@ function row(job, timeZone) {
 <td><div class="title">${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${title}</a>` : title}${badges}</div>
 <div class="meta">${escapeHtml(job.company)}${job.location ? ` · ${escapeHtml(job.location)}` : ''}</div>
 <details><summary>Begründung</summary>${lines || '<p>keine</p>'}</details></td>
-<td class="st">${statusSelect(job.job_id, status)}</td>
+<td class="st">${statusSelect(job.job_id, status)}${relevanceSelect(job.job_id, RELEVANCE_LABEL[job.relevance] ? job.relevance : 'offen')}</td>
 <td class="src">${escapeHtml(sources.join(', '))}</td>
 <td class="day">${deadline ? `<span class="${job.deadline_passed ? 'late' : ''}">${deadline}</span>` : '–'}</td>
 <td class="day">${day(job.first_seen_at, timeZone)}</td>
@@ -168,6 +183,7 @@ td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .badge.gone{color:#b3261e;border-color:#b3261e}
 .st select{font:inherit;font-size:13px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .st select:not([data-v=offen]){border-color:var(--ink);font-weight:600}
+.st select.rel{display:block;margin-top:4px}
 .st .err{display:block;color:#b3261e;font-size:12px}
 .late{color:#b3261e;text-decoration:line-through}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
@@ -214,14 +230,15 @@ const apply=()=>{
 };
 document.querySelector('.filters').addEventListener('input',apply);
 document.querySelector('tbody').addEventListener('change',async(event)=>{
-  const sel=event.target.closest('select.status');if(!sel)return;
-  const tr=sel.closest('tr');const before=tr.dataset.status;
+  const sel=event.target.closest('select.status,select.rel');if(!sel)return;
+  const isRel=sel.classList.contains('rel');
+  const tr=sel.closest('tr');const before=isRel?sel.dataset.v:tr.dataset.status;
   sel.parentElement.querySelector('.err')?.remove();sel.disabled=true;
   try{
-    const res=await fetch('/webhook/stellen/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:Number(sel.dataset.job),status:sel.value,token:'${token}'})});
+    const res=await fetch('/webhook/stellen/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(isRel?{job_id:Number(sel.dataset.job),relevant:sel.value,token:'${token}'}:{job_id:Number(sel.dataset.job),status:sel.value,token:'${token}'})});
     const answer=await res.json().catch(()=>({}));
     if(!res.ok||!answer.ok)throw new Error(answer.error||('Fehler '+res.status));
-    tr.dataset.status=sel.value;sel.dataset.v=sel.value;
+    if(!isRel)tr.dataset.status=sel.value;sel.dataset.v=sel.value;
   }catch(error){
     sel.value=before;
     const note=document.createElement('span');note.className='err';note.textContent='Nicht gespeichert: '+error.message;sel.after(note);

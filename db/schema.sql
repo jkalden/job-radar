@@ -578,10 +578,13 @@ CREATE TABLE public.jobs (
     posting_key text,
     application_status text,
     application_status_at timestamp with time zone,
+    relevance text,
+    relevance_at timestamp with time zone,
     CONSTRAINT jobs_application_status_at_check CHECK (((application_status IS NULL) = (application_status_at IS NULL))),
     CONSTRAINT jobs_application_status_check CHECK ((application_status = ANY (ARRAY['beworben'::text, 'gespraech'::text, 'angebot'::text, 'absage'::text, 'kein_interesse'::text]))),
     CONSTRAINT jobs_check CHECK ((last_seen_at >= first_seen_at)),
     CONSTRAINT jobs_employment_type_check CHECK ((employment_type = ANY (ARRAY['permanent'::text, 'fixed_term'::text, 'freelance'::text, 'internship'::text, 'working_student'::text, 'other'::text, 'unknown'::text]))),
+    CONSTRAINT jobs_relevance_check CHECK ((relevance = ANY (ARRAY['ja'::text, 'nein'::text]))),
     CONSTRAINT jobs_remote_model_check CHECK ((remote_model = ANY (ARRAY['remote'::text, 'hybrid'::text, 'onsite'::text, 'unknown'::text]))),
     CONSTRAINT jobs_salary_period_check CHECK ((salary_period = ANY (ARRAY['year'::text, 'month'::text, 'hour'::text])))
 );
@@ -1324,4 +1327,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261209160000'),
     ('20261210100000'),
     ('20261215100000'),
-    ('20261215110000');
+    ('20261215110000'),
+    ('20261215120000');

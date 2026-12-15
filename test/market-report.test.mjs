@@ -70,3 +70,16 @@ test('weekly report: what the market scope dropped, with reasons and a sample', 
   assert.ok(text.includes('<b>Vom Marktausschnitt verworfen:</b> 1.234 (kein Stichwort des Marktausschnitts 1.200 · Industrieautomatisierung 34)'));
   assert.ok(text.includes('Stichprobe: Buchhalter (m/w/d) · SPS-Programmierer &lt;b&gt;'));
 });
+
+test('weekly report: the last measurement with gate, agent list and precision', () => {
+  const text = formatWeeklyReport({
+    iso_week: 51, period_label: 'x', this_week: { new_jobs: 1 }, trend: [], sources: [], skills: [], lifetimes: [], unmeasured_sources: [],
+    measurement: { updated: '15.12.', gold: { hits: 18, total: 33, target: 24 }, agent: { hits: 22, total: 51 },
+      precision: { top_total: 20, top_marked: 20, top_relevant: 15, review_marked: 29, review_relevant: 7 } },
+  });
+  assert.ok(text.includes('<b>Messung</b> (Stand 15.12.)'));
+  assert.ok(text.includes('• Goldset: 18 von 33 (Gate 24)'));
+  assert.ok(text.includes('• Agentenliste (Passung ≥ 6): 22 von 51 als Treffer oder Prüffall'));
+  assert.ok(text.includes('• Top 20: 15 von 20 markierten relevant (75 %), Ziel ≥ 50 %'));
+  assert.ok(text.includes('• Prüffälle: 7 von 29 markierten relevant (24 %)'));
+});
