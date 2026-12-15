@@ -5,15 +5,20 @@
 // 1. Recall against the goldset gate (npm run recall: at least 24 of 33).
 // 2. Recall against the agent job list in data/private/agent_ref.csv
 //    (firma;titel;url;passung): how many with passung >= 6 the radar has as
-//    Treffer or Prüffall. Target: all of them.
-// 3. Precision from the candidate's verdicts on the job list ("relevant ja/nein"):
-//    top 20 Treffer/Prüffälle of the last 7 days by fit, and all Prüffälle.
+//    Treffer or Prüffall. Only postings that are still open count: those also
+//    in data/private/agent_offen.csv (same format, after every agent run).
+//    Without that file the number covers the whole list and says so.
+// 3. Precision from the relevance marks (npm run relevance; the job list):
+//    top 20 open Treffer/Prüffälle of the last 7 days by fit, and all open
+//    Prüffälle, each with the share marked by the agent list, by hand, and
+//    still open; more than 20 % open makes the number provisional.
 // The report holds real postings and goes to data/private/bench/. The numbers
-// are stored in app_settings (last_measurement), where the weekly report reads them.
+// go to measurement_history (one row per day) and app_settings
+// (last_measurement, with the last 8 days), where the weekly report reads them.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { compareWithAgent } from './lib/agent-compare.mjs';
-import { splitCsvLine } from './lib/csv.mjs';
+import { createRefMatcher, csvRecords, precisionOf } from './lib/relevance.mjs';
 import { radarJobs, recommendedBy } from './lib/radar-jobs.mjs';
 import { radarExecute, radarQuery } from './lib/stack.mjs';
 import { createScopeFilter } from '../src/lib/scope.js';
@@ -32,52 +37,64 @@ const gate = /gesamt: \*\*(\d+) von (\d+)\*\*/.exec(recall);
 if (gate) summary.gold = { hits: Number(gate[1]), total: Number(gate[2]), target: 24 };
 lines.push('## Goldset', '', recall.trim(), '');
 
-// 2. Agent job list.
+// 2. Agent job list, only postings that are still open.
 const refFile = 'data/private/agent_ref.csv';
+const openFile = 'data/private/agent_offen.csv';
+const COLUMNS = ['firma', 'titel', 'url', 'passung'];
 if (existsSync(refFile)) {
-  const rows = readFileSync(refFile, 'utf8').replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim());
-  const header = splitCsvLine(rows[0], ';').map((h) => h.trim().toLowerCase());
-  const col = (name) => header.indexOf(name);
-  if (['firma', 'titel', 'url', 'passung'].some((name) => col(name) < 0)) throw new Error(`${refFile}: expected the columns firma;titel;url;passung`);
-  const entries = rows.slice(1).map((l) => splitCsvLine(l, ';')).map((c) => ({
-    company: c[col('firma')] ?? '', title: c[col('titel')] ?? '', url: c[col('url')] ?? '', fit: Number(String(c[col('passung')] ?? '').replace(',', '.')),
-  })).filter((e) => e.fit >= 6);
+  let refs = csvRecords(readFileSync(refFile, 'utf8'), COLUMNS)
+    .filter((r) => Number(String(r.passung).replace(',', '.')) >= 6);
+  const all = refs.length;
+  const onlyOpen = existsSync(openFile);
+  if (onlyOpen) {
+    const isOpen = createRefMatcher(csvRecords(readFileSync(openFile, 'utf8'), COLUMNS));
+    refs = refs.filter((r) => isOpen({ company: r.firma, title: r.titel, urls: [r.url] }));
+  }
+  const entries = refs.map((r) => ({ company: r.firma, title: r.titel, url: r.url, fit: Number(String(r.passung).replace(',', '.')) }));
   const result = compareWithAgent(entries, radarJobs(), scope);
   const hits = result.rows.filter((r) => recommended(r.job));
-  summary.agent = { hits: hits.length, total: entries.length };
-  lines.push('## Agentenliste (Passung ≥ 6)', '', `- als Treffer oder Prüffall: **${hits.length} von ${entries.length}**`, '',
+  summary.agent = { hits: hits.length, total: entries.length, only_open: onlyOpen, listed: all };
+  const basis = onlyOpen ? `nur noch offene Stellen (${entries.length} von ${all} laut ${openFile})` : `alle Stellen der Liste: ${openFile} fehlt, geschlossene zählen mit`;
+  lines.push('## Agentenliste (Passung ≥ 6)', '', `- als Treffer oder Prüffall: **${hits.length} von ${entries.length}**; gezählt: ${basis}`, '',
     '| Firma | Titel | Radar |', '|---|---|---|',
     ...result.rows.map((r) => `| ${r.entry.company} | ${r.entry.title.replace(/\|/g, '/')} | ${r.job ? (recommended(r.job) ? `empfohlen (Fit ${r.job.fit})` : `bekannt: ${r.job.result ?? r.job.outcome}${r.job.fit ? `, Fit ${r.job.fit}` : ''}`) : `fehlt (${r.reason})`} |`), '');
 } else {
   lines.push(`## Agentenliste`, '', `- ${refFile} fehlt: übersprungen.`, '');
 }
 
-// 3. Precision from the verdicts on the job list.
-const [precision] = radarQuery(`
-  WITH postings AS (
-    SELECT DISTINCT ON (COALESCE(j.posting_key, j.id::text)) j.relevance, e.result, e.fit, j.first_seen_at
-    FROM jobs j JOIN evaluations e ON e.job_id = j.id
-    WHERE e.outcome = 'model_scored' AND e.result IN ('treffer', 'prueffall') AND e.closed_at IS NULL
-    ORDER BY COALESCE(j.posting_key, j.id::text), e.fit DESC
-  ), top AS (
-    SELECT * FROM postings WHERE first_seen_at > now() - interval '7 days' ORDER BY fit DESC, first_seen_at DESC LIMIT 20
-  )
-  SELECT (SELECT count(*) FROM top)::integer AS top_total,
-         (SELECT count(*) FROM top WHERE relevance IS NOT NULL)::integer AS top_marked,
-         (SELECT count(*) FROM top WHERE relevance = 'ja')::integer AS top_relevant,
-         (SELECT count(*) FROM postings WHERE result = 'prueffall' AND relevance IS NOT NULL)::integer AS review_marked,
-         (SELECT count(*) FROM postings WHERE result = 'prueffall' AND relevance = 'ja')::integer AS review_relevant`);
-summary.precision = precision;
-const pct = (a, b) => (b > 0 ? `${Math.round((100 * a) / b)} %` : 'noch nichts markiert');
-lines.push('## Präzision (deine Markierungen in der Stellenliste)', '',
-  `- Top 20 der letzten 7 Tage: ${precision.top_relevant} von ${precision.top_marked} markierten relevant (${pct(precision.top_relevant, precision.top_marked)}; Ziel ≥ 50 %), ${precision.top_total - precision.top_marked} noch nicht markiert`,
-  `- alle Prüffälle: ${precision.review_relevant} von ${precision.review_marked} markierten relevant (${pct(precision.review_relevant, precision.review_marked)})`, '');
+// 3. Precision from the relevance marks: open Treffer and Prüffälle, one row per posting.
+const postings = radarQuery(`
+  SELECT DISTINCT ON (COALESCE(j.posting_key, j.id::text))
+         e.result, e.fit, j.first_seen_at > now() - interval '7 days' AS recent,
+         (SELECT x.relevance FROM jobs x WHERE COALESCE(x.posting_key, x.id::text) = COALESCE(j.posting_key, j.id::text)
+            AND x.relevance IS NOT NULL ORDER BY x.relevance_at DESC LIMIT 1) AS relevance,
+         (SELECT x.relevance_source FROM jobs x WHERE COALESCE(x.posting_key, x.id::text) = COALESCE(j.posting_key, j.id::text)
+            AND x.relevance IS NOT NULL ORDER BY x.relevance_at DESC LIMIT 1) AS source,
+         j.first_seen_at
+  FROM jobs j JOIN evaluations e ON e.job_id = j.id
+  WHERE e.outcome = 'model_scored' AND e.result IN ('treffer', 'prueffall') AND e.closed_at IS NULL AND j.gone_at IS NULL
+  ORDER BY COALESCE(j.posting_key, j.id::text), e.fit DESC, j.id`);
+const top = postings.filter((p) => p.recent).sort((x, y) => y.fit - x.fit || String(y.first_seen_at).localeCompare(String(x.first_seen_at))).slice(0, 20);
+summary.precision = { top: precisionOf(top), review: precisionOf(postings.filter((p) => p.result === 'prueffall')) };
+const describe = (p) => p.precision == null
+  ? `noch nichts markiert (${p.total} Stellen)`
+  : `${p.relevant} von ${p.marked} relevant (${Math.round(100 * p.precision)} %)${p.provisional ? ', vorläufig' : ''}; markiert: ${p.agent} aus der Agentenliste, ${p.jens} von dir, ${p.open} offen`;
+lines.push('## Präzision', '',
+  `- Top 20 der letzten 7 Tage: ${describe(summary.precision.top)} (Ziel ≥ 50 %)`,
+  `- alle Prüffälle: ${describe(summary.precision.review)}`,
+  '- Vorläufig heißt: mehr als 20 % der Stellen sind noch nicht markiert (npm run relevance -- prefill, dann die Datei zu_bewerten_*.csv).', '');
+
+// 4. History: one row per day; the weekly report shows the last 8.
+const json = (value) => JSON.stringify(value).replaceAll("'", "''");
+radarExecute(`INSERT INTO measurement_history (measured_on, measurement, updated_at) VALUES ('${date}', '${json(summary)}'::jsonb, now())
+  ON CONFLICT (measured_on) DO UPDATE SET measurement = EXCLUDED.measurement, updated_at = EXCLUDED.updated_at;`);
+summary.history = radarQuery(`SELECT to_char(measured_on, 'DD.MM.') AS day, measurement FROM measurement_history ORDER BY measured_on DESC LIMIT 8`).reverse()
+  .map(({ day, measurement: m }) => ({ day, gold: m.gold ?? null, agent: m.agent ?? null, top: m.precision?.top?.precision ?? null, review: m.precision?.review?.precision ?? null }));
 
 mkdirSync('data/private/bench', { recursive: true });
 const out = `data/private/bench/measure-${date}.md`;
 writeFileSync(out, `${lines.join('\n')}\n`);
-const value = JSON.stringify(summary).replaceAll("'", "''");
-radarExecute(`INSERT INTO app_settings (key, value, updated_at) VALUES ('last_measurement', '${value}', now())
+radarExecute(`INSERT INTO app_settings (key, value, updated_at) VALUES ('last_measurement', '${json(summary)}', now())
   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at;`);
 console.log(JSON.stringify(summary));
 console.log(`report: ${out}`);

@@ -79,15 +79,22 @@ export function formatWeeklyReport(data) {
   // The weekly measurement (npm run measure, 2026-12-15).
   const m = data.measurement;
   if (m) {
-    const pct = (a, b) => (Number(b) > 0 ? ` (${Math.round((100 * Number(a)) / Number(b))} %)` : '');
+    const percent = (v) => (v == null ? '–' : `${Math.round(Number(v) * 100)} %`);
+    const precisionLine = (label, x, goal) => {
+      if (!x || x.precision == null) return `• ${label}: noch nichts markiert`;
+      return `• ${label}: ${formatCount(x.relevant)} von ${formatCount(x.marked)} relevant (${percent(x.precision)}${x.provisional ? ', vorläufig' : ''})${goal}; markiert: ${formatCount(x.agent)} Agentenliste, ${formatCount(x.jens)} du, ${formatCount(x.open)} offen`;
+    };
     lines.push('', `<b>Messung</b> (Stand ${escapeHtml(String(m.updated ?? m.date ?? ''))})`);
     if (m.gold) lines.push(`• Goldset: ${formatCount(m.gold.hits)} von ${formatCount(m.gold.total)} (Gate ${formatCount(m.gold.target)})${Number(m.gold.hits) >= Number(m.gold.target) ? ' ✅' : ''}`);
-    if (m.agent) lines.push(`• Agentenliste (Passung ≥ 6): ${formatCount(m.agent.hits)} von ${formatCount(m.agent.total)} als Treffer oder Prüffall`);
-    const p = m.precision;
-    if (p) {
-      lines.push(`• Top 20: ${formatCount(p.top_relevant)} von ${formatCount(p.top_marked)} markierten relevant${pct(p.top_relevant, p.top_marked)}, Ziel ≥ 50 %`);
-      lines.push(`• Prüffälle: ${formatCount(p.review_relevant)} von ${formatCount(p.review_marked)} markierten relevant${pct(p.review_relevant, p.review_marked)}`);
-      if (Number(p.top_total) > Number(p.top_marked)) lines.push(`  ${formatCount(Number(p.top_total) - Number(p.top_marked))} der Top 20 sind noch nicht markiert: in der Stellenliste „relevant: ja/nein“ setzen.`);
+    if (m.agent) lines.push(`• Agentenliste (Passung ≥ 6): ${formatCount(m.agent.hits)} von ${formatCount(m.agent.total)} als Treffer oder Prüffall${m.agent.only_open ? ', nur offene Stellen' : ', alle Stellen (Liste der offenen fehlt)'}`);
+    if (m.precision) {
+      lines.push(precisionLine('Top 20', m.precision.top, ', Ziel ≥ 50 %'));
+      lines.push(precisionLine('Prüffälle', m.precision.review, ''));
+      if (m.precision.top?.provisional || m.precision.review?.provisional) lines.push('  Vorläufig: mehr als 20 % noch nicht markiert. In der Stellenliste „relevant: ja/nein“ setzen.');
+    }
+    const history = Array.isArray(m.history) ? m.history : [];
+    if (history.length > 1) {
+      lines.push(`Verlauf: ${history.map((h) => `${escapeHtml(String(h.day))} Gold ${h.gold ? `${formatCount(h.gold.hits)}/${formatCount(h.gold.total)}` : '–'}, Agent ${h.agent ? `${formatCount(h.agent.hits)}/${formatCount(h.agent.total)}` : '–'}, Top 20 ${percent(h.top)}`).join(' · ')}`);
     }
   }
   // What the market scope dropped: to spot a keyword that is missing (2026-12-15).

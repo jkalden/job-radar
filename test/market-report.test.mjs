@@ -71,15 +71,22 @@ test('weekly report: what the market scope dropped, with reasons and a sample', 
   assert.ok(text.includes('Stichprobe: Buchhalter (m/w/d) · SPS-Programmierer &lt;b&gt;'));
 });
 
-test('weekly report: the last measurement with gate, agent list and precision', () => {
-  const text = formatWeeklyReport({
-    iso_week: 51, period_label: 'x', this_week: { new_jobs: 1 }, trend: [], sources: [], skills: [], lifetimes: [], unmeasured_sources: [],
-    measurement: { updated: '15.12.', gold: { hits: 18, total: 33, target: 24 }, agent: { hits: 22, total: 51 },
-      precision: { top_total: 20, top_marked: 20, top_relevant: 15, review_marked: 29, review_relevant: 7 } },
-  });
+test('weekly report: the last measurement with gate, agent list, precision shares and history', () => {
+  const base = { iso_week: 51, period_label: 'x', this_week: { new_jobs: 1 }, trend: [], sources: [], skills: [], lifetimes: [], unmeasured_sources: [] };
+  const text = formatWeeklyReport({ ...base,
+    measurement: { updated: '15.12.', gold: { hits: 18, total: 33, target: 24 }, agent: { hits: 22, total: 51, only_open: true },
+      precision: {
+        top: { total: 20, marked: 20, relevant: 15, agent: 12, jens: 8, open: 0, precision: 0.75, provisional: false },
+        review: { total: 29, marked: 20, relevant: 5, agent: 20, jens: 0, open: 9, precision: 0.25, provisional: true },
+      },
+      history: [{ day: '08.12.', gold: { hits: 17, total: 32 }, agent: null, top: null }, { day: '15.12.', gold: { hits: 18, total: 33 }, agent: { hits: 22, total: 51 }, top: 0.75 }] } });
   assert.ok(text.includes('<b>Messung</b> (Stand 15.12.)'));
   assert.ok(text.includes('• Goldset: 18 von 33 (Gate 24)'));
-  assert.ok(text.includes('• Agentenliste (Passung ≥ 6): 22 von 51 als Treffer oder Prüffall'));
-  assert.ok(text.includes('• Top 20: 15 von 20 markierten relevant (75 %), Ziel ≥ 50 %'));
-  assert.ok(text.includes('• Prüffälle: 7 von 29 markierten relevant (24 %)'));
+  assert.ok(text.includes('• Agentenliste (Passung ≥ 6): 22 von 51 als Treffer oder Prüffall, nur offene Stellen'));
+  assert.ok(text.includes('• Top 20: 15 von 20 relevant (75 %), Ziel ≥ 50 %; markiert: 12 Agentenliste, 8 du, 0 offen'));
+  assert.ok(text.includes('• Prüffälle: 5 von 20 relevant (25 %, vorläufig); markiert: 20 Agentenliste, 0 du, 9 offen'));
+  assert.ok(text.includes('Vorläufig: mehr als 20 % noch nicht markiert'));
+  assert.ok(text.includes('Verlauf: 08.12. Gold 17/32, Agent –, Top 20 – · 15.12. Gold 18/33, Agent 22/51, Top 20 75 %'));
+  const none = formatWeeklyReport({ ...base, measurement: { precision: { top: { precision: null }, review: null } } });
+  assert.ok(none.includes('• Top 20: noch nichts markiert'));
 });

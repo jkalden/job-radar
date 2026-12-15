@@ -580,11 +580,14 @@ CREATE TABLE public.jobs (
     application_status_at timestamp with time zone,
     relevance text,
     relevance_at timestamp with time zone,
+    relevance_source text,
     CONSTRAINT jobs_application_status_at_check CHECK (((application_status IS NULL) = (application_status_at IS NULL))),
     CONSTRAINT jobs_application_status_check CHECK ((application_status = ANY (ARRAY['beworben'::text, 'gespraech'::text, 'angebot'::text, 'absage'::text, 'kein_interesse'::text]))),
     CONSTRAINT jobs_check CHECK ((last_seen_at >= first_seen_at)),
     CONSTRAINT jobs_employment_type_check CHECK ((employment_type = ANY (ARRAY['permanent'::text, 'fixed_term'::text, 'freelance'::text, 'internship'::text, 'working_student'::text, 'other'::text, 'unknown'::text]))),
     CONSTRAINT jobs_relevance_check CHECK ((relevance = ANY (ARRAY['ja'::text, 'nein'::text]))),
+    CONSTRAINT jobs_relevance_source_check CHECK ((relevance_source = ANY (ARRAY['agent'::text, 'jens'::text]))),
+    CONSTRAINT jobs_relevance_source_check2 CHECK (((relevance IS NULL) = (relevance_source IS NULL))),
     CONSTRAINT jobs_remote_model_check CHECK ((remote_model = ANY (ARRAY['remote'::text, 'hybrid'::text, 'onsite'::text, 'unknown'::text]))),
     CONSTRAINT jobs_salary_period_check CHECK ((salary_period = ANY (ARRAY['year'::text, 'month'::text, 'hour'::text])))
 );
@@ -810,6 +813,17 @@ CREATE VIEW public.market_weekly_sources AS
     round(avg(((remote_model = 'remote'::text))::integer), 3) AS remote_share
    FROM public.market_postings
   GROUP BY week_start, source_id, source_name;
+
+
+--
+-- Name: measurement_history; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.measurement_history (
+    measured_on date NOT NULL,
+    measurement jsonb NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
 
 
 --
@@ -1054,6 +1068,14 @@ ALTER TABLE ONLY public.jobs
 
 ALTER TABLE ONLY public.mail_messages
     ADD CONSTRAINT mail_messages_pkey PRIMARY KEY (message_id);
+
+
+--
+-- Name: measurement_history measurement_history_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.measurement_history
+    ADD CONSTRAINT measurement_history_pkey PRIMARY KEY (measured_on);
 
 
 --
@@ -1328,4 +1350,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261210100000'),
     ('20261215100000'),
     ('20261215110000'),
-    ('20261215120000');
+    ('20261215120000'),
+    ('20261215130000');
