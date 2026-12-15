@@ -87,6 +87,7 @@ test('watchlist: a link to a mailbox (StepStone alert postings) is never a caree
   const { watchlistEntry, watchlistRows } = await import('../src/lib/watchlist.js');
   assert.equal(watchlistEntry('https://mail.google.com/mail/#all/1a2b3c'), null);
   assert.equal(watchlistEntry('https://accounts.google.com/v3/signin/identifier'), null);
+  for (const board of ['https://workeer.de/en/jobs/1', 'https://www.hays.de/jobsuche/x', 'https://dailyremote.com/remote-job/x', 'https://startupjobs.htgf.de/companies/x/jobs/1']) assert.equal(watchlistEntry(board), null, board);
   assert.deepEqual(watchlistRows([{ company: 'Musterwerk GmbH', url: 'https://mail.google.com/mail/#all/1a2b3c' }], 'found').map((r) => r.feed_url), [null]);
   assert.deepEqual(watchlistRows([{ company: '12345 Musterstadt', url: '' }], 'found'), []);
 });
