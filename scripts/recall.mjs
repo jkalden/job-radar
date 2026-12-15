@@ -4,8 +4,7 @@
 //   npm run recall -- data/private/goldset_v3.json
 //
 // A reference job (referenz_0712) counts as found when the radar knows it and
-// the morning digest would show it: scored at the fit threshold or above, no
-// hard exclusion. Two numbers:
+// the morning digest would show it: a Treffer or Prüffall that is still open. Two numbers:
 //   overall      what you get day to day
 //   discovered   without jobs the radar only knows through employers taken
 //                over from the goldset: the fair comparison with the agent runs
@@ -18,6 +17,7 @@ import { compareWithAgent } from './lib/agent-compare.mjs';
 import { normalizeCompany } from '../src/lib/dedupe-key.js';
 import { createScopeFilter } from '../src/lib/scope.js';
 import { DEFAULT_FIT_THRESHOLD } from '../src/lib/scoring-schema.js';
+import { radarJobs, recommendedBy } from './lib/radar-jobs.mjs';
 import { radarQuery } from './lib/stack.mjs';
 
 const file = process.argv[2] ?? 'data/private/goldset_v2.json';
@@ -25,21 +25,7 @@ const threshold = JSON.parse(readFileSync('config/criteria.json', 'utf8')).fit_t
 const gold = JSON.parse(readFileSync(file, 'utf8')).stellen;
 const scope = createScopeFilter(JSON.parse(readFileSync('config/scope.json', 'utf8')));
 
-// Every job with its sources; `seed_only`: the radar knows it only through
-// watchlist companies that came from the goldset.
-const jobs = radarQuery(`
-  SELECT j.id AS job_id, j.title, j.company, j.gone_at IS NOT NULL AS gone,
-         array_agg(DISTINCT js.url) || array_agg(DISTINCT j.url) AS urls,
-         array_agg(DISTINCT js.source_id) AS sources,
-         e.outcome, e.rule_reasons, e.fit, e.exclusions,
-         bool_and(js.source_id = 'watchlist' AND COALESCE(c.origin, 'seed') = 'seed') AS seed_only
-  FROM jobs j
-  JOIN job_sources js ON js.job_id = j.id
-  LEFT JOIN companies c ON js.source_id = 'watchlist' AND (
-         (split_part(js.source_job_id, ':', 1) = 'careers' AND c.id::text = split_part(js.source_job_id, ':', 2))
-      OR (split_part(js.source_job_id, ':', 1) <> 'careers' AND c.ats = split_part(js.source_job_id, ':', 1) AND c.ats_slug = split_part(js.source_job_id, ':', 2)))
-  LEFT JOIN evaluations e ON e.job_id = j.id
-  GROUP BY j.id, e.outcome, e.rule_reasons, e.fit, e.exclusions`);
+const jobs = radarJobs();
 
 // Employers whose own job list the radar read successfully: a reference job
 // missing there is no longer open by the employer's list (detail pages can
@@ -51,7 +37,7 @@ const watched = new Set(radarQuery(`
     AND EXISTS (SELECT 1 FROM job_sources js WHERE js.source_id = 'watchlist'
                 AND (js.source_job_id LIKE 'careers:' || c.id || ':%' OR js.source_job_id LIKE c.ats || ':' || c.ats_slug || ':%'))`).map((c) => c.name_key));
 const entry = (s) => ({ title: s.titel, company: s.firma.replace(/\s*\([^)]*\)\s*/g, ' ').trim(), url: s.url, gold: s });
-const recommended = (job) => job && !job.gone && job.outcome === 'model_scored' && Number(job.fit) >= threshold && (job.exclusions ?? []).length === 0;
+const recommended = recommendedBy(threshold);
 const kind = (url) => {
   const host = /^https?:\/\/([^/]+)/.exec(url ?? '')?.[1] ?? '';
   if (/linkedin|stepstone/.test(host)) return 'Alert (LinkedIn/StepStone)';
@@ -78,7 +64,7 @@ const falseOpen = closedRows.filter((r) => recommended(r.job));
 const status = (r) => {
   if (!r.job) return notListed.includes(r) ? 'nicht in der Stellenliste des Arbeitgebers (zählt nicht mit)' : `fehlt (${r.reason})`;
   if (recommended(r.job)) return `empfohlen (Fit ${r.job.fit}${r.job.seed_only ? ', nur über Startliste' : ''})`;
-  if (r.job.gone) return 'bekannt, geschlossen';
+  if (r.job.gone || r.job.closed) return 'bekannt, geschlossen';
   if (r.job.outcome === 'rules_rejected') return `Regel: ${(r.job.rule_reasons ?? []).map((x) => x.rule).join(', ')}`;
   if ((r.job.exclusions ?? []).length) return `Ausschluss: ${r.job.exclusions.join(', ')}`;
   if (r.job.outcome === 'model_scored') return `Fit ${r.job.fit} unter ${threshold}`;
