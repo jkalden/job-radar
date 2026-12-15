@@ -76,7 +76,12 @@ test('status webhook: the secret of the page decides; origin null (the sandboxed
   const { checkStatusRequest, statusAnswer } = await import('../src/lib/jobs-page.js');
   const T = 'a'.repeat(64);
   const ok = (origin, body) => checkStatusRequest({ headers: { origin }, body: { token: T, ...body } });
-  assert.deepEqual(ok('null', { job_id: 42, status: 'beworben' }), { ok: true, job_id: '42', status: 'beworben', token: T }, 'as Chrome sends it from the page');
+  assert.deepEqual(ok('null', { job_id: 42, status: 'beworben' }), { ok: true, job_id: '42', status: 'beworben', relevant: '-', token: T }, 'as Chrome sends it from the page');
+  // The relevance verdict (2026-12-15) uses the same webhook; the status then stays as it is.
+  assert.deepEqual(ok('null', { job_id: 42, relevant: 'ja' }), { ok: true, job_id: '42', status: '-', relevant: 'ja', token: T });
+  assert.equal(ok('null', { job_id: 42, relevant: 'offen' }).ok, true);
+  for (const relevant of ['vielleicht', '', null, 'JA']) assert.equal(ok('null', { job_id: 42, relevant }).code, 400, String(relevant));
+  assert.equal(ok('null', { job_id: 42, status: 'beworben', relevant: 'ja' }).code, 400, 'one change per request');
   assert.equal(ok('http://localhost:5678', { job_id: '42', status: 'offen' }).ok, true);
   assert.equal(ok('http://127.0.0.1:5678', { job_id: 42, status: 'absage' }).ok, true);
   for (const origin of ['https://evil.example', 'http://localhost.evil.example', '', undefined, 'http://localhost:5678/x', 'NULL']) {
@@ -96,7 +101,7 @@ test('status webhook: the secret of the page decides; origin null (the sandboxed
 
   // Whether the secret is the stored one is the save query's answer (token_ok).
   const good = ok('null', { job_id: 42, status: 'absage' });
-  assert.deepEqual(statusAnswer(good, { token_ok: true, updated: 2 }), { code: 200, body: { ok: true, job_id: 42, status: 'absage', updated: 2 } });
+  assert.deepEqual(statusAnswer(good, { token_ok: true, updated: 2 }), { code: 200, body: { ok: true, job_id: 42, status: 'absage', relevant: '-', updated: 2 } });
   assert.equal(statusAnswer(good, { token_ok: true, updated: 0 }).code, 404, 'unknown job id');
   assert.equal(statusAnswer(good, { token_ok: false, updated: 0 }).code, 403, 'wrong secret');
   assert.equal(statusAnswer(good, {}).code, 403, 'no answer from the query');

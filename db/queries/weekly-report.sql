@@ -35,5 +35,8 @@ SELECT
             'sample', (SELECT COALESCE(json_agg(x.title), '[]') FROM (
                           SELECT title FROM scope_rejects r
                           WHERE r.first_seen_at >= w.start AND r.first_seen_at < w.start + 7
-                          ORDER BY md5(r.source_id || r.source_job_id) LIMIT 20) x))) AS scope_rejects
+                          ORDER BY md5(r.source_id || r.source_job_id) LIMIT 20) x))) AS scope_rejects,
+  -- The last `npm run measure` (recall against goldset and agent list, precision), when there is one.
+  (SELECT value::jsonb || jsonb_build_object('updated', to_char(updated_at AT TIME ZONE 'Europe/Berlin', 'DD.MM.'))
+   FROM app_settings WHERE key = 'last_measurement') AS measurement
 FROM week w, settings s;
