@@ -261,3 +261,11 @@ test('mailParts decodes base64url text and the sender domain', () => {
   assert.equal(mail.domain, 'jobagent.stepstone.de');
   assert.equal(mail.text, 'Grüße ✓');
 });
+
+test('StepStone single posting without the marker line: title, company and place stay in place', () => {
+  const noMarker = STEPSTONE_SINGLE.replace('Für dich empfohlen\n', '').replace('Senior AI Automation Engineer (all gende...', 'KI Automation Engineer (m/w/d)').replace('Leipzig', '12345 Musterstadt');
+  const [job] = alertPostings(parseAlertMail(gmail({ from: 'StepStone <noreply@jobagent.stepstone.de>', subject: 'Job', text: noMarker })));
+  assert.equal(job.title, 'KI Automation Engineer (m/w/d)');
+  assert.equal(job.company, 'Erfundene Werke GmbH');
+  assert.equal(job.location, '12345 Musterstadt');
+});

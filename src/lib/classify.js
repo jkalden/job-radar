@@ -8,8 +8,10 @@
 // nothing but, for a fixed-term contract, the fit.
 // Pure functions, no n8n globals.
 import { eurPerYear } from './fx.js';
+import { looksSwapped, partialHomeOffice, promisingTitle, requiredForeignLanguages } from './posting-checks.js';
 import { placeOf } from './rules.js';
 import { DEFAULT_FIT_THRESHOLD } from './scoring-schema.js';
+import { isThinPosting } from './scoring.js';
 
 const EXCLUDED_CONTRACTS = { freelance: 'freiberuflich', internship: 'Praktikum', working_student: 'Werkstudent', apprenticeship: 'Ausbildung' };
 
@@ -71,7 +73,7 @@ function monthLabel(month) {
  * @param criteria   config/criteria.json
  * @param rates      ECB rates per 1 EUR ({ USD: 1.08, ... }); missing rates never exclude
  * @param options    { today: YYYY-MM-DD }, the scoring day (default: today in Berlin)
- * @returns { result: 'treffer' | 'prueffall' | 'ausschluss' | 'kein_treffer',
+ * @returns { result: 'treffer' | 'prueffall' | 'ausschluss' | 'kein_treffer' | 'anzeige_oeffnen',
  *            fit, exclusions, review_points, notes, salary_eur, application_deadline }
  */
 export function classify(evaluation, job, criteria, rates = {}, { today = berlinDay() } = {}) {
@@ -88,7 +90,15 @@ export function classify(evaluation, job, criteria, rates = {}, { today = berlin
   // Text silent on remote work, but the source's own data says remote (JSON-LD
   // TELECOMMUTE, an ATS or board flag): that counts as fully remote (decision of 2026-12-09).
   const fullRemote = evaluation.remote_share === 'full_remote' || (evaluation.remote_share === 'unknown' && job?.remote_model === 'remote');
-  if (evaluation.office_duty === 'every_few_weeks') review.push('Präsenz in festem Rhythmus: Wie oft vor Ort, und wo?');
+  // Home office only on some days or by arrangement ("tageweise", "nach Absprache",
+  // "Homeoffice möglich", "hybrid") excludes unless something says fully remote (2026-12-15).
+  // "remote" in the title or the location field ("Dresden oder remote", "Remote, Deutschland") is a remote option.
+  const remoteOption = /\bremote\b|100\s*%/i.test(`${job?.title ?? ''} ${job?.location ?? ''}`);
+  const partial = !fullRemote && !remoteOption && evaluation.remote_share !== 'mostly_remote' && evaluation.remote_share !== 'onsite'
+    && !(evaluation.remote_share === 'hybrid' && criteria?.reject_weekly_office_days === true)
+    && partialHomeOffice(`${job?.description ?? ''}\n${evaluation.remote_evidence ?? ''}`);
+  if (partial) exclusions.push('Homeoffice nur teilweise');
+  else if (evaluation.office_duty === 'every_few_weeks') review.push('Präsenz in festem Rhythmus: Wie oft vor Ort, und wo?');
   // "Fully remote" next to an unclear office duty: the remote statement wins.
   else if (evaluation.office_duty === 'unclear' && !fullRemote) review.push('Homeoffice-Umfang klären');
   else if (evaluation.remote_share === 'unknown' && !fullRemote) review.push('Homeoffice klären');
@@ -138,6 +148,13 @@ export function classify(evaluation, job, criteria, rates = {}, { today = berlin
   if (evaluation.training_share === 'core') exclusions.push('Schulung als Kern');
   if (evaluation.client_contact === 'high') exclusions.push('viel Kundenkontakt');
 
+  // A required language besides German and English (2026-12-15).
+  const languages = requiredForeignLanguages(job?.description);
+  if (languages.length > 0) exclusions.push(`Pflichtsprache ${languages.join(', ')}`);
+
+  // Company and title swapped by a parser: the job may be something else entirely.
+  if (looksSwapped(job)) review.push('Firma und Titel prüfen (vertauscht?)');
+
   // Application deadline (addendum 4): past on the scoring day excludes; within
   // a week it is the first hint, so the digest shows it before anything else.
   const published = berlinDay(job?.posted_at ?? job?.first_seen_at ?? null) ?? today;
@@ -151,5 +168,11 @@ export function classify(evaluation, job, criteria, rates = {}, { today = berlin
   let result = 'kein_treffer';
   if (exclusions.length > 0) result = 'ausschluss';
   else if (fit >= threshold) result = review.length > 0 ? 'prueffall' : 'treffer';
+  // Known only by its title (alert mails): a promising title is never dropped for
+  // lack of detail; the candidate opens the posting (2026-12-15).
+  else if (isThinPosting(job) && promisingTitle(job?.title)) {
+    result = 'anzeige_oeffnen';
+    review.push('Details fehlen – Anzeige öffnen');
+  }
   return { result, fit, exclusions, review_points: review, notes, salary_eur: salary, application_deadline: deadline };
 }

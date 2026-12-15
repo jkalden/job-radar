@@ -463,9 +463,11 @@ CREATE TABLE public.evaluations (
     proof text,
     gap text,
     application_deadline date,
+    closed_at timestamp with time zone,
+    closed_reason text,
     CONSTRAINT evaluations_fit_check CHECK (((fit >= 1) AND (fit <= 10))),
     CONSTRAINT evaluations_outcome_check CHECK ((outcome = ANY (ARRAY['rules_rejected'::text, 'rules_passed'::text, 'model_scored'::text, 'unclear'::text]))),
-    CONSTRAINT evaluations_result_check CHECK ((result = ANY (ARRAY['treffer'::text, 'prueffall'::text, 'ausschluss'::text, 'kein_treffer'::text])))
+    CONSTRAINT evaluations_result_check CHECK ((result = ANY (ARRAY['treffer'::text, 'prueffall'::text, 'ausschluss'::text, 'kein_treffer'::text, 'anzeige_oeffnen'::text])))
 );
 
 
@@ -1265,4 +1267,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261209110000'),
     ('20261209150000'),
     ('20261209160000'),
-    ('20261210100000');
+    ('20261210100000'),
+    ('20261215100000');

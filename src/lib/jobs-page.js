@@ -8,13 +8,15 @@ import { escapeHtml } from './telegram.js';
 const RESULTS = [
   ['treffer', 'Treffer'],
   ['prueffall', 'Prüffall'],
+  ['anzeige_oeffnen', 'Anzeige öffnen'],
   ['kein_treffer', 'unter der Schwelle'],
   ['ausschluss', 'Ausschluss'],
+  ['geschlossen', 'geschlossen'],
 ];
 const LABEL = Object.fromEntries(RESULTS);
 // Tie-break for "best fit first": Treffer before Prüffall before the rest.
 const RANK = Object.fromEntries(RESULTS.map(([key], i) => [key, i]));
-const SHOWN_FIRST = new Set(['treffer', 'prueffall']);
+const SHOWN_FIRST = new Set(['treffer', 'prueffall', 'anzeige_oeffnen']);
 
 // Application status (addendum 4), set by hand on this page. 'offen' is no
 // stored value: it clears the status. Same values as the CHECK on jobs.application_status.
@@ -102,6 +104,7 @@ function row(job, timeZone) {
     job.reason ? `<p>${escapeHtml(job.reason)}</p>` : '',
     job.proof ? `<p><b>Beleg:</b> ${escapeHtml(job.proof)}</p>` : '',
     job.gap ? `<p><b>Lücke:</b> ${escapeHtml(job.gap)}</p>` : '',
+    job.closed_reason ? `<p><b>Geschlossen:</b> ${escapeHtml(job.closed_reason)}</p>` : '',
     list(job.exclusions).length ? `<p><b>Ausschluss:</b> ${escapeHtml(list(job.exclusions).join('; '))}</p>` : '',
     list(job.review_points).length ? `<p><b>Zu klären:</b> ${escapeHtml(list(job.review_points).join('; '))}</p>` : '',
     list(job.notes).length ? `<p><b>Hinweis:</b> ${escapeHtml(list(job.notes).join('; '))}</p>` : '',
@@ -155,7 +158,7 @@ th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:8px;
 td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .res{white-space:nowrap;width:1%}
 .pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;background:var(--card)}
-.pill.treffer{background:#00463c;color:#e6f5c8}.pill.prueffall{background:#ffd9a8;color:#5a3300}.pill.ausschluss{background:#f6d2cc;color:#6b1a0e}
+.pill.treffer{background:#00463c;color:#e6f5c8}.pill.prueffall{background:#ffd9a8;color:#5a3300}.pill.ausschluss{background:#f6d2cc;color:#6b1a0e}.pill.anzeige_oeffnen{background:#dbe8ff;color:#0b2e6b}.pill.geschlossen{background:#e4e4e4;color:#444}
 .fit{display:block;font-size:22px;font-weight:700;margin-top:4px}
 .title{font-weight:600}
 .title a{color:inherit}

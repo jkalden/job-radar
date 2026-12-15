@@ -32,7 +32,7 @@ test('job page: escapes every value and links only http(s)', () => {
 test('job page: results, sources, badges and the default filter', () => {
   const html = renderJobsPage(JOBS, { generatedAt: '2026-12-09T10:00:00Z' });
   assert.match(html, /<tr data-result="treffer" data-sources="Jobicy\|Arbeitgeberseite" data-fit="8" data-rank="0" data-seen="1796796000000" data-gone="0" data-status="offen">/);
-  assert.match(html, /<tr data-result="ausschluss" data-sources="StepStone" data-fit="3" data-rank="3" data-seen="1796709600000" data-gone="1" data-status="offen">/);
+  assert.match(html, /<tr data-result="ausschluss" data-sources="StepStone" data-fit="3" data-rank="4" data-seen="1796709600000" data-gone="1" data-status="offen">/);
   assert.match(html, /<option value="fit">Beste Eignung zuerst<\/option>/);
   assert.match(html, /get\('sort'\)==='fit'/);
   assert.match(html, /value="treffer" checked> Treffer \(1\)/);
@@ -108,4 +108,15 @@ test('job page: the secret goes into the page script only when well-formed', () 
   assert.match(renderJobsPage([{ ...JOBS[0], status_token: T }]), new RegExp(`token:'${T}'`));
   assert.match(renderJobsPage([{ ...JOBS[0], status_token: "x'};alert(1);//" }]), /token:''/);
   assert.match(renderJobsPage([]), /token:''/);
+});
+
+test('jobs page: "Anzeige öffnen" is shown first, a closed posting says why', () => {
+  const html = renderJobsPage([
+    { job_id: '1', title: 'AI Capability Engineer', company: 'Beispiel GmbH', url: 'https://example.com/1', result: 'anzeige_oeffnen', fit: 3, first_seen_at: '2026-12-15T07:00:00Z', sources: ['LinkedIn'] },
+    { job_id: '2', title: 'AI Engineer', company: 'Musterwerk', url: 'https://example.com/2', result: 'geschlossen', closed_reason: 'HTTP 404', fit: 8, first_seen_at: '2026-12-15T07:00:00Z', sources: ['Firmenseiten'] },
+  ]);
+  assert.ok(html.includes('value="anzeige_oeffnen" checked'));
+  assert.ok(html.includes('<span class="pill anzeige_oeffnen">Anzeige öffnen</span>'));
+  assert.ok(html.includes('<b>Geschlossen:</b> HTTP 404'));
+  assert.ok(!html.includes('value="geschlossen" checked'));
 });
