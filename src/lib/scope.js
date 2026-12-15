@@ -14,12 +14,25 @@
 //                           is industrial automation, not our field
 import { createMatcher } from './keywords.js';
 
-/** The jobs inside the scope, each with the keywords that put it there (`scope_keywords`). */
-export function keepInScope(jobs, inScope) {
+/**
+ * The jobs inside the scope, each with the keywords that put it there (`scope_keywords`).
+ * `rejects`, when given, collects the others with the reason (2026-12-15), so the
+ * radar can show what the scope drops: { source, source_job_id, title, company, url, reason }.
+ */
+export function keepInScope(jobs, inScope, rejects = null) {
   return jobs.flatMap((job) => {
-    const { in_scope: isInScope, matched } = inScope(job);
-    return isInScope ? [{ ...job, scope_keywords: matched }] : [];
+    const { in_scope: isInScope, matched, reason } = inScope(job);
+    if (isInScope) return [{ ...job, scope_keywords: matched }];
+    if (rejects && job.source && job.source_job_id) {
+      rejects.push({ source: job.source, source_job_id: job.source_job_id, title: job.title ?? '', company: job.company ?? null, url: job.url ?? null, reason });
+    }
+    return [];
   });
+}
+
+/** The extra item a fetch hands to "Upsert job" with the postings the scope dropped (store_posting saves them). */
+export function rejectsItem(rejects) {
+  return rejects.length > 0 ? [{ json: { scope_rejects: rejects } }] : [];
 }
 
 /** Returns a function job -> { in_scope, matched }. */
@@ -36,6 +49,12 @@ export function createScopeFilter(scope) {
     const matched = [...new Set([...inTitle(title), ...inText(text)])];
     const onlyAutomation = matched.every((keyword) => automationOnly.has(keyword));
     const plant = onlyAutomation && industrial(text).length > 0;
-    return { in_scope: matched.length > 0 && excluded(title).length === 0 && !plant, matched };
+    const excludedBy = excluded(title);
+    const inScope = matched.length > 0 && excludedBy.length === 0 && !plant;
+    let reason = '';
+    if (matched.length === 0) reason = 'kein Stichwort des Marktausschnitts';
+    else if (excludedBy.length > 0) reason = `Titel ausgeschlossen: ${excludedBy.join(', ')}`;
+    else if (plant) reason = 'Industrieautomatisierung';
+    return { in_scope: inScope, matched, reason: inScope ? '' : reason };
   };
 }

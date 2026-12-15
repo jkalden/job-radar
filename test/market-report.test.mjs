@@ -61,3 +61,12 @@ test('an empty week still produces a report', () => {
   assert.match(text, /Marktausschnitt:<\/b> 0/);
   assert.match(text, /keine Angaben/);
 });
+
+test('weekly report: what the market scope dropped, with reasons and a sample', () => {
+  const text = formatWeeklyReport({
+    iso_week: 51, period_label: 'x', this_week: { new_jobs: 1 }, trend: [], sources: [], skills: [], lifetimes: [], unmeasured_sources: [],
+    scope_rejects: { count: 1234, reasons: [{ reason: 'kein Stichwort des Marktausschnitts', n: 1200 }, { reason: 'Industrieautomatisierung', n: 34 }], sample: ['Buchhalter (m/w/d)', 'SPS-Programmierer <b>'] },
+  });
+  assert.ok(text.includes('<b>Vom Marktausschnitt verworfen:</b> 1.234 (kein Stichwort des Marktausschnitts 1.200 · Industrieautomatisierung 34)'));
+  assert.ok(text.includes('Stichprobe: Buchhalter (m/w/d) · SPS-Programmierer &lt;b&gt;'));
+});

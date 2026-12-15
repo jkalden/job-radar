@@ -20,7 +20,7 @@ const SOURCES = {
  * Throws when a page does not look like an API response. An error page must
  * not be mistaken for "no jobs today": later stages treat missing jobs as gone.
  */
-function collect(source, pages, scope) {
+function collect(source, pages, scope, rejects = null) {
   const seen = new Set();
   const jobs = [];
   pages.forEach((page, index) => {
@@ -33,9 +33,10 @@ function collect(source, pages, scope) {
       jobs.push(job);
     }
   });
-  return keepInScope(jobs, createScopeFilter(scope));
+  return keepInScope(jobs, createScopeFilter(scope), rejects);
 }
 
-export const collectArbeitnow = (pages, scope) => collect(SOURCES.arbeitnow, pages, scope);
-export const collectJobicy = (pages, scope) => collect(SOURCES.jobicy, pages, scope);
-export const collectHimalayas = (pages, scope) => collect(SOURCES.himalayas, pages, scope);
+// `rejects`, when given, collects the postings outside the scope (scope.js).
+export const collectArbeitnow = (pages, scope, rejects) => collect(SOURCES.arbeitnow, pages, scope, rejects);
+export const collectJobicy = (pages, scope, rejects) => collect(SOURCES.jobicy, pages, scope, rejects);
+export const collectHimalayas = (pages, scope, rejects) => collect(SOURCES.himalayas, pages, scope, rejects);

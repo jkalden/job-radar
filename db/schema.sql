@@ -212,6 +212,30 @@ $$;
 
 
 --
+-- Name: store_posting(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.store_posting(p jsonb) RETURNS TABLE(job_id bigint, is_new boolean)
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF p ? 'scope_rejects' THEN
+    INSERT INTO scope_rejects AS s (source_id, source_job_id, title, company, url, reason)
+    SELECT DISTINCT ON (r->>'source', r->>'source_job_id')
+           r->>'source', r->>'source_job_id', left(COALESCE(r->>'title', ''), 500),
+           left(r->>'company', 300), left(r->>'url', 2000), left(COALESCE(r->>'reason', ''), 200)
+    FROM jsonb_array_elements(p->'scope_rejects') AS r
+    WHERE r->>'source' IS NOT NULL AND r->>'source_job_id' IS NOT NULL
+    ON CONFLICT (source_id, source_job_id) DO UPDATE
+      SET last_seen_at = now(), reason = EXCLUDED.reason, title = EXCLUDED.title;
+    RETURN;
+  END IF;
+  RETURN QUERY SELECT u.job_id, u.is_new FROM upsert_job(p) AS u;
+END;
+$$;
+
+
+--
 -- Name: upsert_job(jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -881,6 +905,22 @@ CREATE TABLE public.schema_migrations (
 
 
 --
+-- Name: scope_rejects; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.scope_rejects (
+    source_id text NOT NULL,
+    source_job_id text NOT NULL,
+    title text NOT NULL,
+    company text,
+    url text,
+    reason text NOT NULL,
+    first_seen_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_seen_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: search_profiles; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1054,6 +1094,14 @@ ALTER TABLE ONLY public.schema_migrations
 
 
 --
+-- Name: scope_rejects scope_rejects_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.scope_rejects
+    ADD CONSTRAINT scope_rejects_pkey PRIMARY KEY (source_id, source_job_id);
+
+
+--
 -- Name: search_profiles search_profiles_model_profile_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1145,6 +1193,13 @@ CREATE INDEX runs_execution_idx ON public.runs USING btree (n8n_execution_id) WH
 --
 
 CREATE INDEX runs_source_started_idx ON public.runs USING btree (source_id, started_at DESC);
+
+
+--
+-- Name: scope_rejects_first_seen_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX scope_rejects_first_seen_idx ON public.scope_rejects USING btree (first_seen_at);
 
 
 --
@@ -1268,4 +1323,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261209150000'),
     ('20261209160000'),
     ('20261210100000'),
-    ('20261215100000');
+    ('20261215100000'),
+    ('20261215110000');
