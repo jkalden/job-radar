@@ -276,5 +276,9 @@
         "why": "the years in a company are a hard requirement the candidate lacks"
       }
     ]
-  }
+  },
+  "recruiter_companies": [
+    "Beispiel Talent",
+    "Musterpersonal"
+  ]
 }
