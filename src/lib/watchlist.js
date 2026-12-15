@@ -8,7 +8,7 @@ import { personioCandidates } from './personio.js';
 
 // Job boards and portals: a link there says nothing about the employer's own page.
 // Mailboxes neither: StepStone alert postings link to their alert mail (2026-12-15).
-export const BOARDS = /(^|\.)(mail\.google\.com|accounts\.google\.com|outlook\.(live|office)\.com|linkedin\.com|stepstone\.[a-z]+|indeed\.[a-z.]+|xing\.com|arbeitsagentur\.de|arbeitnow\.com|jobicy\.com|himalayas\.app|jobexport\.de|administrator\.de|remotely\.de|zuhausejobs\.com|remoterocketship\.com|jobgether\.com|instaffo\.com|glassdoor\.[a-z.]+|kununu\.com|myworkdaysite\.com|myworkdayjobs\.com|getro\.com|jobware\.de|monster\.[a-z.]+)$/i;
+export const BOARDS = /(^|\.)(mail\.google\.com|accounts\.google\.com|outlook\.(live|office)\.com|linkedin\.com|stepstone\.[a-z]+|indeed\.[a-z.]+|xing\.com|arbeitsagentur\.de|arbeitnow\.com|jobicy\.com|himalayas\.app|jobexport\.de|administrator\.de|remotely\.de|zuhausejobs\.com|remoterocketship\.com|jobgether\.com|instaffo\.com|glassdoor\.[a-z.]+|kununu\.com|myworkdaysite\.com|myworkdayjobs\.com|getro\.com|jobware\.de|monster\.[a-z.]+|workeer\.de|hays\.[a-z.]+|dailyremote\.com|wearedevelopers\.com|efinancialcareers\.[a-z.]+|startupjobs\.htgf\.de|careers\.redpoint\.com|jobs\.workable\.com)$/i;
 // The same boards in words, for prompts that tell a model where not to link.
 export const BOARD_NAMES = 'linkedin.com, stepstone.de, indeed.com, xing.com, arbeitsagentur.de, glassdoor, kununu, jobware, monster';
 const URL_PARTS = /^https?:\/\/([^/?#]+)([^?#]*)/i;
