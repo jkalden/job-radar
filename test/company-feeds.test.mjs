@@ -82,3 +82,11 @@ test('a failed or broken answer never counts as complete', () => {
   assert.equal(results[0].error, '429 Too Many Requests');
   assert.match(results[1].error, /not a ashby feed/);
 });
+
+test('watchlist: a link to a mailbox (StepStone alert postings) is never a career page', async () => {
+  const { watchlistEntry, watchlistRows } = await import('../src/lib/watchlist.js');
+  assert.equal(watchlistEntry('https://mail.google.com/mail/#all/1a2b3c'), null);
+  assert.equal(watchlistEntry('https://accounts.google.com/v3/signin/identifier'), null);
+  assert.deepEqual(watchlistRows([{ company: 'Musterwerk GmbH', url: 'https://mail.google.com/mail/#all/1a2b3c' }], 'found').map((r) => r.feed_url), [null]);
+  assert.deepEqual(watchlistRows([{ company: '12345 Musterstadt', url: '' }], 'found'), []);
+});
