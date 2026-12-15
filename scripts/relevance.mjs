@@ -17,6 +17,20 @@ import { radarExecute, radarQuery } from './lib/stack.mjs';
 const [command, file] = process.argv.slice(2);
 const date = new Date().toISOString().slice(0, 10);
 
+// Why a posting needs the candidate's verdict: it is not in the agent list, plus
+// what the radar left open and the model's own reason (untrusted text, data only).
+function whyToRate(p) {
+  const clip = (text, n) => { const t = String(text ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+  const list = (v) => (Array.isArray(v) ? v.filter(Boolean) : []);
+  return [
+    'nicht in der Agentenliste',
+    list(p.review_points).length ? `zu klären: ${list(p.review_points).join(', ')}` : '',
+    list(p.notes).length ? `Hinweis: ${list(p.notes).join(', ')}` : '',
+    p.confidence === 'low' ? 'nur nach Titel bewertet' : '',
+    p.reason ? `Radar: ${clip(p.reason, 160)}` : '',
+  ].filter(Boolean).join(' | ');
+}
+
 function writeMarks(marks) {
   if (marks.length === 0) return;
   const payload = JSON.stringify(marks);
@@ -36,7 +50,7 @@ if (command === 'prefill') {
   const postings = radarQuery(`
     SELECT DISTINCT ON (COALESCE(j.posting_key, j.id::text))
            COALESCE(j.posting_key, j.id::text) AS posting, j.id AS job_id, j.company, j.title, j.url,
-           e.result, e.fit,
+           e.result, e.fit, e.review_points, e.notes, e.reason, e.confidence,
            (SELECT array_agg(DISTINCT x.url) FROM jobs x JOIN job_sources s ON s.job_id = x.id
             WHERE COALESCE(x.posting_key, x.id::text) = COALESCE(j.posting_key, j.id::text)) || j.url AS urls,
            (SELECT relevance FROM jobs x WHERE COALESCE(x.posting_key, x.id::text) = COALESCE(j.posting_key, j.id::text)
@@ -63,8 +77,8 @@ if (command === 'prefill') {
 
   const out = `data/private/zu_bewerten_${date}.csv`;
   const toRate = unmatched.sort((a, b) => b.fit - a.fit || a.job_id - b.job_id).slice(0, 30)
-    .map((p) => ({ id: p.job_id, firma: p.company, titel: p.title, url: p.url, klasse: p.result === 'prueffall' ? 'Prüffall' : 'Treffer', score: p.fit, relevant: '' }));
-  writeFileSync(out, toCsv(toRate, ['id', 'firma', 'titel', 'url', 'klasse', 'score', 'relevant']), 'utf8');
+    .map((p) => ({ id: p.job_id, firma: p.company, titel: p.title, url: p.url, klasse: p.result === 'prueffall' ? 'Prüffall' : 'Treffer', score: p.fit, warum: whyToRate(p), relevant: '' }));
+  writeFileSync(out, toCsv(toRate, ['id', 'firma', 'titel', 'url', 'klasse', 'score', 'warum', 'relevant']), 'utf8');
   console.log(`${postings.length} Treffer/Prüffälle; matched by number ${count.id}, by title ${count.title}`);
   console.log(`marks written: ${marks.length} (ja ${marks.filter((m) => m.relevance === 'ja').length}, nein ${marks.filter((m) => m.relevance === 'nein').length}); kept your own: ${count.jens}; unchanged: ${count.unchanged}`);
   console.log(`not matched and not marked: ${unmatched.length}; to rate: ${toRate.length} -> ${out}`);
