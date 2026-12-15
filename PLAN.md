@@ -310,6 +310,41 @@ Dazu drei ehrliche Einschränkungen:
 - **Geprüft mit `curl` wie aus Chrome** (`Origin: null`, Geheimnis aus der ausgelieferten Seite gelesen): speichert bei einer Stelle und ihrem Duplikat, danach wieder „offen“. Preflight für `null` beantwortet. Fremde Herkunft liest die Seite nicht mehr (`Access-Control-Allow-Origin` bleibt `http://localhost:5678`).
 - **Noch nicht geprüft:** der Klick in Chrome selbst. Das Browser-Fenster der Claude-App blockiert die Anfrage (`ERR_BLOCKED_BY_CLIENT`).
 
+### Nachtrag 5 vom 15.12.: Fixes aus dem Vergleich mit der Agentensuche (freigegeben am 15.12., umgesetzt am 15.12.)
+
+Anlass: Vergleich des Radar-Exports mit fünf Agenten-Suchläufen (173 geprüfte Stellen, 51 mit Passung ≥ 6). Das Radar hatte 22 davon als Treffer oder Prüffall, 5 falsch abgelehnt, 24 nie gesehen; die meisten fehlenden Firmen kamen im Export gar nicht vor. Die Analyse und die echten Stellen liegen in `data/private/`.
+
+1. **Gmail-Zugang:** Ein abgelaufener Zugang lässt `12` scheitern, der Lauf gilt als gescheitert, die Morgenmeldung nennt die Quelle mit Fehler und jetzt auch, was zu tun ist („in n8n bei „Gmail Readonly“ neu verbinden“). Test: ein abgelaufener Token ist nie „keine neuen Stellen“. Die App auf „In Produktion“ zu stellen ist dein Schritt (Startseite und Datenschutzerklärung liegen auf GitHub Pages).
+2. **Nur Titel bekannt:** Eine Alert-Stelle ohne Text mit einem passenden Titelwort (KI/AI, Automatisierung, LLM, Agent, Workflow, RevOps, Ops, Python, Prozess, Daten …) wird nie „kein Treffer“, sondern bekommt die neue Klasse **„Anzeige öffnen“** („Details fehlen – Anzeige öffnen“). Sie steht in einem eigenen Abschnitt der Morgenmeldung und in der Stellenliste. Abweichung von der Vorlage: kein Prüffall, weil das 105 von 113 Titel-Stellen zu Prüffällen gemacht und die Prüffall-Präzision gesenkt hätte. LinkedIn wird weiter nie abgerufen.
+3. **Harte Ausschlüsse** (`src/lib/posting-checks.js`, feste Regeln ohne Modell, `npm run reclassify` wendet sie auf alte Bewertungen an):
+   - Homeoffice nur teilweise („tageweise“, „nach Absprache/Vereinbarung“, „an einzelnen Tagen“, „x Tage vor Ort“, „Homeoffice möglich“ ohne Umfang, „hybrides Arbeiten“) ist **Ausschluss**, außer Text, Titel oder Ort nennen eine volle Remote-Option. **Ändert deine Entscheidung vom 08.12.** (vorher Prüffall „Homeoffice-Umfang klären“). Schweigt der Text ganz, bleibt es ein Prüffall.
+   - Pflicht zu einer Sprache außer Deutsch und Englisch („fließend Französisch“) ist Ausschluss; „von Vorteil“ und „Deutsch oder Französisch“ nicht.
+   - Vergütung oder Anstellung nur in genannten Ländern ohne Deutschland („UK £… · US $…“) zählt im Prompt als „nur aus dem Ausland“.
+   - **Geschlossene Anzeigen:** neuer Workflow `15 Recheck Postings` (täglich 07:55 und 36 Minuten nach einem Start) ruft die Seiten der Treffer und Prüffälle von ATS und Karriereseiten der letzten 30 Tage einmal neu ab. 404/410, eine Weiterleitung weg von der Stelle oder „archiviert“/„nicht mehr verfügbar“ setzen `closed_at`; die Stelle kommt nicht mehr in die Meldung und heißt in der Liste „geschlossen“. LinkedIn, StepStone und BA nie; Arbeitnow und Jobicy haben eigene Signale.
+   - **Plausibilität:** Firma mit Postleitzahl oder Titel mit Rechtsform wird Prüffall „Firma und Titel prüfen (vertauscht?)“. Ursache des einen Falls: StepStone-Einzelmails ohne Hinweiszeile verschoben Titel, Firma und Ort um eine Zeile; der Leser erkennt das jetzt.
+   - Neubewertung der 54 Treffer und Prüffälle mit dem geänderten Prompt: 0,07 $.
+4. **Quellen:**
+   - a) BA: **keine Jobsuche-API** (Nutzungsbedingungen seit 10.11.2026, siehe 07.12.); mehr gespeicherte Suchen per Mail sind dein Schritt.
+   - b) Watchlist: 8 der 9 Firmen aus der Analyse mit geprüftem Feed aufgenommen (Ashby, Personio, Greenhouse, JOIN, zwei Karriereseiten); eine nutzt HiBob, dort baut sich die Seite nur mit JavaScript auf, kein öffentlicher Feed. Teamtailor braucht keinen eigenen Typ: die Karriereseite trägt Stellenlinks, robots.txt erlaubt sie.
+   - c) LinkedIn-Alerts: dein Schritt, Suchbegriffe im Chat vom 15.12.
+   - d) Himalayas: Schlüssel holst du unter himalayas.app/signup/developer.
+   - e) Die 8 „Karriereseiten ohne Links“ zeigten alle auf `mail.google.com`: Die Watchlist hatte den Link von StepStone-Alert-Stellen (die auf die Alert-Mail zeigen) als Karriereseite übernommen, das Radar rief täglich eine Google-Anmeldeseite ab. Behoben: Postfach-Adressen zählen wie Jobbörsen nie als Arbeitgeberseite; die Firmen sind zurück auf „ohne Feed“ für die Arbeitgebersuche; ein Eintrag mit Postleitzahl als Firmenname ist gelöscht und wird nicht mehr angelegt.
+5. **Scope-Filter nachvollziehbar:** Was der Marktausschnitt verwirft, landet mit Grund in `scope_rejects` (eigene Tabelle, nicht in `jobs`, damit Wochenbericht, Statistik und Duplikate unverändert bleiben). Der Wochenbericht nennt die Zahl je Grund und 20 Titel als Stichprobe. Erster Lauf: Arbeitnow 1.789 abgerufen, 595 im Ausschnitt, 1.194 verworfen.
+6. **Läuft, wenn der PC aus ist:** Plan siehe unten, nichts gebaut außer dem besseren Nachholen: Gmail schaut nach einer Pause so weit zurück wie nötig (mindestens 7, höchstens 60 Tage), Arbeitnow liest nach einer Pause bis zu 20 statt 6 Seiten. Firmenfeeds und Karriereseiten zeigen ohnehin den aktuellen Stand.
+7. **Dubletten:** Der Dublettenschlüssel ignoriert Leerzeichen im Firmennamen („musterwerklabs“ = „Musterwerk Labs“) und Ländernamen im Titel. Neu berechnet: 4.813 statt 5.020 Stellen. Personalvermittler (Wörter wie „Personalvermittlung“, „Recruiting“, oder ein Name aus `recruiter_companies` in der privaten `config/criteria.json`) bekommen den Hinweis „Personalvermittler, Arbeitgeber nicht genannt“. Eine Alias-Liste für Firmen gibt es noch nicht; sie kommt, wenn ein Fall auftaucht, den die Normalisierung nicht löst.
+8. **Wöchentliche Messung:** In der Stellenliste setzt du je Stelle „relevant: ja/nein“. `npm run measure` (auf dem PC) rechnet den Goldset-Recall (Gate 24 von 33), den Recall gegen `data/private/agent_ref.csv` (Spalten `firma;titel;url;passung`, gezählt: Passung ≥ 6 als Treffer oder Prüffall), Precision@20 der letzten 7 Tage und die Präzision aller Prüffälle. Der Bericht geht nach `data/private/bench/`, die Zahlen stehen im Wochenbericht. Stand 15.12.: Goldset 18 von 33.
+
+**Plan: Radar läuft, wenn der PC aus ist (noch nicht umgesetzt, braucht deine Entscheidung)**
+
+| Weg | Kosten | Aufwand | Haken |
+|---|---|---|---|
+| A: PC schläft statt aus, Windows weckt ihn um 06:55 (Aufgabenplanung „Computer zum Ausführen reaktivieren“) | 0 € | eine Aufgabe in Windows, 10 Minuten | hilft nur, wenn der PC nicht ganz aus ist |
+| B: kleiner Server in Deutschland (z. B. 2 vCPU, 4 GB RAM) mit demselben Docker Compose | etwa 4–5 € im Monat, zusätzlich zum Modellbudget | eine Sitzung: Server einrichten, Datenbank per `pg_dump` umziehen, Gmail neu verbinden | n8n und die Stellenliste dürfen nicht offen im Netz stehen: Zugang nur über SSH-Tunnel oder Tailscale; Backups nötig |
+| C: kleiner Rechner zu Hause, der immer läuft (z. B. Raspberry Pi 5 mit 8 GB) | einmalig etwa 100–150 € | wie B | ARM-Images; Strom |
+| D: GitHub Actions | 0 € | nicht sinnvoll | keine dauerhafte Datenbank, n8n läuft dort nicht; hieße das Radar neu zu bauen |
+
+Empfehlung: zuerst A, falls der PC nachts schlafen darf; sonst B.
+
 ### Von dir (Vorlauf beachten)
 
 - **Anthropic-Credential in n8n:** für Klassifikation und Passungssatz, ohne den gibt es keine Empfehlungen.
