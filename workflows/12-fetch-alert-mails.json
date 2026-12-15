@@ -73,7 +73,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Generated from db/queries/start-run.sql by `npm run build`.\nWITH stale AS (\n  UPDATE runs\n  SET status = 'failed',\n      finished_at = now(),\n      error = 'never finished'\n  WHERE source_id = $1\n    AND status = 'running'\n    AND started_at < now() - interval '1 hour'\n)\nINSERT INTO runs (source_id, n8n_execution_id) VALUES ($1, $2)\nRETURNING id AS run_id, started_at;",
+        "query": "-- Generated from db/queries/start-run.sql by `npm run build`.\nWITH stale AS (\n  UPDATE runs\n  SET status = 'failed',\n      finished_at = now(),\n      error = 'never finished'\n  WHERE source_id = $1\n    AND status = 'running'\n    AND started_at < now() - interval '1 hour'\n)\nINSERT INTO runs (source_id, n8n_execution_id) VALUES ($1, $2)\nRETURNING id AS run_id, started_at,\n  (SELECT ceil(extract(epoch FROM now() - max(r.started_at)) / 86400)::integer\n   FROM runs r WHERE r.source_id = $1 AND r.status = 'success') AS days_since_success;",
         "options": {
           "queryReplacement": "={{ 'gmail' }}, {{ $execution.id }}"
         }
@@ -122,7 +122,7 @@
     },
     {
       "parameters": {
-        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=100&q=label%3AJob-Radar%20newer_than%3A7d",
+        "url": "=https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=100&q=label%3AJob-Radar%20newer_than%3A{{ Math.min(60, Math.max(7, ($('Start run').first().json.days_since_success || 0) + 2)) }}d",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleOAuth2Api",
         "options": {
