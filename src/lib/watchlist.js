@@ -7,7 +7,8 @@ import { normalizeCompany } from './dedupe-key.js';
 import { personioCandidates } from './personio.js';
 
 // Job boards and portals: a link there says nothing about the employer's own page.
-export const BOARDS = /(^|\.)(linkedin\.com|stepstone\.[a-z]+|indeed\.[a-z.]+|xing\.com|arbeitsagentur\.de|arbeitnow\.com|jobicy\.com|himalayas\.app|jobexport\.de|administrator\.de|remotely\.de|zuhausejobs\.com|remoterocketship\.com|jobgether\.com|instaffo\.com|glassdoor\.[a-z.]+|kununu\.com|myworkdaysite\.com|myworkdayjobs\.com|getro\.com|jobware\.de|monster\.[a-z.]+)$/i;
+// Mailboxes neither: StepStone alert postings link to their alert mail (2026-12-15).
+export const BOARDS = /(^|\.)(mail\.google\.com|accounts\.google\.com|outlook\.(live|office)\.com|linkedin\.com|stepstone\.[a-z]+|indeed\.[a-z.]+|xing\.com|arbeitsagentur\.de|arbeitnow\.com|jobicy\.com|himalayas\.app|jobexport\.de|administrator\.de|remotely\.de|zuhausejobs\.com|remoterocketship\.com|jobgether\.com|instaffo\.com|glassdoor\.[a-z.]+|kununu\.com|myworkdaysite\.com|myworkdayjobs\.com|getro\.com|jobware\.de|monster\.[a-z.]+)$/i;
 // The same boards in words, for prompts that tell a model where not to link.
 export const BOARD_NAMES = 'linkedin.com, stepstone.de, indeed.com, xing.com, arbeitsagentur.de, glassdoor, kununu, jobware, monster';
 const URL_PARTS = /^https?:\/\/([^/?#]+)([^?#]*)/i;
@@ -54,7 +55,8 @@ export function watchlistRows(candidates, origin) {
   for (const { company, url, slug } of candidates) {
     const name = String(company ?? '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
     const nameKey = normalizeCompany(name);
-    if (!nameKey) continue;
+    // A postcode and place is no company: a parser slipped (2026-12-15).
+    if (!nameKey || /^\d{5}\s/.test(name)) continue;
     const entry = watchlistEntry(url) ?? (slug ? { ats: 'personio', slug, feed_url: FEED_URLS.personio(slug) } : null);
     const known = rows.get(nameKey);
     if (!known || (!known.feed_url && entry)) {
