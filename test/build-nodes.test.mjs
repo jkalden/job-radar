@@ -221,3 +221,20 @@ test('bundle refuses what it cannot handle', () => {
   assert.throws(() => bundle(entry, { read: read('export function main() {}\n') }), /must export a function "run"/);
   assert.throws(() => bundle(entry, { read: read("import { run as again } from './demo.js';\nexport function run() {}\n") }), /Circular import/);
 });
+
+test('built recheck node runs inside the sandbox (no URL) and keeps a redirect to the same posting open', async () => {
+  const postings = [
+    { job_id: '1', url: 'https://karriere.example.com/jobs/ai-engineer-w-m-d' },
+    { job_id: '2', url: 'https://example.com/o/automation-manager' },
+    { job_id: '3', url: 'https://musterwerk.jobs.personio.de/job/1000001' },
+  ];
+  const closed = await runLikeN8n(bundle(resolve('src/nodes/recheck-verdict.js')), {
+    $input: { all: () => [
+      { json: { statusCode: 301, headers: { location: 'https://karriere.example.com/jobs/ai-engineer-w-m-d/' } } },
+      { json: { statusCode: 301, headers: { location: 'https://www.example.com/o/automation-manager' } } },
+      { json: { statusCode: 302, headers: { location: 'https://musterwerk.jobs.personio.de/' } } },
+    ] },
+    $: () => ({ all: () => postings.map((json) => ({ json })) }),
+  });
+  assert.deepEqual(closed, [{ json: { job_id: '3', reason: 'Weiterleitung auf eine andere Seite' } }]);
+});

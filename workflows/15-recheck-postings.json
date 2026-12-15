@@ -1,0 +1,242 @@
+{
+  "name": "15 Recheck Postings",
+  "active": true,
+  "nodes": [
+    {
+      "id": "5b4ae7d4-3c4e-427b-9162-e489476dfa22",
+      "name": "Run by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "1614a7c9-96ae-473b-a441-b2089ba8d270",
+      "name": "Daily 07:55",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        192
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7,
+              "triggerAtMinute": 55
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fab49d38-a23d-477e-b914-2ef152a53518",
+      "name": "Instance started",
+      "type": "n8n-nodes-base.n8nTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        384
+      ],
+      "parameters": {
+        "events": [
+          "init"
+        ]
+      }
+    },
+    {
+      "id": "a28978c2-931f-42ac-a66d-62c5de50c15f",
+      "name": "Wait for scoring",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        384
+      ],
+      "webhookId": "a233c34e-442a-4eba-b75a-19007379820c",
+      "parameters": {
+        "amount": 36,
+        "unit": "minutes"
+      }
+    },
+    {
+      "id": "d4ceee60-8f3c-401f-9437-2e462597efb0",
+      "name": "Postings to recheck",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        448,
+        192
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Generated from db/queries/postings-to-recheck.sql by `npm run build`.\nSELECT DISTINCT ON (j.id)\n       j.id AS job_id,\n       js.url\nFROM jobs j\nJOIN evaluations e ON e.job_id = j.id\nJOIN job_sources js ON js.job_id = j.id AND js.source_id IN ('watchlist', 'careers', 'lookup')\nWHERE e.outcome = 'model_scored'\n  AND e.result IN ('treffer', 'prueffall')\n  AND e.closed_at IS NULL\n  AND j.gone_at IS NULL\n  AND js.gone_at IS NULL\n  AND j.first_seen_at > now() - interval '30 days'\n  AND js.url ~ '^https?://'\nORDER BY j.id, js.last_seen_at DESC;",
+        "options": {}
+      }
+    },
+    {
+      "id": "65d5b4ca-f138-4d00-84e5-6ce05c1bdd42",
+      "name": "Fetch postings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        192
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "d4eceebd-5af3-43f9-b175-78c55f398b7d",
+      "name": "Closed?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "jsCode": "// Generated from src/nodes/recheck-verdict.js by `npm run build`.\n// Do not edit here: change the files under src/ and build again.\n\n// ---- src/lib/posting-recheck.js\nconst __src_lib_posting_recheck = (() => {\n// Is a posting still open? Judged from one fresh request to its page on the\n// employer's site or ATS, before the digest reports it (2026-12-15).\n// Pure functions, no n8n globals.\n\nconst CLOSED_TEXT = /(diese\\s+)?(stelle|stellenanzeige|anzeige|position)\\s+(ist\\s+)?(nicht\\s+mehr\\s+(verf\\u00fcgbar|aktiv|online|besetzbar)|bereits\\s+besetzt|archiviert|abgelaufen)|stellenanzeige\\s+wurde\\s+archiviert|job\\s+(is\\s+)?(no\\s+longer\\s+available|not\\s+found|has\\s+been\\s+(filled|closed|archived))|position\\s+(has\\s+been|is)\\s+(filled|closed)|no\\s+longer\\s+(accepting\\s+applications|available|open)|this\\s+job\\s+(posting\\s+)?(has\\s+)?(expired|closed)|posting\\s+(is\\s+)?(closed|archived)|\\barchived\\b/i;\n\n// The last path segment, without URL (n8n's task runner has none).\nfunction lastSegment(url) {\n  const path = String(url ?? '').replace(/^https?:\\/\\/[^/]+/i, '').replace(/[?#].*$/, '');\n  return path.split('/').filter(Boolean).pop() ?? '';\n}\n\n/**\n * @param posting  { url } the posting's own page\n * @param response { status, location, body }: status code, the Location header\n *                 of a redirect (redirects are not followed), the page text\n * @returns { closed: boolean, reason: string } - reason in German; '' when open or unknown.\n *          Errors and server faults never close a posting.\n */\nfunction closedVerdict(posting, response) {\n  const status = Number(response?.status ?? 0);\n  if (status === 404 || status === 410) return { closed: true, reason: `HTTP ${status}` };\n  if (status >= 300 && status < 400) {\n    const target = String(response?.location ?? '');\n    const id = lastSegment(posting?.url);\n    // A redirect that keeps the posting's own id (http -> https, a language prefix) says nothing.\n    if (!target || (id && target.includes(id))) return { closed: false, reason: '' };\n    return { closed: true, reason: 'Weiterleitung auf eine andere Seite' };\n  }\n  if (status >= 200 && status < 300) {\n    // Only the visible part matters: scripts and styles often hold unrelated words.\n    const text = String(response?.body ?? '').replace(/<(script|style)[\\s\\S]*?<\\/\\1>/gi, ' ').replace(/<[^>]+>/g, ' ');\n    const match = text.match(CLOSED_TEXT);\n    if (match) return { closed: true, reason: `Seite sagt: \\u201e${match[0].replace(/\\s+/g, ' ').trim().slice(0, 60)}\\u201c` };\n  }\n  return { closed: false, reason: '' };\n}\nreturn { closedVerdict };\n})();\n\n// ---- src/nodes/recheck-verdict.js\nconst __src_nodes_recheck_verdict = (() => {\nconst { closedVerdict } = __src_lib_posting_recheck;\n// Code node \"Closed?\". Mode: Run Once for All Items.\n//\n// Input:  one item per fetched posting page (full response, redirects not\n//         followed), in the order of \"Postings to recheck\".\n// Needs:  \"Postings to recheck\".\n// Output: one item per posting that is closed: { job_id, reason }.\n\nfunction run() {\n  const postings = $('Postings to recheck').all().map((item) => item.json);\n  const closed = [];\n  $input.all().forEach((item, i) => {\n    const posting = postings[i];\n    if (!posting || item.json.error) return;\n    const headers = item.json.headers ?? {};\n    const verdict = closedVerdict(posting, {\n      status: item.json.statusCode,\n      location: headers.location ?? headers.Location ?? '',\n      body: typeof item.json.body === 'string' ? item.json.body : typeof item.json.data === 'string' ? item.json.data : '',\n    });\n    if (verdict.closed) closed.push({ json: { job_id: posting.job_id, reason: verdict.reason } });\n  });\n  return closed;\n}\nreturn { run };\n})();\n\nreturn __src_nodes_recheck_verdict.run();\n"
+      }
+    },
+    {
+      "id": "5af3bc80-a82d-419c-9521-1b05eb953008",
+      "name": "Mark closed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1120,
+        192
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Generated from db/queries/mark-closed.sql by `npm run build`.\nUPDATE evaluations\nSET closed_at = now(),\n    closed_reason = left($2, 200)\nWHERE job_id = $1::bigint\n  AND closed_at IS NULL\nRETURNING job_id, closed_reason;",
+        "options": {
+          "queryReplacement": "={{ $json.job_id }}, {{ $json.reason }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run by hand": {
+      "main": [
+        [
+          {
+            "node": "Postings to recheck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 07:55": {
+      "main": [
+        [
+          {
+            "node": "Postings to recheck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instance started": {
+      "main": [
+        [
+          {
+            "node": "Wait for scoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for scoring": {
+      "main": [
+        [
+          {
+            "node": "Postings to recheck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postings to recheck": {
+      "main": [
+        [
+          {
+            "node": "Fetch postings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch postings": {
+      "main": [
+        [
+          {
+            "node": "Closed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Closed?": {
+      "main": [
+        [
+          {
+            "node": "Mark closed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": {
+      "name": "99 Error Report"
+    }
+  }
+}
