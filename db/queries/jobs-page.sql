@@ -17,7 +17,8 @@ WITH statuses AS (
   -- The candidate's relevance verdict, likewise per posting.
   SELECT DISTINCT ON (COALESCE(posting_key, id::text))
          COALESCE(posting_key, id::text) AS posting,
-         relevance
+         relevance,
+         relevance_source
   FROM jobs
   WHERE relevance IS NOT NULL
   ORDER BY COALESCE(posting_key, id::text), relevance_at DESC
@@ -49,6 +50,7 @@ SELECT * FROM (
          COALESCE(e.application_deadline < (now() AT TIME ZONE 'Europe/Berlin')::date, false) AS deadline_passed,
          s.application_status,
          v.relevance,
+         v.relevance_source,
          length(btrim(j.description)) < 300 AS title_only,
          (SELECT value FROM app_settings WHERE key = 'status_token') AS status_token,
          (SELECT array_agg(DISTINCT src.name ORDER BY src.name)

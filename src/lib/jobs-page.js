@@ -131,7 +131,7 @@ function row(job, timeZone) {
 <td><div class="title">${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${title}</a>` : title}${badges}</div>
 <div class="meta">${escapeHtml(job.company)}${job.location ? ` · ${escapeHtml(job.location)}` : ''}</div>
 <details><summary>Begründung</summary>${lines || '<p>keine</p>'}</details></td>
-<td class="st">${statusSelect(job.job_id, status)}${relevanceSelect(job.job_id, RELEVANCE_LABEL[job.relevance] ? job.relevance : 'offen')}</td>
+<td class="st">${statusSelect(job.job_id, status)}${relevanceSelect(job.job_id, RELEVANCE_LABEL[job.relevance] ? job.relevance : 'offen')}${job.relevance_source === 'agent' && RELEVANCE_LABEL[job.relevance] ? '<span class="agentmark" title="vorbelegt aus der Agentenliste; eine eigene Auswahl ersetzt sie">Agent</span>' : ''}</td>
 <td class="src">${escapeHtml(sources.join(', '))}</td>
 <td class="day">${deadline ? `<span class="${job.deadline_passed ? 'late' : ''}">${deadline}</span>` : '–'}</td>
 <td class="day">${day(job.first_seen_at, timeZone)}</td>
@@ -184,6 +184,7 @@ td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .st select{font:inherit;font-size:13px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .st select:not([data-v=offen]){border-color:var(--ink);font-weight:600}
 .st select.rel{display:block;margin-top:4px}
+.agentmark{font-size:12px;color:var(--mute)}
 .st .err{display:block;color:#b3261e;font-size:12px}
 .late{color:#b3261e;text-decoration:line-through}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
