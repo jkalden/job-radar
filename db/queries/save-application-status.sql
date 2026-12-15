@@ -19,7 +19,10 @@ WITH allowed AS (
                                    WHEN $2::text = 'offen' THEN NULL ELSE now() END,
       relevance             = CASE WHEN $4::text = '-' THEN j.relevance ELSE NULLIF($4::text, 'offen') END,
       relevance_at          = CASE WHEN $4::text = '-' THEN j.relevance_at
-                                   WHEN $4::text = 'offen' THEN NULL ELSE now() END
+                                   WHEN $4::text = 'offen' THEN NULL ELSE now() END,
+      -- A mark set on the page is the candidate's own: the agent list never overwrites it.
+      relevance_source      = CASE WHEN $4::text = '-' THEN j.relevance_source
+                                   WHEN $4::text = 'offen' THEN NULL ELSE 'jens' END
   FROM target
   WHERE COALESCE(j.posting_key, j.id::text) = target.posting
   RETURNING j.id

@@ -115,7 +115,9 @@ npm run rules:recheck         # apply changed criteria to jobs only the rules ha
 npm run reclassify            # apply changed Treffer/Prüffall/Ausschluss rules to model-scored jobs, from the stored answer (-- --apply writes)
 npm run eval                  # invented postings through market scope, rules and result classes, table of deviations
 npm run compare:agent -- private/agent-search/<list>   # does the radar know every job an agent search found?
-npm run measure               # weekly: goldset recall, recall against data/private/agent_ref.csv, precision from the "relevant" marks (needs the radar)
+npm run measure               # weekly: goldset recall, recall against data/private/agent_ref.csv (only postings also in agent_offen.csv), precision with the share of marks by agent list, by hand and open; history in measurement_history (needs the radar)
+npm run relevance -- prefill  # mark Treffer/Prüffälle from the agent list (posting number, else company + title similarity >= 0.85); export the rest to data/private/zu_bewerten_<date>.csv
+npm run relevance -- import <file.csv>   # take the "relevant" column back as marks by hand; those are never overwritten by the agent list
 ```
 
 Workflows are stored without local ids: credentials and the error workflow are

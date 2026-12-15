@@ -25,6 +25,7 @@
     "eval": "node scripts/eval.mjs",
     "watchlist:seed": "node scripts/watchlist-seed.mjs",
     "recall": "node scripts/recall.mjs",
-    "measure": "node scripts/measure.mjs"
+    "measure": "node scripts/measure.mjs",
+    "relevance": "node scripts/relevance.mjs"
   }
 }
