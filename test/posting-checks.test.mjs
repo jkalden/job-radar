@@ -81,3 +81,17 @@ test('title only: a promising title is "Anzeige öffnen", never "kein Treffer"',
   const full = classify(answer({ fit: 3 }), { title: 'AI Engineer', location: 'Remote', remote_model: 'remote', description: 'x'.repeat(400) }, criteria, {}, { today: '2026-12-15' });
   assert.equal(full.result, 'kein_treffer', 'with a real description the fit decides');
 });
+
+test('intermediaries: generic recruiting words or a listed name; a hint only', async () => {
+  const { isIntermediary } = await import('../src/lib/posting-checks.js');
+  const listed = { recruiter_companies: ['Beispiel Talent'] };
+  assert.equal(isIntermediary('Musterwerk Personalvermittlung GmbH', {}), true);
+  assert.equal(isIntermediary('Fantasia Recruiting', {}), true);
+  assert.equal(isIntermediary('Beispiel Talent', listed), true);
+  assert.equal(isIntermediary('Beispiel Talent GmbH', listed), true);
+  assert.equal(isIntermediary('Beispiel Talentschmiede AG', listed), false);
+  assert.equal(isIntermediary('Musterwerk GmbH', listed), false);
+  const got = classify(answer({ remote_share: 'full_remote' }), { title: 'AI Engineer', company: 'Beispiel Talent', location: 'Remote', description: 'x'.repeat(400) }, { ...criteria, ...listed }, {}, { today: '2026-12-15' });
+  assert.equal(got.result, 'treffer');
+  assert.ok(got.notes.includes('Personalvermittler, Arbeitgeber nicht genannt'));
+});
