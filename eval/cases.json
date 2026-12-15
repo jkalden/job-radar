@@ -1383,7 +1383,7 @@
     {
       "id": "a2-16",
       "category": "addendum2",
-      "note": "\"Hybrid\" without stated days is a Prüffall.",
+      "note": "\"Hybrid\" without stated days is a Prüffall when the location offers remote.",
       "job": {
         "title": "AI Automation Engineer (m/w/d)",
         "company": "Beispiel GmbH",
@@ -1404,6 +1404,36 @@
         },
         "result": "prueffall",
         "reason": "Homeoffice-Umfang"
+      },
+      "answer": {
+        "remote_share": "unknown",
+        "office_duty": "unclear"
+      }
+    },
+    {
+      "id": "a5-1",
+      "category": "addendum2",
+      "note": "Hybrid or home office only on some days, with no remote option anywhere, excludes (decision of 2026-12-15).",
+      "job": {
+        "title": "KI-Entwickler (m/w/d)",
+        "company": "Beispiel GmbH",
+        "location": "Musterstadt",
+        "remote_model": "unknown",
+        "employment_type": "permanent",
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": "Du baust Workflows mit n8n. Mobiles Arbeiten: einzelne Tage ganz bequem von zu Hause."
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "ausschluss",
+        "reason": "Homeoffice nur teilweise"
       },
       "answer": {
         "remote_share": "unknown",

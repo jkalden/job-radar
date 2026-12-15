@@ -24,9 +24,12 @@ SELECT * FROM (
          j.first_seen_at,
          j.gone_at,
          e.fit,
+         -- A posting found closed on its own page shows as "geschlossen" (15 Recheck Postings).
+         CASE WHEN e.closed_at IS NOT NULL THEN 'geschlossen' ELSE
          COALESCE(e.result, CASE WHEN cardinality(e.exclusions) > 0 THEN 'ausschluss'
                                  WHEN e.fit >= $1::integer THEN 'treffer'
-                                 ELSE 'kein_treffer' END) AS result,
+                                 ELSE 'kein_treffer' END) END AS result,
+         e.closed_reason,
          e.outcome,
          e.reason,
          e.proof,
