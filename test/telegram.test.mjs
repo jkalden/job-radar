@@ -102,6 +102,18 @@ test('digest: "nothing new" only when every source ran', () => {
   assert.ok(mails.includes('Achtung: nicht alles lief'));
 });
 
+test('digest: an expired Gmail token is a failed source with a reconnect hint, never "nothing new"', () => {
+  const expired = { ...okStatus, sources: [{ name: 'Alert-Mails', ok: false, last_success: '15.12. 07:12', error: 'Authorization failed - please check your credentials (invalid_grant)' }] };
+  const [message] = formatDigest({ dateLabel: 'x', jobs: [], status: expired });
+  assert.ok(!message.includes('Heute keine neuen passenden Stellen. Alle Quellen liefen.'));
+  assert.ok(message.includes('Achtung: nicht alles lief'));
+  assert.ok(message.includes('⚠️ Alert-Mails: letzter erfolgreicher Abruf 15.12. 07:12'));
+  assert.ok(message.includes('Gmail-Zugang abgelaufen: in n8n bei „Gmail Readonly“'));
+  // An ordinary outage gets no reconnect hint.
+  const outage = { ...okStatus, sources: [{ name: 'Alert-Mails', ok: false, last_success: '15.12. 07:12', error: 'HTTP 503' }] };
+  assert.ok(!formatDigest({ dateLabel: 'x', jobs: [], status: outage })[0].includes('neu verbinden'));
+});
+
 test('digest: exhausted budget and unscored jobs are visible', () => {
   const exhausted = { ...okStatus, budget: { spent_usd: 10.6, budget_usd: 10.5, exhausted: true }, waiting: 34 };
   const [message] = formatDigest({ dateLabel: 'x', jobs: [], status: exhausted });

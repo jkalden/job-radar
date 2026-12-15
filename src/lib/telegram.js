@@ -80,6 +80,9 @@ function jobBlock(job, number) {
   return lines.join('\n');
 }
 
+// What n8n and Google report when an OAuth token expired or was revoked.
+const AUTH_ERROR = /invalid_grant|\b401\b|unauthori[sz]ed|authorization failed|token (has been )?(expired|revoked)|check your credentials/i;
+
 /** Source and budget lines; `problems` tells whether "nothing new" can be trusted. */
 function statusLines(status) {
   const lines = [];
@@ -90,6 +93,11 @@ function statusLines(status) {
     problems += 1;
     const since = s.last_success ? `letzter erfolgreicher Abruf ${s.last_success}` : 'noch nie erfolgreich';
     lines.push(`⚠️ ${escapeHtml(truncate(s.name, 40))}: ${since}${s.error ? ` (${escapeHtml(truncate(redactUrls(s.error), 120))})` : ''}`);
+    if (AUTH_ERROR.test(s.error ?? '')) {
+      lines.push(s.name === 'Alert-Mails'
+        ? '   → Gmail-Zugang abgelaufen: in n8n bei „Gmail Readonly“ auf „Connect my account“ klicken.'
+        : '   → Zugang abgelaufen oder ungültig: die Credential in n8n neu verbinden.');
+    }
   }
   const failedFeeds = Array.isArray(status?.feeds?.failed) ? status.feeds.failed : [];
   if (failedFeeds.length > 0) {
