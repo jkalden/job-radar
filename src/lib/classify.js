@@ -8,7 +8,7 @@
 // nothing but, for a fixed-term contract, the fit.
 // Pure functions, no n8n globals.
 import { eurPerYear } from './fx.js';
-import { looksSwapped, partialHomeOffice, promisingTitle, requiredForeignLanguages } from './posting-checks.js';
+import { isIntermediary, looksSwapped, partialHomeOffice, promisingTitle, requiredForeignLanguages } from './posting-checks.js';
 import { placeOf } from './rules.js';
 import { DEFAULT_FIT_THRESHOLD } from './scoring-schema.js';
 import { isThinPosting } from './scoring.js';
@@ -154,6 +154,8 @@ export function classify(evaluation, job, criteria, rates = {}, { today = berlin
 
   // Company and title swapped by a parser: the job may be something else entirely.
   if (looksSwapped(job)) review.push('Firma und Titel prüfen (vertauscht?)');
+  // Recruiters and resellers post for an unnamed employer: a hint, not an exclusion.
+  if (isIntermediary(job?.company, criteria)) notes.push('Personalvermittler, Arbeitgeber nicht genannt');
 
   // Application deadline (addendum 4): past on the scoring day excludes; within
   // a week it is the first hint, so the digest shows it before anything else.

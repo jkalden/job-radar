@@ -68,3 +68,17 @@ const PROMISING_TITLE = /(?<![\p{L}])(ai|ki|llm|genai|gen ai|rpa|n8n|python|revo
 export function promisingTitle(title) {
   return PROMISING_TITLE.test(String(title ?? ''));
 }
+
+// Company names that say recruiting rather than employing.
+const RECRUITER_WORDS = /personalvermittlung|personalberatung|personaldienstleist|zeitarbeit|arbeitnehmerüberlassung|recruiting|recruitment|staffing|headhunt|talent\s+(acquisition|partners?)\b/i;
+
+/** True for a recruiter or reseller: generic words in the name, or a name from criteria.recruiter_companies. */
+export function isIntermediary(company, criteria) {
+  const name = String(company ?? '').trim().toLowerCase();
+  if (!name) return false;
+  const known = Array.isArray(criteria?.recruiter_companies) ? criteria.recruiter_companies : [];
+  return RECRUITER_WORDS.test(name) || known.some((entry) => {
+    const word = String(entry ?? '').trim().toLowerCase();
+    return word && (name === word || name.startsWith(`${word} `));
+  });
+}

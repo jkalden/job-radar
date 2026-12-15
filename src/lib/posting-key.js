@@ -12,12 +12,16 @@ const NOISE = new Set([
   'deutschlandweit', 'bundesweit', 'germany', 'deutschland', 'de', 'dach', 'europe', 'eu', 'emea', 'ortsunabhaengig',
   'berlin', 'hamburg', 'muenchen', 'munich', 'koeln', 'cologne', 'frankfurt', 'stuttgart', 'duesseldorf', 'leipzig',
   'dresden', 'hannover', 'nuernberg', 'bremen',
+  // Countries in titles ("… | United Kingdom | Remote"): the same posting per country (2026-12-15).
+  'united', 'kingdom', 'uk', 'ireland', 'netherlands', 'spain', 'portugal', 'france', 'poland', 'austria', 'oesterreich',
+  'switzerland', 'schweiz', 'sweden', 'denmark', 'usa', 'us', 'states', 'canada',
   'in', 'im', 'and', 'und', 'or', 'oder', 'with', 'mit', 'ab', 'sofort',
 ]);
 
 /** "company|title words", or null when company or title is missing. */
 export function postingKey(company, title) {
-  const companyPart = normalizeCompany(company);
+  // Spaces do not tell companies apart: "musterwerklabs" and "Musterwerk Labs" are one (2026-12-15).
+  const companyPart = normalizeCompany(company).replaceAll(' ', '');
   // shortcut: plain numbers count as noise ("80-100 %"); titles that differ only by a number would merge, revisit if that shows up
   const words = normalizeTitle(title)
     .split(' ')

@@ -114,3 +114,8 @@ test('watchlist entry: the feed a job link points to', async () => {
     assert.equal(watchlistEntry(board), null, String(board));
   }
 });
+
+test('posting key: spaces in the company and country words in the title do not split a posting', () => {
+  assert.equal(postingKey('musterwerklabs', 'Staff AI Engineer - AI/ML | Germany | Remote'), postingKey('Musterwerk Labs', 'Staff AI Engineer - AI/ML | Germany | Remote'));
+  assert.equal(postingKey('Musterwerk Labs', 'Staff AI Engineer - AI/ML | United Kingdom | Remote'), postingKey('Musterwerk Labs', 'Staff AI Engineer - AI/ML | Germany | Remote'));
+});
