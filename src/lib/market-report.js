@@ -76,5 +76,13 @@ export function formatWeeklyReport(data) {
     lines.push('', '<b>Verlauf</b> (neue Stellen je Woche)');
     lines.push(trend.map((t) => `KW ${Number(t.iso_week)}: ${formatCount(t.new_jobs)}`).join(' · '));
   }
+  // What the market scope dropped: to spot a keyword that is missing (2026-12-15).
+  const rejects = data.scope_rejects;
+  if (rejects && Number(rejects.count) > 0) {
+    const reasons = (Array.isArray(rejects.reasons) ? rejects.reasons : []).map((r) => `${escapeHtml(r.reason)} ${formatCount(r.n)}`).join(' · ');
+    lines.push('', `<b>Vom Marktausschnitt verworfen:</b> ${formatCount(rejects.count)}${reasons ? ` (${reasons})` : ''}`);
+    const sample = Array.isArray(rejects.sample) ? rejects.sample : [];
+    if (sample.length > 0) lines.push(`Stichprobe: ${sample.map((t) => escapeHtml(String(t).slice(0, 80))).join(' · ')}`);
+  }
   return lines.join('\n');
 }
