@@ -83,6 +83,17 @@ function jobBlock(job, number) {
 // What n8n and Google report when an OAuth token expired or was revoked.
 const AUTH_ERROR = /invalid_grant|\b401\b|unauthori[sz]ed|authorization failed|token (has been )?(expired|revoked)|check your credentials/i;
 
+/** A posting known only by its title: title, company, source and the link. */
+function titleBlock(job, number) {
+  const title = escapeHtml(truncate(job.title, 150) || '(ohne Titel)');
+  const url = typeof job.url === 'string' && /^https?:\/\//i.test(job.url) && job.url.length <= MAX_LINK_LENGTH ? job.url : null;
+  const facts = [truncate(job.company, 80), job.source_name ? `via ${truncate(job.source_name, 40)}` : null].filter(Boolean);
+  const lines = [`<b>${number}. ${title}</b>`];
+  if (facts.length > 0) lines.push(escapeHtml(facts.join(' · ')));
+  if (url) lines.push(`<a href="${escapeHtml(url)}">Anzeige öffnen</a>`);
+  return lines.join('\n');
+}
+
 /** Source and budget lines; `problems` tells whether "nothing new" can be trusted. */
 function statusLines(status) {
   const lines = [];
@@ -142,8 +153,11 @@ export function formatDigest({ dateLabel, jobs, total = jobs.length, status = nu
   const { lines: footer, problems } = statusLines(status);
   // Prüffälle get their own section with the open question; older answers without a result count as hits.
   const isReview = (j) => j.result === 'prueffall';
-  const fresh = jobs.filter((j) => !j.initial_load && !isReview(j));
+  // Alert postings known only by their title: never dropped, the candidate opens them (2026-12-15).
+  const isOpen = (j) => j.result === 'anzeige_oeffnen';
+  const fresh = jobs.filter((j) => !j.initial_load && !isReview(j) && !isOpen(j));
   const review = jobs.filter((j) => !j.initial_load && isReview(j));
+  const toOpen = jobs.filter((j) => !j.initial_load && isOpen(j));
   const initial = jobs.filter((j) => j.initial_load);
 
   let summary;
@@ -156,6 +170,7 @@ export function formatDigest({ dateLabel, jobs, total = jobs.length, status = nu
     const parts = [];
     if (fresh.length > 0) parts.push(`${fresh.length} ${noun(fresh.length)}`);
     if (review.length > 0) parts.push(`${review.length} ${review.length === 1 ? 'Prüffall' : 'Prüffälle'}`);
+    if (toOpen.length > 0) parts.push(`${toOpen.length} nur nach Titel bekannt`);
     if (initial.length > 0) parts.push(`${initial.length} aus dem Erstbestand neu beobachteter Firmen`);
     summary = parts.join(', ');
     if (Number.isInteger(total) && total > jobs.length) summary += ` (insgesamt ${total}, der Rest folgt morgen)`;
@@ -167,6 +182,7 @@ ${summary}`;
   const sections = [
     [null, fresh],
     ['<b>Prüffälle</b> (passen, aber eine Angabe ist offen)', review],
+    ['<b>Anzeige öffnen</b> (nur der Titel ist bekannt, Details fehlen)', toOpen],
     ['<b>Erstbestand (einmalig)</b>', initial],
   ];
   const blocks = [];
@@ -174,7 +190,7 @@ ${summary}`;
   for (const [heading, list] of sections) {
     if (list.length === 0) continue;
     if (heading) blocks.push(heading);
-    for (const job of list) blocks.push(jobBlock(job, ++number));
+    for (const job of list) blocks.push(isOpen(job) ? titleBlock(job, ++number) : jobBlock(job, ++number));
   }
   if (footer.length > 0) blocks.push(footer.join('\n'));
 

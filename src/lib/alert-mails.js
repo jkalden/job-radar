@@ -9,6 +9,7 @@
 // redirects, so a StepStone posting links to the alert mail in Gmail instead.
 // Bundesagentur links hold only the posting's reference number.
 import { dedupeKey } from './dedupe-key.js';
+import { looksSwapped } from './posting-checks.js';
 import { employmentType, unifiedJob } from './normalize.js';
 import { squash } from './text.js';
 
@@ -157,13 +158,21 @@ function stepstonePosting({ title, company, location, details, description, mess
 }
 
 /** "Für dich empfohlen", "Beliebter Job" and the like: one posting with its full text. */
+const CONTRACT_LINE = /^(feste anstellung|festanstellung|befristet|vollzeit|teilzeit|homeoffice möglich|\d+-\d+ mitarbeiter)/i;
+
 function stepstoneSingle(lines, { subject, messageId }) {
   const interest = lines.findIndex((l) => /^ich bin interessiert$/i.test(l));
   const hello = lines.findIndex((l) => /^hallo\b/i.test(l));
   if (interest < 0 || hello < 0) return [];
   const head = lines.slice(hello + 1, interest).filter(Boolean);
   // head: intro sentence, marker ("Für dich empfohlen"), title, company, location, details...
-  const [intro, marker, title, company, location, ...details] = head;
+  let [intro, marker, title, company, location, ...details] = head;
+  // Some mails have no marker line: then the title is where the marker would be, and
+  // the place and the contract slip into company and location (2026-12-15).
+  if (looksSwapped({ company, title }) || CONTRACT_LINE.test(location ?? '')) {
+    [intro, title, company, location, ...details] = head;
+    marker = 'ohne Hinweiszeile';
+  }
   if (!intro || !marker || marker.length > 40 || !title || !company) return [];
   const end = lines.findIndex((l, i) => i > interest && /^die vollständige stellenbeschreibung/i.test(l));
   const body = lines
