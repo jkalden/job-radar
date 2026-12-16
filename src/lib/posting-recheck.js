@@ -24,7 +24,9 @@ export function closedVerdict(posting, response) {
     const target = String(response?.location ?? '');
     const id = lastSegment(posting?.url);
     // A redirect that keeps the posting's own id (http -> https, a language prefix) says nothing.
-    if (!target || (id && target.includes(id))) return { closed: false, reason: '' };
+    // A re-posted job keeps its title part under a new number ("17003687-ai-engineer" -> "17043193-ai-engineer").
+    const slug = id.replace(/^\d+-/, '');
+    if (!target || (id && target.includes(id)) || (slug.length >= 8 && slug !== id && target.includes(slug))) return { closed: false, reason: '' };
     return { closed: true, reason: 'Weiterleitung auf eine andere Seite' };
   }
   if (status >= 200 && status < 300) {
