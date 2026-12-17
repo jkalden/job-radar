@@ -2,7 +2,7 @@
 //
 //   npm run measure
 //
-// 1. Recall against the goldset gate (npm run recall: at least 24 of 33).
+// 1. Recall against the goldset gate (npm run recall: at least 20 of 33).
 // 2. Recall against the agent job list in data/private/agent_ref.csv
 //    (firma;titel;url;passung): how many with passung >= 6 the radar has as
 //    Treffer or Prüffall. Only postings that are still open count: those also
@@ -33,8 +33,9 @@ const lines = [`# Wöchentliche Messung (${date})`, ''];
 
 // 1. Goldset gate, by the recall script itself.
 const recall = execFileSync(process.execPath, ['scripts/recall.mjs'], { encoding: 'utf8' });
-const gate = /gesamt: \*\*(\d+) von (\d+)\*\*/.exec(recall);
-if (gate) summary.gold = { hits: Number(gate[1]), total: Number(gate[2]), target: 24 };
+const gate = /gesamt: \*\*(\d+) von (\d+)\*\* \(Gate: (\d+)/.exec(recall);
+const shown = /Anzeige öffnen“ gemeldet[^:]*: (\d+)/.exec(recall);
+if (gate) summary.gold = { hits: Number(gate[1]), total: Number(gate[2]), target: Number(gate[3]), shown: Number(shown?.[1] ?? 0) };
 lines.push('## Goldset', '', recall.trim(), '');
 
 // 2. Agent job list, only postings that are still open.

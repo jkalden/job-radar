@@ -85,7 +85,7 @@ export function formatWeeklyReport(data) {
       return `• ${label}: ${formatCount(x.relevant)} von ${formatCount(x.marked)} relevant (${percent(x.precision)}${x.provisional ? ', vorläufig' : ''})${goal}; markiert: ${formatCount(x.agent)} Agentenliste, ${formatCount(x.jens)} du, ${formatCount(x.open)} offen`;
     };
     lines.push('', `<b>Messung</b> (Stand ${escapeHtml(String(m.updated ?? m.date ?? ''))})`);
-    if (m.gold) lines.push(`• Goldset: ${formatCount(m.gold.hits)} von ${formatCount(m.gold.total)} (Gate ${formatCount(m.gold.target)})${Number(m.gold.hits) >= Number(m.gold.target) ? ' ✅' : ''}`);
+    if (m.gold) lines.push(`• Goldset: ${formatCount(m.gold.hits)} von ${formatCount(m.gold.total)} (Gate ${formatCount(m.gold.target)}${Number(m.gold.shown) > 0 ? `, dazu ${formatCount(m.gold.shown)} als „Anzeige öffnen“` : ''})${Number(m.gold.hits) >= Number(m.gold.target) ? ' ✅' : ''}`);
     if (m.agent) lines.push(`• Agentenliste (Passung ≥ 6): ${formatCount(m.agent.hits)} von ${formatCount(m.agent.total)} als Treffer oder Prüffall${m.agent.only_open ? ', nur offene Stellen' : ', alle Stellen (Liste der offenen fehlt)'}`);
     if (m.precision) {
       lines.push(precisionLine('Top 20', m.precision.top, ', Ziel ≥ 50 %'));

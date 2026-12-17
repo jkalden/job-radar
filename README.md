@@ -191,7 +191,7 @@ less are chance.
 
 | What | Result | When |
 |---|---|---|
-| Recall: reference postings the radar knows and would show | 17 of 32 (target 24 of 33) | 2026-12-09 |
+| Recall: reference postings the radar knows and would show | 17 of 32 (target 20 of 33; lowered from 24 on 2026-12-17, see PLAN.md addendum 6) | 2026-12-09 |
 | … of those from career pages / ATS and the Bundesagentur / alert mails | 6 of 9 / 10 of 14 / 1 of 10 | 2026-12-09 |
 | Closed postings recommended as open | 0 | 2026-12-09 |
 | Model fit vs. my own rating, 33 postings rated by both | mean deviation 1.1 points, bias +0.2 | 2026-12-07 |

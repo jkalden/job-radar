@@ -1988,6 +1988,114 @@
       "answer": {
         "application_deadline": ""
       }
+    },
+    {
+      "id": "a6-1",
+      "category": "thin",
+      "note": "Title only (alert mail): a title that names the candidate's kind of work reaches the threshold, also with Senior; the open home office makes it a Prüffall.",
+      "job": {
+        "title": "Senior AI Integration Engineer (m/w/d)",
+        "company": "Musterwerk AG",
+        "location": "Deutschland",
+        "remote_model": "unknown",
+        "employment_type": null,
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": ""
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "prueffall",
+        "reason": "Homeoffice klären"
+      },
+      "answer": {
+        "confidence": "low",
+        "remote_share": "unknown",
+        "office_duty": "unknown",
+        "contract": "unknown",
+        "open_points": [
+          "Nur Titel bekannt"
+        ],
+        "fit": 6
+      }
+    },
+    {
+      "id": "a6-2",
+      "category": "thin",
+      "note": "Title only, employer is a university: the fit is not lowered for guessed teaching duties.",
+      "job": {
+        "title": "AI & Automation Engineer (m/w/d)",
+        "company": "Fiktiva Hochschule",
+        "location": "Deutschland",
+        "remote_model": "unknown",
+        "employment_type": null,
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": ""
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "good"
+        },
+        "result": "prueffall",
+        "reason": "Homeoffice klären"
+      },
+      "answer": {
+        "confidence": "low",
+        "remote_share": "unknown",
+        "office_duty": "unknown",
+        "contract": "unknown",
+        "open_points": [
+          "Nur Titel bekannt"
+        ],
+        "fit": 6
+      }
+    },
+    {
+      "id": "a6-3",
+      "category": "thin",
+      "note": "Title only, vague AI title: one below the threshold, shown as Anzeige öffnen.",
+      "job": {
+        "title": "KI-Experte (m/w/d)",
+        "company": "Beispiel Software GmbH",
+        "location": "Deutschland",
+        "remote_model": "unknown",
+        "employment_type": null,
+        "salary_min": null,
+        "salary_max": null,
+        "salary_currency": null,
+        "salary_period": null,
+        "description": ""
+      },
+      "expect": {
+        "scope": true,
+        "rules": "passed",
+        "model": {
+          "fit": "unclear"
+        },
+        "result": "anzeige_oeffnen",
+        "reason": "Details fehlen"
+      },
+      "answer": {
+        "confidence": "low",
+        "remote_share": "unknown",
+        "office_duty": "unknown",
+        "contract": "unknown",
+        "open_points": [
+          "Nur Titel bekannt"
+        ],
+        "fit": 5
+      }
     }
   ]
 }
