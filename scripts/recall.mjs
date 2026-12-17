@@ -9,8 +9,9 @@
 //   discovered   without jobs the radar only knows through employers taken
 //                over from the goldset: the fair comparison with the agent runs
 // Breadth: hits by type of the reference link (job alerts, own career pages,
-// ATS/BA). Closed: goldset jobs that were closed when checked, but the radar
-// would still recommend. The report holds real postings and goes to
+// ATS/BA). Shown as "Anzeige öffnen": title-only postings the digest lists
+// without a recommendation; they do not count for the gate. Closed: goldset
+// jobs that were closed when checked, but the radar would still recommend. The report holds real postings and goes to
 // data/private/bench/; only the numbers are printed.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { compareWithAgent } from './lib/agent-compare.mjs';
@@ -37,7 +38,11 @@ const watched = new Set(radarQuery(`
     AND EXISTS (SELECT 1 FROM job_sources js WHERE js.source_id = 'watchlist'
                 AND (js.source_job_id LIKE 'careers:' || c.id || ':%' OR js.source_job_id LIKE c.ats || ':' || c.ats_slug || ':%'))`).map((c) => c.name_key));
 const entry = (s) => ({ title: s.titel, company: s.firma.replace(/\s*\([^)]*\)\s*/g, ' ').trim(), url: s.url, gold: s });
+// Gate lowered from 24 on 17.12.: 8 reference jobs came only by mail before the
+// alerts existed and 2 sit on pages the radar cannot read (PLAN.md, addendum 6).
+const GATE = 20;
 const recommended = recommendedBy(threshold);
+const onlyShown = (job) => !!job && !job.gone && !job.closed && job.result === 'anzeige_oeffnen';
 const kind = (url) => {
   const host = /^https?:\/\/([^/]+)/.exec(url ?? '')?.[1] ?? '';
   if (/linkedin|stepstone/.test(host)) return 'Alert (LinkedIn/StepStone)';
@@ -50,6 +55,7 @@ const refRows = compareWithAgent(reference.map(entry), jobs, scope).rows;
 const notListed = refRows.filter((r) => !r.job && watched.has(normalizeCompany(r.entry.company)));
 const denominator = reference.length - notListed.length;
 const hits = refRows.filter((r) => recommended(r.job));
+const shown = refRows.filter((r) => onlyShown(r.job));
 const discovered = hits.filter((r) => !r.job.seed_only);
 const byKind = {};
 for (const r of refRows) {
@@ -64,6 +70,7 @@ const falseOpen = closedRows.filter((r) => recommended(r.job));
 const status = (r) => {
   if (!r.job) return notListed.includes(r) ? 'nicht in der Stellenliste des Arbeitgebers (zählt nicht mit)' : `fehlt (${r.reason})`;
   if (recommended(r.job)) return `empfohlen (Fit ${r.job.fit}${r.job.seed_only ? ', nur über Startliste' : ''})`;
+  if (onlyShown(r.job)) return `Anzeige öffnen (Fit ${r.job.fit})`;
   if (r.job.gone || r.job.closed) return 'bekannt, geschlossen';
   if (r.job.outcome === 'rules_rejected') return `Regel: ${(r.job.rule_reasons ?? []).map((x) => x.rule).join(', ')}`;
   if ((r.job.exclusions ?? []).length) return `Ausschluss: ${r.job.exclusions.join(', ')}`;
@@ -73,7 +80,8 @@ const status = (r) => {
 const date = new Date().toISOString().slice(0, 10);
 const lines = [
   `# Recall gegen ${file.split('/').pop()} (${date})`, '',
-  `- gesamt: **${hits.length} von ${denominator}** (Gate: 24 von 33; ${notListed.length} Referenzstellen stehen nicht mehr in der Liste ihres Arbeitgebers)`,
+  `- gesamt: **${hits.length} von ${denominator}** (Gate: ${GATE} von 33; ${notListed.length} Referenzstellen stehen nicht mehr in der Liste ihres Arbeitgebers)`,
+  `- zusätzlich als „Anzeige öffnen“ gemeldet (zählt nicht fürs Gate): ${shown.length}`,
   `- ohne Arbeitgeber aus der Startliste: ${discovered.length} von ${denominator}`,
   `- Breite: ${Object.entries(byKind).map(([k, v]) => `${k} ${v.found}/${v.total}`).join(', ')}`,
   `- geschlossen, aber empfohlen: ${falseOpen.length}${falseOpen.length ? ` (${falseOpen.map((r) => r.entry.company).join(', ')})` : ''}`,
@@ -83,5 +91,5 @@ const lines = [
 mkdirSync('data/private/bench', { recursive: true });
 const out = `data/private/bench/recall-${date}.md`;
 writeFileSync(out, `${lines.join('\n')}\n`);
-console.log(lines.slice(2, 6).join('\n'));
+console.log(lines.slice(2, 7).join('\n'));
 console.log(`report: ${out}`);
