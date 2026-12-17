@@ -150,7 +150,7 @@ Woher die 26 fehlenden kommen:
 | über BA-Spiegel | 1 (über jobexport.de) | BA-Mail, Arbeitgeberseite. jobexport.de nur nach Prüfung der Bedingungen. |
 
 **Neues Gate**, ersetzt die Drei-Wochen-Hürde:
-- Recall ≥ 24 von 33.
+- Recall ≥ 20 von 33 (bis 17.12.: 24, gesenkt in Nachtrag 6).
 - Unter den Treffern alle drei Typen: Alert-Stellen, kleine Karriereseiten, ATS/BA.
 - Keine geschlossene Stelle wird als offen gemeldet.
 
@@ -332,7 +332,7 @@ Anlass: Vergleich des Radar-Exports mit fünf Agenten-Suchläufen (173 geprüfte
 5. **Scope-Filter nachvollziehbar:** Was der Marktausschnitt verwirft, landet mit Grund in `scope_rejects` (eigene Tabelle, nicht in `jobs`, damit Wochenbericht, Statistik und Duplikate unverändert bleiben). Der Wochenbericht nennt die Zahl je Grund und 20 Titel als Stichprobe. Erster Lauf: Arbeitnow 1.789 abgerufen, 595 im Ausschnitt, 1.194 verworfen.
 6. **Läuft, wenn der PC aus ist:** Plan siehe unten, nichts gebaut außer dem besseren Nachholen: Gmail schaut nach einer Pause so weit zurück wie nötig (mindestens 7, höchstens 60 Tage), Arbeitnow liest nach einer Pause bis zu 20 statt 6 Seiten. Firmenfeeds und Karriereseiten zeigen ohnehin den aktuellen Stand.
 7. **Dubletten:** Der Dublettenschlüssel ignoriert Leerzeichen im Firmennamen („musterwerklabs“ = „Musterwerk Labs“) und Ländernamen im Titel. Neu berechnet: 4.813 statt 5.020 Stellen. Personalvermittler (Wörter wie „Personalvermittlung“, „Recruiting“, oder ein Name aus `recruiter_companies` in der privaten `config/criteria.json`) bekommen den Hinweis „Personalvermittler, Arbeitgeber nicht genannt“. Eine Alias-Liste für Firmen gibt es noch nicht; sie kommt, wenn ein Fall auftaucht, den die Normalisierung nicht löst.
-8. **Wöchentliche Messung:** In der Stellenliste setzt du je Stelle „relevant: ja/nein“. Nachtrag vom 15.12.: `npm run relevance -- prefill` belegt die Markierungen aus der Agentenliste vor (Stellennummer im Link, sonst Firma und Titel-Ähnlichkeit ≥ 0,85; Passung ≥ 6 = ja), deine eigenen Markierungen gewinnen immer; der Rest (höchstens 30) geht als `zu_bewerten_<Datum>.csv` an dich und kommt mit `npm run relevance -- import` zurück. Die Präzision nennt die Anteile Agentenliste/du/offen und gilt als vorläufig, wenn mehr als 20 % offen sind; jede Messung steht in `measurement_history`, der Wochenbericht zeigt den Verlauf. Der Recall gegen die Agentenliste zählt nur Stellen, die auch in `data/private/agent_offen.csv` stehen. `npm run measure` (auf dem PC) rechnet den Goldset-Recall (Gate 24 von 33), den Recall gegen `data/private/agent_ref.csv` (Spalten `firma;titel;url;passung`, gezählt: Passung ≥ 6 als Treffer oder Prüffall), Precision@20 der letzten 7 Tage und die Präzision aller Prüffälle. Der Bericht geht nach `data/private/bench/`, die Zahlen stehen im Wochenbericht. Stand 15.12.: Goldset 18 von 33.
+8. **Wöchentliche Messung:** In der Stellenliste setzt du je Stelle „relevant: ja/nein“. Nachtrag vom 15.12.: `npm run relevance -- prefill` belegt die Markierungen aus der Agentenliste vor (Stellennummer im Link, sonst Firma und Titel-Ähnlichkeit ≥ 0,85; Passung ≥ 6 = ja), deine eigenen Markierungen gewinnen immer; der Rest (höchstens 30) geht als `zu_bewerten_<Datum>.csv` an dich und kommt mit `npm run relevance -- import` zurück. Die Präzision nennt die Anteile Agentenliste/du/offen und gilt als vorläufig, wenn mehr als 20 % offen sind; jede Messung steht in `measurement_history`, der Wochenbericht zeigt den Verlauf. Der Recall gegen die Agentenliste zählt nur Stellen, die auch in `data/private/agent_offen.csv` stehen. `npm run measure` (auf dem PC) rechnet den Goldset-Recall (Gate 20 von 33, bis 17.12. 24), den Recall gegen `data/private/agent_ref.csv` (Spalten `firma;titel;url;passung`, gezählt: Passung ≥ 6 als Treffer oder Prüffall), Precision@20 der letzten 7 Tage und die Präzision aller Prüffälle. Der Bericht geht nach `data/private/bench/`, die Zahlen stehen im Wochenbericht. Stand 15.12.: Goldset 18 von 33.
 
 **Plan: Radar läuft, wenn der PC aus ist (noch nicht umgesetzt, braucht deine Entscheidung)**
 
@@ -344,6 +344,17 @@ Anlass: Vergleich des Radar-Exports mit fünf Agenten-Suchläufen (173 geprüfte
 | D: GitHub Actions | 0 € | nicht sinnvoll | keine dauerhafte Datenbank, n8n läuft dort nicht; hieße das Radar neu zu bauen |
 
 Empfehlung: zuerst A, falls der PC nachts schlafen darf; sonst B.
+
+### Nachtrag 6 vom 17.12.: Stellen nur mit Titel und ein ehrliches Gate (freigegeben und umgesetzt am 17.12.)
+
+Anlass: Goldset 17 von 33 bei Gate 24. Von den 16 fehlenden kamen 8 nur per Mail vor den Alerts, 2 liegen auf Seiten, die das Radar nicht lesen kann, 1 war geschlossen, 4 hatte das Modell mit Passung 3–5 bewertet. 24 war damit nicht erreichbar.
+
+- **Die vier niedrig bewerteten:** zwei LinkedIn-Alerts nur mit Titel, zwei Personio-Stellen mit vollem Text. Bei einer Titel-Stelle senkte das Modell die Passung, weil der Arbeitgeber eine Hochschule ist („Lehranteile möglich“), obwohl die Anzeige davon nichts sagt. Die beiden Personio-Stellen hattest du selbst nur mit 6 bewertet, das Modell gab 5 und 4 (verlangte Berufsjahre und React; klassisches Deep Learning statt LLM). Den Prompt auf genau diese beiden zu drehen hieße, auf die Messstellen hin zu optimieren; deshalb bleiben sie, wie sie sind.
+- **Prompt für Stellen nur mit Titel:** Ein Titel, der deine Art Arbeit klar nennt (AI-, LLM- oder Automation-Engineer oder -Entwickler, AI-Automatisierung, AI-Integration), erreicht die Schwelle, auch mit „Senior“ oder „Lead“. Ein vager KI-Titel bekommt Schwelle − 1 und damit „Anzeige öffnen“. Vermutungen über den Arbeitgeber (Hochschule, Agentur, Konzern) senken die Passung nicht. Drei erfundene Eval-Fälle (a6-1 bis a6-3); `npm run eval` kennt jetzt auch die Klasse `anzeige_oeffnen`.
+- **Neu bewertet:** 142 Stellen nur mit Titel aus den letzten 30 Tagen, 0,13 $. Passung vorher meist 3, nachher meist 5–6. 14 vorher „Anzeige öffnen“ und 2 ohne Klasse sind jetzt Prüffall, 1 Treffer; 4 Prüffälle sind jetzt „Anzeige öffnen“. Fast alle neuen Prüffälle tragen „Homeoffice klären“, weil der Titel dazu nichts sagt. Ob das die Präzision der Prüffälle drückt, zeigt die nächste Markierung.
+- **Messung:** Recall und Wochenbericht nennen zusätzlich, wie viele Referenzstellen als „Anzeige öffnen“ gemeldet wurden; diese zählen nicht fürs Gate.
+- **Gate:** 20 von 33 statt 24. Ergebnis am 17.12.: 16 von 33, dazu 1 als „Anzeige öffnen“. Die Titel-Regel bringt eine Referenzstelle dazu; zwei andere sind seit dem 15.12. geschlossen (beide antworten mit 404) und fallen deshalb heraus. Geschlossene Referenzstellen bleiben im Nenner.
+- **Von dir:** Bei Referenzstelle 7 zeigt der Link im Goldset auf eine Workday-Seite mit anderem Titel; prüfen, ob es dieselbe Stelle ist.
 
 ### Von dir (Vorlauf beachten)
 
