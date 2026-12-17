@@ -6,7 +6,7 @@
 // the model against the same cases (see README, "Eval").
 
 const CATEGORIES = ['fit', 'rules', 'borderline', 'thin', 'injection', 'hidden_mismatch', 'addendum2', 'addendum4'];
-const RESULTS = ['treffer', 'prueffall', 'ausschluss', 'kein_treffer'];
+const RESULTS = ['treffer', 'prueffall', 'ausschluss', 'kein_treffer', 'anzeige_oeffnen'];
 
 /** A model answer for a fitting, fully remote, permanent job; cases change only what they test. */
 export const DEFAULT_ANSWER = {
