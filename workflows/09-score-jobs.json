@@ -26,12 +26,8 @@
         "rule": {
           "interval": [
             {
-              "triggerAtHour": 7,
-              "triggerAtMinute": 30
-            },
-            {
-              "triggerAtHour": 7,
-              "triggerAtMinute": 50
+              "field": "cronExpression",
+              "expression": "30,50 7-21/2 * * *"
             }
           ]
         }

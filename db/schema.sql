@@ -58,9 +58,11 @@ BEGIN
   SET missing_count = 0, last_seen_at = now()
   WHERE js.source_id = 'watchlist' AND js.source_job_id = ANY (p_ids) AND js.gone_at IS NULL;
 
+  -- upsert_job resets only missing_count, so a count of 0 starts a new missing_since.
   UPDATE job_sources js
   SET missing_count = js.missing_count + 1,
-      gone_at = CASE WHEN js.missing_count + 1 >= 2 THEN COALESCE(js.gone_at, now()) ELSE js.gone_at END
+      missing_since = CASE WHEN js.missing_count = 0 THEN now() ELSE js.missing_since END,
+      gone_at = CASE WHEN js.missing_count >= 1 AND js.missing_since <= now() - interval '23 hours' THEN now() END
   WHERE js.source_id = 'watchlist'
     AND starts_with(js.source_job_id, p_prefix)
     AND js.gone_at IS NULL
@@ -530,6 +532,7 @@ CREATE TABLE public.job_sources (
     expires_at timestamp with time zone,
     missing_count integer DEFAULT 0 NOT NULL,
     initial_load boolean DEFAULT false NOT NULL,
+    missing_since timestamp with time zone,
     CONSTRAINT job_sources_check CHECK ((last_seen_at >= first_seen_at))
 );
 
@@ -1351,4 +1354,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261215100000'),
     ('20261215110000'),
     ('20261215120000'),
-    ('20261215130000');
+    ('20261215130000'),
+    ('20261219100000');

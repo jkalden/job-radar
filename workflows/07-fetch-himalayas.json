@@ -144,7 +144,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Generated from db/queries/start-run.sql by `npm run build`.\nWITH stale AS (\n  UPDATE runs\n  SET status = 'failed',\n      finished_at = now(),\n      error = 'never finished'\n  WHERE source_id = $1\n    AND status = 'running'\n    AND started_at < now() - interval '1 hour'\n)\nINSERT INTO runs (source_id, n8n_execution_id) VALUES ($1, $2)\nRETURNING id AS run_id, started_at,\n  (SELECT ceil(extract(epoch FROM now() - max(r.started_at)) / 86400)::integer\n   FROM runs r WHERE r.source_id = $1 AND r.status = 'success') AS days_since_success;",
+        "query": "-- Generated from db/queries/start-run.sql by `npm run build`.\nWITH stale AS (\n  UPDATE runs\n  SET status = 'failed',\n      finished_at = now(),\n      error = 'never finished'\n  WHERE source_id = $1\n    AND status = 'running'\n    AND started_at < now() - interval '1 hour'\n)\nINSERT INTO runs (source_id, n8n_execution_id) VALUES ($1, $2)\nRETURNING id AS run_id, started_at,\n  (SELECT ceil(extract(epoch FROM now() - max(r.started_at)) / 86400)::integer\n   FROM runs r WHERE r.source_id = $1 AND r.status = 'success') AS days_since_success,\n  (SELECT (extract(epoch FROM now() - max(r.started_at)) / 3600)::float8\n   FROM runs r WHERE r.source_id = $1 AND r.status = 'success') AS hours_since_success;",
         "options": {
           "queryReplacement": "={{ 'himalayas' }}, {{ $execution.id }}"
         }
@@ -236,9 +236,9 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Generated from db/queries/source-run-due.sql by `npm run build`.\nWITH settings AS (\n  SELECT tz.value AS tz, ft.value::time AS fetch_time\n  FROM app_settings tz, app_settings ft\n  WHERE tz.key = 'timezone' AND ft.key = 'fetch_time'\n)\nSELECT $1::text AS source_id\nFROM settings s\nWHERE (now() AT TIME ZONE s.tz)::time >= s.fetch_time\n  AND NOT EXISTS (\n    SELECT 1 FROM runs r\n    WHERE r.source_id = $1\n      AND r.status = 'success'\n      AND (r.started_at AT TIME ZONE s.tz)::date = (now() AT TIME ZONE s.tz)::date\n  )\n  AND NOT EXISTS (\n    SELECT 1 FROM runs r\n    WHERE r.source_id = $1\n      AND r.started_at > now() - interval '1 hour'\n  );",
+        "query": "-- Generated from db/queries/source-run-due.sql by `npm run build`.\nWITH settings AS (\n  SELECT tz.value AS tz, ft.value::time AS fetch_time\n  FROM app_settings tz, app_settings ft\n  WHERE tz.key = 'timezone' AND ft.key = 'fetch_time'\n)\nSELECT $1::text AS source_id\nFROM settings s\nWHERE (now() AT TIME ZONE s.tz)::time >= s.fetch_time\n  AND NOT EXISTS (\n    SELECT 1 FROM runs r\n    WHERE r.source_id = $1\n      AND r.status = 'success'\n      AND r.started_at > now() - $2::interval\n      AND (r.started_at AT TIME ZONE s.tz)::date = (now() AT TIME ZONE s.tz)::date\n  )\n  AND NOT EXISTS (\n    SELECT 1 FROM runs r\n    WHERE r.source_id = $1\n      AND r.started_at > now() - interval '1 hour'\n  );",
         "options": {
-          "queryReplacement": "={{ 'himalayas' }}"
+          "queryReplacement": "={{ 'himalayas' }}, {{ '1 day' }}"
         }
       }
     },
