@@ -15,7 +15,7 @@
     },
     {
       "id": "a4436add-f37c-429b-bcd4-2be7361f4fef",
-      "name": "Daily after scoring",
+      "name": "After scoring",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.4,
       "position": [
@@ -26,8 +26,8 @@
         "rule": {
           "interval": [
             {
-              "triggerAtHour": 7,
-              "triggerAtMinute": 40
+              "field": "cronExpression",
+              "expression": "40 7-21/2 * * *"
             }
           ]
         }
@@ -345,7 +345,7 @@
         ]
       ]
     },
-    "Daily after scoring": {
+    "After scoring": {
       "main": [
         [
           {

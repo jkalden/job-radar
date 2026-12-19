@@ -8,6 +8,8 @@
 -- days_since_success: whole days since the last successful run of this source
 -- (1 when it ran yesterday, null when never); fetches use it to reach further
 -- back after the computer was off (2026-12-15).
+-- hours_since_success: the same in hours, not rounded; 01 Fetch Arbeitnow
+-- reads fewer pages when the last round was only just before.
 WITH stale AS (
   UPDATE runs
   SET status = 'failed',
@@ -20,4 +22,6 @@ WITH stale AS (
 INSERT INTO runs (source_id, n8n_execution_id) VALUES ($1, $2)
 RETURNING id AS run_id, started_at,
   (SELECT ceil(extract(epoch FROM now() - max(r.started_at)) / 86400)::integer
-   FROM runs r WHERE r.source_id = $1 AND r.status = 'success') AS days_since_success;
+   FROM runs r WHERE r.source_id = $1 AND r.status = 'success') AS days_since_success,
+  (SELECT (extract(epoch FROM now() - max(r.started_at)) / 3600)::float8
+   FROM runs r WHERE r.source_id = $1 AND r.status = 'success') AS hours_since_success;

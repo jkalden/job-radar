@@ -125,7 +125,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Generated from db/queries/start-run.sql by `npm run build`.\nWITH stale AS (\n  UPDATE runs\n  SET status = 'failed',\n      finished_at = now(),\n      error = 'never finished'\n  WHERE source_id = $1\n    AND status = 'running'\n    AND started_at < now() - interval '1 hour'\n)\nINSERT INTO runs (source_id, n8n_execution_id) VALUES ($1, $2)\nRETURNING id AS run_id, started_at,\n  (SELECT ceil(extract(epoch FROM now() - max(r.started_at)) / 86400)::integer\n   FROM runs r WHERE r.source_id = $1 AND r.status = 'success') AS days_since_success;",
+        "query": "-- Generated from db/queries/start-run.sql by `npm run build`.\nWITH stale AS (\n  UPDATE runs\n  SET status = 'failed',\n      finished_at = now(),\n      error = 'never finished'\n  WHERE source_id = $1\n    AND status = 'running'\n    AND started_at < now() - interval '1 hour'\n)\nINSERT INTO runs (source_id, n8n_execution_id) VALUES ($1, $2)\nRETURNING id AS run_id, started_at,\n  (SELECT ceil(extract(epoch FROM now() - max(r.started_at)) / 86400)::integer\n   FROM runs r WHERE r.source_id = $1 AND r.status = 'success') AS days_since_success,\n  (SELECT (extract(epoch FROM now() - max(r.started_at)) / 3600)::float8\n   FROM runs r WHERE r.source_id = $1 AND r.status = 'success') AS hours_since_success;",
         "options": {
           "queryReplacement": "={{ 'jobicy' }}, {{ $execution.id }}"
         }
@@ -171,8 +171,8 @@
         "rule": {
           "interval": [
             {
-              "triggerAtHour": 7,
-              "triggerAtMinute": 7
+              "field": "cronExpression",
+              "expression": "7 7-21/2 * * *"
             }
           ]
         }
@@ -217,9 +217,9 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Generated from db/queries/source-run-due.sql by `npm run build`.\nWITH settings AS (\n  SELECT tz.value AS tz, ft.value::time AS fetch_time\n  FROM app_settings tz, app_settings ft\n  WHERE tz.key = 'timezone' AND ft.key = 'fetch_time'\n)\nSELECT $1::text AS source_id\nFROM settings s\nWHERE (now() AT TIME ZONE s.tz)::time >= s.fetch_time\n  AND NOT EXISTS (\n    SELECT 1 FROM runs r\n    WHERE r.source_id = $1\n      AND r.status = 'success'\n      AND (r.started_at AT TIME ZONE s.tz)::date = (now() AT TIME ZONE s.tz)::date\n  )\n  AND NOT EXISTS (\n    SELECT 1 FROM runs r\n    WHERE r.source_id = $1\n      AND r.started_at > now() - interval '1 hour'\n  );",
+        "query": "-- Generated from db/queries/source-run-due.sql by `npm run build`.\nWITH settings AS (\n  SELECT tz.value AS tz, ft.value::time AS fetch_time\n  FROM app_settings tz, app_settings ft\n  WHERE tz.key = 'timezone' AND ft.key = 'fetch_time'\n)\nSELECT $1::text AS source_id\nFROM settings s\nWHERE (now() AT TIME ZONE s.tz)::time >= s.fetch_time\n  AND NOT EXISTS (\n    SELECT 1 FROM runs r\n    WHERE r.source_id = $1\n      AND r.status = 'success'\n      AND r.started_at > now() - $2::interval\n      AND (r.started_at AT TIME ZONE s.tz)::date = (now() AT TIME ZONE s.tz)::date\n  )\n  AND NOT EXISTS (\n    SELECT 1 FROM runs r\n    WHERE r.source_id = $1\n      AND r.started_at > now() - interval '1 hour'\n  );",
         "options": {
-          "queryReplacement": "={{ 'jobicy' }}"
+          "queryReplacement": "={{ 'jobicy' }}, {{ $('Instance started').isExecuted ? '2 hours' : '1 hour' }}"
         }
       }
     },
@@ -240,7 +240,7 @@
       "executeOnce": true,
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Generated from db/queries/jobicy-to-check.sql by `npm run build`.\nWITH ended AS (\n  UPDATE job_sources\n  SET tracking_ended_at = now()\n  WHERE source_id = 'jobicy'\n    AND gone_at IS NULL\n    AND tracking_ended_at IS NULL\n    AND COALESCE(posted_at, first_seen_at) < now() - interval '60 days'\n  RETURNING id\n), open AS (\n  SELECT source_job_id, row_number() OVER (ORDER BY id) - 1 AS n\n  FROM job_sources\n  WHERE source_id = 'jobicy'\n    AND gone_at IS NULL\n    AND tracking_ended_at IS NULL\n    AND COALESCE(posted_at, first_seen_at) >= now() - interval '60 days'\n)\nSELECT n / 100 AS batch,\n       string_agg(source_job_id, ',' ORDER BY n) AS ids,\n       count(*) AS size,\n       (SELECT count(*) FROM ended) AS tracking_ended\nFROM open\nGROUP BY n / 100\nORDER BY batch;",
+        "query": "-- Generated from db/queries/jobicy-to-check.sql by `npm run build`.\nWITH ended AS (\n  UPDATE job_sources\n  SET tracking_ended_at = now()\n  WHERE source_id = 'jobicy'\n    AND gone_at IS NULL\n    AND tracking_ended_at IS NULL\n    AND COALESCE(posted_at, first_seen_at) < now() - interval '60 days'\n  RETURNING id\n), open AS (\n  SELECT source_job_id, row_number() OVER (ORDER BY id) - 1 AS n\n  FROM job_sources\n  WHERE source_id = 'jobicy'\n    AND gone_at IS NULL\n    AND tracking_ended_at IS NULL\n    AND COALESCE(posted_at, first_seen_at) >= now() - interval '60 days'\n    AND NOT EXISTS (SELECT 1 FROM job_sources c, app_settings tz\n                    WHERE tz.key = 'timezone' AND c.source_id = 'jobicy'\n                      AND (c.status_checked_at AT TIME ZONE tz.value)::date = (now() AT TIME ZONE tz.value)::date)\n)\nSELECT n / 100 AS batch,\n       string_agg(source_job_id, ',' ORDER BY n) AS ids,\n       count(*) AS size,\n       (SELECT count(*) FROM ended) AS tracking_ended\nFROM open\nGROUP BY n / 100\nORDER BY batch;",
         "options": {}
       }
     },
@@ -381,7 +381,7 @@
       "main": [
         [
           {
-            "node": "Start run",
+            "node": "Fetch missed?",
             "type": "main",
             "index": 0
           }

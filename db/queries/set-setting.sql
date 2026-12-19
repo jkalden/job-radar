@@ -1,4 +1,5 @@
--- Sets one setting, e.g. the Telegram chat id. Run by hand, not from a workflow:
+-- Sets one setting. Used by "Remember report" in 99 Error Report; by hand, e.g. for
+-- the Telegram chat id:
 --   docker compose exec postgres psql -U <admin user> -d jobradar
 --   then paste this with the values filled in.
 -- $1: key, $2: value

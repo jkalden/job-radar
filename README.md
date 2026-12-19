@@ -1,6 +1,6 @@
 # job-radar
 
-A personal job radar for AI automation roles. It collects new postings every day,
+A personal job radar for AI automation roles. It collects new postings every two hours,
 removes duplicates across sources, filters them with fixed rules, scores every
 remaining candidate with a small model → larger model chain against my profile,
 sends a morning digest to Telegram and tracks the market over time (new postings
@@ -36,19 +36,22 @@ scoring before it is exceeded and the digest says so.
 
 ## Daily run
 
+A round runs every two hours from 07 to 21 (07, 09, … 21, Europe/Berlin); ":20" below means minute 20 of each round.
+
 | Time | Workflow | What it does |
 |---|---|---|
-| 07:00–07:16 | `01`, `05`, `08`, `10`, `12` | Fetch Arbeitnow, Jobicy and the employers on the watchlist (their Personio, Greenhouse, Ashby or Recruitee feed, or their career page); read new job alert mails under one Gmail label, read-only |
-| 07:20, 07:46 | `04 Process New Jobs` | Fixed rules, embeddings, skills and the posting key for new jobs; deletes expired postings where a source's terms require it |
-| 07:30, 07:50 | `09 Score Jobs` | Claude Haiku reads each job that passed the rules (Sonnet when the answer is unusable or uncertain), within a monthly budget; the radar then sorts it into Treffer, Prüffall or Ausschluss |
-| 07:40 | `13 Find Alert Postings` | Alert postings without text that the title alone rates fit 4 or more: Claude with web search looks for the same posting on the employer's own site or ATS (at most 20 a day and 5 USD a month of the budget, so scoring keeps the rest); a found page with the same title adds its text to the job, which is then checked and scored again |
+| every round, :00–:14 | `01`, `05`, `12`, `08` | Fetch Arbeitnow, Jobicy and the Personio, Greenhouse, Ashby and Recruitee feeds of the employers on the watchlist; read new job alert mails under one Gmail label, read-only |
+| 07:16 | `10 Fetch Career Pages` | Fetch the career pages of the other employers on the watchlist, once a day |
+| every round, :20 and :46 | `04 Process New Jobs` | Fixed rules, embeddings, skills and the posting key for new jobs; deletes expired postings where a source's terms require it |
+| every round, :30 and :50 | `09 Score Jobs` | Claude Haiku reads each job that passed the rules (Sonnet when the answer is unusable or uncertain), within a monthly budget; the radar then sorts it into Treffer, Prüffall or Ausschluss |
+| every round, :40 | `13 Find Alert Postings` | Alert postings without text that the title alone rates fit 4 or more: Claude with web search looks for the same posting on the employer's own site or ATS (at most 40 a day and 12 USD a month of the budget, so scoring keeps the rest); a found page with the same title adds its text to the job, which is then checked and scored again |
 | from 08:00, hourly until sent | `03 Morning Digest` | One Telegram message a day: each new Treffer with company, title, link, one sentence on the fit, which of the candidate's projects proves the main requirement and the main gap; then the Prüffälle with their open question; then the state of every source |
 | 07:55 | `15 Recheck Postings` | Fetches the own page of every Treffer and Prüffall from an employer site or ATS (last 30 days) once more; a 404, a redirect away from the posting or "archiviert" marks it closed, so the digest never reports it. Never LinkedIn, StepStone or the Bundesagentur |
 | Mondays | `06 Weekly Report` | Market statistics, what the market scope dropped (count by reason, 20 titles), and the last `npm run measure` |
 | Sundays | `11 Find Employers` | Claude with web search looks for the job pages of companies known only by name (up to 20 a week, including the companies of promising alert postings) and for employers that post matching jobs on their own site; every page is checked (robots.txt, readable list) before it joins the watchlist |
 | on request | `14 Jobs Page` | http://localhost:5678/webhook/stellen: every posting a model scored in the last 30 days as one page, with its application deadline and an application status to set per posting (beworben, Gespräch, Angebot, Absage, kein Interesse) and the candidate's own verdict "relevant: ja/nein" for the weekly precision; filterable by result, source, status, text and "still open" (online, deadline not passed), sorted by date or by fit (`?sort=fit` opens the best fits first); postings with a status stay on it after 30 days. Built from the database on each request, reachable only from this computer (n8n listens on 127.0.0.1). The status goes to `POST /webhook/stellen/status` and is written to every stored variant of the posting. n8n serves the page in a sandbox without an origin of its own, so the browser sends `Origin: null`, as any sandboxed frame does; the webhook therefore only saves when the request carries a random secret (`app_settings` key `status_token`) that is built into the page. The page itself may only be read across origins by `http://localhost:5678` and `http://127.0.0.1:5678`, so no other site can read the list or the secret |
 
-Every step catches up after the computer was off: when n8n starts, the fetches run at once, `04` and `09` after 5 and 10 minutes, the lookup after 20, `04` and `09` again after 28 and 32 minutes for the postings it found, the recheck after 36 and the digest after 40; the hourly digest check holds back until then. After a longer pause the alert mails are read as far back as needed (at least 7, at most 60 days) and Arbeitnow up to 20 pages instead of 6. On the PC the Windows task "Job-Radar wake" starts this morning run from sleep (`scripts/wake-radar.ps1`): it wakes the PC at 06:55, restarts n8n if the PC slept since n8n started (n8n's timers stand still during sleep), runs `npm run measure` on Mondays and keeps the PC awake until the digest is sent, at most 95 minutes.
+Every step catches up after the computer was off: when n8n starts, each fetch whose last success is older than its cycle (two hours; career pages: not yet today) runs at once, from 07:00 on; `04` and `09` after 5 and 10 minutes, the lookup after 20, `04` and `09` again after 28 and 32 minutes for the postings it found, the recheck after 36 and the digest after 40; the hourly digest check holds back until then. After a longer pause the alert mails are read as far back as needed (at least 7, at most 60 days) and Arbeitnow up to 20 pages. Arbeitnow reads 2 pages when its last round was at most 3 hours ago and 6 after a longer gap, so also in the 07:00 round. An error is reported on Telegram once a day per workflow and message, not in every round. On the PC the Windows task "Job-Radar wake" starts this morning run from sleep (`scripts/wake-radar.ps1`): it wakes the PC at 06:55, restarts n8n if the PC slept since n8n started (n8n's timers stand still during sleep), runs `npm run measure` on Mondays and keeps the PC awake until the digest is sent, at most 95 minutes.
 
 Every scored job gets one of these results (`src/lib/classify.js`); below the threshold without any of them it is "unter der Schwelle":
 
@@ -159,9 +162,9 @@ repository.
 
 | Source | Access | Terms followed |
 |---|---|---|
-| [Arbeitnow](https://www.arbeitnow.com) | Job Board API, newest 6 pages once a day | Link back to Arbeitnow |
-| [Jobicy](https://jobicy.com) | Jobs API and its batch status endpoint, once a day at minute 07 | Credit Jobicy with a link to the listing; at most hourly, never at minute 00 |
-| Employer watchlist | Public job board interfaces (Personio XML, Greenhouse, Ashby, Recruitee) or the career page itself, including a company's public JOIN or Breezy page (schema.org JobPosting, else the page text), once a day | robots.txt checked per host; sites that keep AI crawlers out are skipped; a posting counts as closed only after two complete list fetches in a row without it, never because of its detail page |
+| [Arbeitnow](https://www.arbeitnow.com) | Job Board API, every two hours from 07 to 21: newest 2 pages, 6 in the morning | Link back to Arbeitnow |
+| [Jobicy](https://jobicy.com) | Jobs API every two hours from 07 to 21 at minute 07, its batch status endpoint once a day | Credit Jobicy with a link to the listing; at most hourly, never at minute 00 |
+| Employer watchlist | Public job board interfaces (Personio XML, Greenhouse, Ashby, Recruitee) or the career page itself, including a company's public JOIN or Breezy page (schema.org JobPosting, else the page text). Interfaces every two hours from 07 to 21, career pages once a day | robots.txt checked per host; sites that keep AI crawlers out are skipped; a posting counts as closed only after two complete list fetches in a row, about a day apart, without it, never because of its detail page |
 | LinkedIn, StepStone, Bundesagentur (alert mails) | Gmail API with the read-only scope `gmail.readonly`, only mails under the label `Job-Radar`; every mail is read once (ids kept in Postgres, the mailbox is never changed) | No page of LinkedIn, StepStone or the Bundesagentur is fetched; tracking links are not stored: LinkedIn postings keep the bare job link, StepStone postings link to the alert mail, Bundesagentur postings keep the job link with its reference number; StepStone's estimated salaries are never treated as the employer's figure |
 | Employer's own posting (for alert postings without text) | Claude web search names a link; only the employer's site or ATS is used, never a job board, and only where robots.txt allows it | The page must be a posting with the same title; it is fetched once |
 | [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) | Daily XML, once per scoring run | Source named; used only to convert foreign salaries |
@@ -186,7 +189,7 @@ postings stay online. Every number comes from a SQL view (`market_*`, see
   The median uses a Kaplan–Meier estimate with late entry, because postings
   that are still open and postings that were already online before the first
   fetch would otherwise bias it. Arbeitnow gives no such signal: its list
-  holds about a week of postings on ~20 pages, the radar reads the newest 6,
+  holds about a week of postings on ~20 pages, the radar reads the newest 2 to 6,
   and a posting missing from them has usually just moved further back.
   Job alert mails do not give one either; the report says so instead of
   guessing.
