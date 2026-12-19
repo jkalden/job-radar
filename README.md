@@ -48,7 +48,9 @@ scoring before it is exceeded and the digest says so.
 | Sundays | `11 Find Employers` | Claude with web search looks for the job pages of companies known only by name (up to 20 a week, including the companies of promising alert postings) and for employers that post matching jobs on their own site; every page is checked (robots.txt, readable list) before it joins the watchlist |
 | on request | `14 Jobs Page` | http://localhost:5678/webhook/stellen: every posting a model scored in the last 30 days as one page, with its application deadline and an application status to set per posting (beworben, Gespräch, Angebot, Absage, kein Interesse) and the candidate's own verdict "relevant: ja/nein" for the weekly precision; filterable by result, source, status, text and "still open" (online, deadline not passed), sorted by date or by fit (`?sort=fit` opens the best fits first); postings with a status stay on it after 30 days. Built from the database on each request, reachable only from this computer (n8n listens on 127.0.0.1). The status goes to `POST /webhook/stellen/status` and is written to every stored variant of the posting. n8n serves the page in a sandbox without an origin of its own, so the browser sends `Origin: null`, as any sandboxed frame does; the webhook therefore only saves when the request carries a random secret (`app_settings` key `status_token`) that is built into the page. The page itself may only be read across origins by `http://localhost:5678` and `http://127.0.0.1:5678`, so no other site can read the list or the secret |
 
-Every step catches up after the computer was off: when n8n starts, the fetches run at once, `04` and `09` after 5 and 10 minutes, the lookup after 20, `04` and `09` again after 28 and 32 minutes for the postings it found, the recheck after 36 and the digest after 40; the hourly digest check holds back until then. After a longer pause the alert mails are read as far back as needed (at least 7, at most 60 days) and Arbeitnow up to 20 pages instead of 6. Every scored job gets one of these results (`src/lib/classify.js`); below the threshold without any of them it is "unter der Schwelle":
+Every step catches up after the computer was off: when n8n starts, the fetches run at once, `04` and `09` after 5 and 10 minutes, the lookup after 20, `04` and `09` again after 28 and 32 minutes for the postings it found, the recheck after 36 and the digest after 40; the hourly digest check holds back until then. After a longer pause the alert mails are read as far back as needed (at least 7, at most 60 days) and Arbeitnow up to 20 pages instead of 6. On the PC the Windows task "Job-Radar wake" starts this morning run from sleep (`scripts/wake-radar.ps1`): it wakes the PC at 06:55, restarts n8n if the PC slept since n8n started (n8n's timers stand still during sleep), runs `npm run measure` on Mondays and keeps the PC awake until the digest is sent, at most 95 minutes.
+
+Every scored job gets one of these results (`src/lib/classify.js`); below the threshold without any of them it is "unter der Schwelle":
 
 - **Treffer:** fit at the threshold or above, nothing decisive open. Hints such as "Bewerbungsfrist 18.01." (an application deadline at most 7 days ahead, always the first hint), "Gehaltsangebot klären" (a salary range across the minimum), "Starttermin klären" ("ab sofort") or "befristet" (fit −1) stay with it.
 - **Prüffall:** fit at the threshold or above, but something decisive is open: a fixed office rhythm longer than a month, "hybrid" or "mobiles Arbeiten" without its extent, a region such as "Remote EMEA" or a place the lists do not know, an unusual contract (project contract, temporary agency work). The digest lists these separately, with the question. A text silent on remote work counts as fully remote when the source's own data says remote (JSON-LD `TELECOMMUTE`, an ATS or board flag); a posting that names no contract type gets the hint "Vertragsart nicht genannt".
@@ -81,6 +83,13 @@ docker compose up -d    # starts Postgres, n8n, the task runner and the embedder
 docker compose run --rm dbmate up   # applies the migrations
 ```
 
+Optional, on Windows: wake the PC for the morning run. It has to sleep, not be
+shut down, with the user signed in.
+
+```powershell
+.\scripts\wake-radar.ps1 -Install     # daily at 06:55; -Uninstall removes it
+```
+
 n8n is then available at <http://localhost:5678>. All ports bind to `127.0.0.1` only.
 
 ## Repository layout
@@ -95,7 +104,7 @@ n8n is then available at <http://localhost:5678>. All ports bind to `127.0.0.1` 
 | `db/migrations/` | Schema as plain SQL (dbmate): `docker compose run --rm dbmate up` |
 | `db/queries/` | The SQL of the Postgres nodes, one file per query; `npm run build` puts it into the workflows |
 | `workflows/` | The n8n workflows as JSON, the source of truth for what runs |
-| `scripts/` | Build, workflow import/export, publish-safety scan, label sampling, eval, comparison with an agent search |
+| `scripts/` | Build, workflow import/export, the morning wake-up, publish-safety scan, label sampling, eval, comparison with an agent search |
 | `eval/` | Invented test postings with expected outcomes for `npm run eval` |
 | `test/` | `node:test` unit tests; `test/fixtures/` holds invented data only |
 
@@ -218,7 +227,8 @@ after the alerts started.
 - **The hybrid search is built but does not rank.** Every posting gets an
   embedding and a full-text index, but scoring every candidate costs about
   0.1 cent, so the radar has not needed a preselection yet.
-- **One machine.** The radar runs on one Windows PC; when it is off, nothing is
-  fetched, and everything catches up at the next start.
+- **One machine.** The radar runs on one Windows PC. It can wake the PC from
+  sleep, but when the PC is off, nothing is fetched, and everything catches up
+  at the next start.
 - **Gmail access in test mode** expires every 7 days and has to be reconnected
   until the Google app is published.
