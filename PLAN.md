@@ -368,6 +368,70 @@ Anlass: Der PC wurde nachts heruntergefahren und gegen 9 Uhr gestartet, die Morg
 - **Grenzen:** Der PC muss schlafen, nicht heruntergefahren sein, und du musst angemeldet bleiben. Nach einem nächtlichen Neustart durch ein Windows-Update läuft alles wie bisher erst nach deiner Anmeldung.
 - **Von dir:** abends „Energie sparen“ statt „Herunterfahren“.
 
+### Nachtrag 8 vom 19.12.: schnell bewerben (freigegeben am 19.12., Paket A gebaut am 19.12., B bis F offen)
+
+**Ziel:** Eine Bewerbung geht höchstens 24 Stunden, besser 12 Stunden nach dem Erscheinen der Anzeige raus. Das Radar meldet eine Stelle deshalb höchstens 3 Stunden nach dem ersten Signal (Maileingang oder Auftauchen im Feed), der Rest der Zeit bleibt fürs Schreiben. Das Schreiben selbst ist nicht Teil dieses Nachtrags.
+
+**Ausgangslage, gemessen am 19.12. (Stellen seit 09.12.):**
+- Ein Lauf am Tag (07:00–07:16), Meldung frühestens 08:00. Eine Stelle von 09:00 ist bei der Meldung etwa 23 Stunden alt.
+- Alert-Mails von LinkedIn kommen von 9 bis 23 Uhr und werden am nächsten Morgen gelesen: Median von Maileingang bis Verarbeitung 19 Stunden, bei StepStone ebenso, bei der BA 7 (ihre Mail kommt nachts).
+- Von 101 gemeldeten Stellen kamen 52 von LinkedIn, 17 von StepStone, 14 von Arbeitnow, 10 von Firmenseiten, 6 von der BA, 2 von Jobicy.
+- Alter beim ersten Abruf im Median: Arbeitnow 16 Stunden, Jobicy 21 Stunden.
+
+**Deine Entscheidungen 19.12.:**
+- **Takt:** alle 2 Stunden von 07 bis 21 Uhr.
+- **Firmenfeeds** (Personio, Greenhouse, Ashby, Recruitee): in jeder Runde. Ändert „höchstens einmal täglich“ vom 07.12.; vor dem Bau werden Bedingungen und robots.txt je System für diese Häufigkeit neu gelesen, ein System, das sie nicht erlaubt, bleibt bei einmal täglich. Karriereseiten und JOIN bleiben bei einmal täglich.
+- **Sofortmeldung:** Treffer und Prüffälle sofort, „Anzeige öffnen“ nur in der Morgenmeldung.
+- **Wecken:** n8n startet nach jedem Aufwachen neu, keine zusätzlichen Weckzeiten.
+- **Agentensuche:** läuft täglich auf dem Radar-PC und übergibt ihre Liste selbst. Eine Stelle mit Agenten-Passung ab 6 wird mindestens als „Anzeige öffnen“ gemeldet; harte Ausschlüsse gelten weiter.
+- **Budget:** 30 € im Monat statt 10 €. Nachschlagen beim Arbeitgeber bis 40 Stellen am Tag und 12 $ im Monat (vorher 20 und 5 $), der Rest ist Reserve.
+- **Server:** vorbereiten, aber noch nicht umziehen.
+
+**Pakete, nacheinander gebaut** (alle bespielen dasselbe laufende n8n; jedes in einer eigenen Session und auf einem eigenen Branch):
+
+| Paket | Was | Fertig, wenn |
+|---|---|---|
+| A: Takt | `01`, `05`, `08`, `12` und danach `04`, `09`, `13` laufen alle 2 Stunden von 07 bis 21 Uhr mit denselben Minuten wie heute; `10` und `15` bleiben täglich. Arbeitnow liest tagsüber 2 Seiten, morgens 6. Das Nachholen (`source-run-due.sql` und die übrigen „verpasst?“-Abfragen) prüft „letzter Erfolg älter als der Takt“ statt „heute schon gelaufen“. Budgetgrenze 30 €, Nachschlage-Deckel 40 am Tag und 12 $ im Monat. | Eine Alert-Mail ist spätestens 2,5 Stunden nach Eingang bewertet; zwei Runden hintereinander erzeugen keine Dubletten; Bedingungen von Arbeitnow und den vier Bewerbersystemen für die Häufigkeit geprüft und im Plan vermerkt. |
+| B: Sofortmeldung | Der stündliche Auslöser von `03` schickt von 07 bis 21 Uhr eine kurze Nachricht, sobald es neue Treffer oder Prüffälle gibt, je Stelle mit „Signal vor X h“ und „bewerben bis“ (erstes Signal + 24 h). Ohne neue Stellen keine Nachricht. Eigene Art von Meldung in `notifications` (mehrere am Tag); die Morgenmeldung bleibt und meldet sofort Gemeldetes nicht noch einmal. | Jede Stelle genau einmal gemeldet; ein Zustellfehler wird in der nächsten Stunde nachgeholt; ein Tag ohne neue Stellen bringt nur die Morgenmeldung. |
+| E: Agentensuche | Neue Quelle „Agentensuche“ (nicht in der Marktstatistik, ohne Marktausschnitt-Filter). `npm run agent:import -- <Datei>` liest die Liste (`titel;firma;ort;url;quelle`, optional `veroeffentlicht` und `passung`) mit dem vorhandenen Leser, schreibt zuerst den bisherigen Vergleichsbericht und speichert dann jede Stelle. Link zum Arbeitgeber oder seinem Bewerbersystem: Text einmal dort lesen (robots.txt), ohne Websuche. Link zu LinkedIn, StepStone, BA oder einer Jobbörse: nie abrufen, weiter wie eine Alert-Stelle (Titel, Nachschlagen). Agenten-Passung ab 6: mindestens „Anzeige öffnen“, Passung als Hinweis. Der Recall gegen die Agentenliste zählt nur Stellen aus eigenen Quellen des Radars. | Eine Liste zweimal importiert: keine Dubletten; schon Gemeldetes wird nicht erneut gemeldet; eine neue Stelle mit Arbeitgeber-Link steht nach der nächsten Runde mit Text bewertet in der Stellenliste; ein LinkedIn-Link wird nachweislich nie abgerufen. |
+| C: Messung und Stellenliste | Stellenliste: Spalte „Alter“ seit dem ersten Signal, Filter „jünger als 24 h“. Wochenbericht und `npm run measure`: Anteil der Meldungen innerhalb von 3, 12 und 24 Stunden nach dem ersten Signal, dazu die Zeit vom ersten Signal bis „beworben“ (`application_status_at`). | Die Zahlen stehen im Wochenbericht und gehen auf eine SQL-Abfrage zurück. |
+| D: Wach tagsüber | Eine zweite Auslösung der Windows-Aufgabe beim Aufwachen aus dem Energiesparmodus startet `scripts/after-wake.mjs`, das n8n neu startet, wenn der PC seit dem Start von n8n geschlafen hat. | Nach einem Schlaf am Nachmittag läuft die nächste Runde pünktlich. |
+| F: Server vorbereiten | Anleitung für den Umzug (Weg B) und eine einmal geprobte Sicherung und Wiederherstellung der Datenbank. Kein Server wird gemietet. | Eine Sicherung ist in eine leere Datenbank zurückgespielt und geprüft; die Anleitung nennt jeden Schritt samt Zugang nur über Tunnel. |
+
+**Von dir:** Der Suchlauf der Agentensuche schreibt seine Liste nach `private/agent-search/` und ruft danach `npm run agent:import` auf (Anpassung am Skill, außerhalb dieses Repos), am besten vor 07:00.
+
+**Grenzen:**
+- Bei LinkedIn, StepStone und der BA kennt das Radar nur den Maileingang, nicht das Erscheinen der Anzeige. Ein Alert, der einmal am Tag schickt, kann eine bis zu einem Tag alte Stelle bringen; 12 Stunden sind für Stellen, die es nur dort gibt, nicht garantiert.
+- Personio liefert das Anlagedatum, nicht die Veröffentlichung; das Alter ist dort ungenau.
+- Schläft der PC oder ist er aus, läuft keine Runde. Verlässlich wird das Ziel erst mit dem Server.
+
+**Stand Paket A, 19.12. (gebaut):**
+- **Bedingungen für 8 Abrufe am Tag, gelesen am 19.12.:** Keine Quelle verbietet es, alle laufen im 2-Stunden-Takt.
+
+| Quelle | Bedingungen | robots.txt |
+|---|---|---|
+| Arbeitnow | API ohne Schlüssel, „jobs are updated every hour“, keine Grenze genannt; Link zurück verlangt, Zugriff widerrufbar, nur nicht kommerziell | erlaubt |
+| Jobicy | „no more than once per hour“, nicht zur Minute 00, Statusabfrage höchstens stündlich | erlaubt die API |
+| Personio | öffentlicher XML-Feed; nichts zu Häufigkeit oder Grenze (die Hilfeseite antwortet mit 403) | alle 34 Hosts erlauben den Feed |
+| Greenhouse | öffentliche API ohne Anmeldung; „Requests may be rate limited“, keine Zahl | erlaubt |
+| Ashby | öffentliche API ohne Schlüssel; nichts zu Häufigkeit oder Grenze | keine lesbare (401), also keine Regel |
+| Recruitee | öffentliche API ohne Anmeldung; nichts zu Häufigkeit oder Grenze | alle 8 Hosts erlauben den Feed |
+
+- **Nebenwirkungen des Takts, behoben:**
+  - **Schließen:** Zwei Abrufe ohne die Stelle waren bisher ein Tag, im neuen Takt wären es 2 Stunden. Jetzt muss der erste Fehlabruf mindestens 23 Stunden her sein (`job_sources.missing_since`, Migration `20261219100000`).
+  - **Jobicy-Status:** bleibt einmal am Tag, auch wenn der Abruf alle 2 Stunden läuft. Vor jedem Abruf prüft `05`, ob in der letzten Stunde schon einer lief (Nachholen kurz vor einer Runde).
+  - **Fehlermeldungen:** Ein abgelaufener Gmail-Zugang hätte achtmal am Tag dieselbe Telegram-Nachricht geschickt. `99` meldet denselben Fehler je Workflow nur noch einmal am Tag; der Lauf gilt auch dann als gescheitert, wenn Telegram nicht erreichbar ist.
+  - **Unverändert:** „Erstbestand“ hängt am ersten vollständigen Abruf einer Firma, nicht am Tag; Wochenbericht und Marktstatistik zählen nach Veröffentlichungsdatum.
+- **Nachholen:** Ein Abruf gilt als verpasst, wenn der letzte Erfolg älter als 2 Stunden ist (Karriereseiten: heute noch keiner). Die Abfragen für Morgenmeldung, Wochenbericht und Arbeitgebersuche gelten unverändert, ebenso die Wartezeiten nach einem Start: Das Nachschlagen brauchte zuletzt unter einer Minute.
+- **Arbeitnow:** 2 Seiten, wenn die letzte Runde höchstens 3 Stunden her ist, sonst 6 und nach mehr als einem Tag bis 20. So liest auch eine Runde nach einer verpassten 6.
+- **Budget:** 31,50 $ (30 €) im Monat, Nachschlagen bis 40 am Tag und 12 $ im Monat (`config/models.json`). Bisher waren es 3 bis 13 Nachschläge am Tag zu etwa 2 Cent.
+- **Geprüft:** (19.12., zwei Runden in Folge)
+  - **Verpasste Runde:** n8n von 10:58 bis 11:16 gestoppt. Nach dem Start liefen die vier Abrufe sofort, die Bewertung war um 11:26 fertig; die Karriereseiten liefen nicht noch einmal. Arbeitnow las 2 Seiten (600 Einträge).
+  - **Alarmmail:** Eingang 09:49, abgerufen 11:16, alle 5 passenden Stellen bis 11:26 bewertet: 1 Stunde 37 Minuten, trotz der verpassten Runde. Zwei Mails von 11:49 kamen in der 13-Uhr-Runde dran und waren um 13:30 fertig: 1 Stunde 41 Minuten. Rechnerisch sind es tagsüber höchstens etwa 2 Stunden 20 Minuten; Mails nach 21:12 warten bis zur 07-Uhr-Runde.
+  - **Dubletten:** 65 neue Stellen um 11 Uhr und 41 um 13 Uhr, keine Quellen-ID doppelt. 3 davon sind Varianten einer bekannten Stelle (gleicher `posting_key`), die Morgenmeldung fasst sie zusammen. Keine Stelle in zwei Meldungen, und es blieb bei der einen Morgenmeldung von 09:39.
+  - **13-Uhr-Runde:** lief nach Zeitplan von 13:00 bis 13:50, alle Schritte erfolgreich.
+  - **Nicht live geprüft:** der geänderte Fehlerbericht `99`; nur seine Abfrage ist getestet.
+
 ### Von dir (Vorlauf beachten)
 
 - **Anthropic-Credential in n8n:** für Klassifikation und Passungssatz, ohne den gibt es keine Empfehlungen.

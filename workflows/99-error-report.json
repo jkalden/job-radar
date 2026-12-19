@@ -53,8 +53,10 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Generated from db/queries/telegram-chat.sql by `npm run build`.\nSELECT value AS chat_id FROM app_settings WHERE key = 'telegram_chat_id';",
-        "options": {}
+        "query": "-- Generated from db/queries/error-due.sql by `npm run build`.\nWITH report AS (\n  SELECT 'error_reported:' || $1::text AS key,\n         (now() AT TIME ZONE tz.value)::date || ' ' || md5($2::text) AS value\n  FROM app_settings tz\n  WHERE tz.key = 'timezone'\n)\nSELECT chat.value AS chat_id, report.key AS report_key, report.value AS report_value\nFROM app_settings chat, report\nWHERE chat.key = 'telegram_chat_id'\n  AND NOT EXISTS (SELECT 1 FROM app_settings s WHERE s.key = report.key AND s.value = report.value);",
+        "options": {
+          "queryReplacement": "={{ $('Error Trigger').first().json.workflow.name }}, {{ $('Error Trigger').first().json.execution?.error?.message ?? 'unbekannt' }}"
+        }
       },
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
@@ -63,7 +65,7 @@
         0
       ],
       "id": "17261ff9-48a8-4664-85f3-00f59e65b782",
-      "name": "Telegram chat",
+      "name": "Report due",
       "credentials": {
         "postgres": {
           "name": "Postgres account"
@@ -81,11 +83,34 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
       "position": [
-        896,
-        0
+        224,
+        -192
       ],
       "id": "a9ab2c58-ffcc-4d0b-b20e-8638323c08cd",
       "name": "Mark run failed",
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Generated from db/queries/set-setting.sql by `npm run build`.\nINSERT INTO app_settings (key, value)\nVALUES ($1, $2)\nON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()\nRETURNING key, updated_at;",
+        "options": {
+          "queryReplacement": "={{ $('Report due').first().json.report_key }}, {{ $('Report due').first().json.report_value }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        896,
+        0
+      ],
+      "id": "5b0c7f0e-3d0a-4c55-9a5e-8f2f6f1f9c21",
+      "name": "Remember report",
       "credentials": {
         "postgres": {
           "name": "Postgres account"
@@ -98,6 +123,11 @@
       "main": [
         [
           {
+            "node": "Mark run failed",
+            "type": "main",
+            "index": 0
+          },
+          {
             "node": "Format error",
             "type": "main",
             "index": 0
@@ -109,14 +139,14 @@
       "main": [
         [
           {
-            "node": "Telegram chat",
+            "node": "Report due",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Telegram chat": {
+    "Report due": {
       "main": [
         [
           {
@@ -131,7 +161,7 @@
       "main": [
         [
           {
-            "node": "Mark run failed",
+            "node": "Remember report",
             "type": "main",
             "index": 0
           }

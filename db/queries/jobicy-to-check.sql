@@ -3,6 +3,8 @@
 -- endpoint's limit): one row per request, ids as a comma list.
 -- Postings published more than 60 days ago are no longer checked; they leave
 -- the lifetime statistics as "still open when we stopped watching".
+-- Once a day: no row when a check already succeeded today, although the
+-- fetch runs every two hours.
 WITH ended AS (
   UPDATE job_sources
   SET tracking_ended_at = now()
@@ -18,6 +20,9 @@ WITH ended AS (
     AND gone_at IS NULL
     AND tracking_ended_at IS NULL
     AND COALESCE(posted_at, first_seen_at) >= now() - interval '60 days'
+    AND NOT EXISTS (SELECT 1 FROM job_sources c, app_settings tz
+                    WHERE tz.key = 'timezone' AND c.source_id = 'jobicy'
+                      AND (c.status_checked_at AT TIME ZONE tz.value)::date = (now() AT TIME ZONE tz.value)::date)
 )
 SELECT n / 100 AS batch,
        string_agg(source_job_id, ',' ORDER BY n) AS ids,
