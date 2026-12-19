@@ -863,7 +863,7 @@ CREATE TABLE public.notifications (
     period_date date NOT NULL,
     job_count integer DEFAULT 0 NOT NULL,
     sent_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT notifications_kind_check CHECK ((kind = ANY (ARRAY['morning_digest'::text, 'weekly_report'::text])))
+    CONSTRAINT notifications_kind_check CHECK ((kind = ANY (ARRAY['morning_digest'::text, 'weekly_report'::text, 'instant_report'::text])))
 );
 
 
@@ -1090,14 +1090,6 @@ ALTER TABLE ONLY public.notification_jobs
 
 
 --
--- Name: notifications notifications_kind_period_date_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.notifications
-    ADD CONSTRAINT notifications_kind_period_date_key UNIQUE (kind, period_date);
-
-
---
 -- Name: notifications notifications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1207,6 +1199,13 @@ CREATE INDEX jobs_posting_key_idx ON public.jobs USING btree (posting_key);
 --
 
 CREATE INDEX notification_jobs_job_idx ON public.notification_jobs USING btree (job_id);
+
+
+--
+-- Name: notifications_once_per_period_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX notifications_once_per_period_idx ON public.notifications USING btree (kind, period_date) WHERE (kind <> 'instant_report'::text);
 
 
 --
@@ -1355,4 +1354,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261215110000'),
     ('20261215120000'),
     ('20261215130000'),
-    ('20261219100000');
+    ('20261219100000'),
+    ('20261219150000');

@@ -45,6 +45,27 @@ function openPoints(job) {
   return points.slice(0, 5);
 }
 
+/** "Passung 8/10: <reason>", the review points and the hints, as far as the job has them. */
+function fitLines(job) {
+  const lines = [];
+  // The reason comes from a model that read untrusted text: escaped like any posting text.
+  const reason = truncate(job.reason, 320);
+  const fit = Number(job.fit);
+  // Low confidence is only accepted for thin postings (alert mails): the fit rests on the title.
+  const basis = job.confidence === 'low' ? ', nur nach Titel' : '';
+  if (reason) lines.push(`${Number.isInteger(fit) && fit >= 1 && fit <= 10 ? `Passung ${fit}/10${basis}: ` : ''}${escapeHtml(reason)}`);
+  return lines;
+}
+
+function reviewLines(job) {
+  const lines = [];
+  const review = shortList(job.review_points, 100);
+  if (review.length > 0) lines.push(`Zu klären: ${escapeHtml(review.join('; '))}`);
+  const notes = shortList(job.notes, 60);
+  if (notes.length > 0) lines.push(`Hinweis: ${escapeHtml(notes.join(', '))}`);
+  return lines;
+}
+
 function jobBlock(job, number) {
   const title = escapeHtml(truncate(job.title, 150) || '(ohne Titel)');
   const url = typeof job.url === 'string' && /^https?:\/\//i.test(job.url) && job.url.length <= MAX_LINK_LENGTH ? job.url : null;
@@ -59,21 +80,13 @@ function jobBlock(job, number) {
   if (facts.length > 0) lines.push(escapeHtml(facts.join(' · ')));
   const company = truncate(job.company_summary, 200);
   if (company) lines.push(`Firma: ${escapeHtml(company)}`);
-  // The reason comes from a model that read untrusted text: escaped like any posting text.
-  const reason = truncate(job.reason, 320);
-  const fit = Number(job.fit);
-  // Low confidence is only accepted for thin postings (alert mails): the fit rests on the title.
-  const basis = job.confidence === 'low' ? ', nur nach Titel' : '';
-  if (reason) lines.push(`${Number.isInteger(fit) && fit >= 1 && fit <= 10 ? `Passung ${fit}/10${basis}: ` : ''}${escapeHtml(reason)}`);
+  lines.push(...fitLines(job));
   // Addendum 2: which project proves the main requirement, and what gap remains.
   const proof = truncate(job.proof, 200);
   if (proof) lines.push(`Beleg: ${escapeHtml(proof)}`);
   const gap = truncate(job.gap, 200);
   if (gap) lines.push(`Lücke: ${escapeHtml(gap)}`);
-  const review = shortList(job.review_points, 100);
-  if (review.length > 0) lines.push(`Zu klären: ${escapeHtml(review.join('; '))}`);
-  const notes = shortList(job.notes, 60);
-  if (notes.length > 0) lines.push(`Hinweis: ${escapeHtml(notes.join(', '))}`);
+  lines.push(...reviewLines(job));
   const open = openPoints(job);
   if (open.length > 0) lines.push(`Offen: ${escapeHtml(open.join(', '))}`);
   if (url) lines.push(`<a href="${escapeHtml(url)}">Zur Anzeige</a>`);
@@ -83,13 +96,14 @@ function jobBlock(job, number) {
 // What n8n and Google report when an OAuth token expired or was revoked.
 const AUTH_ERROR = /invalid_grant|\b401\b|unauthori[sz]ed|authorization failed|token (has been )?(expired|revoked)|check your credentials/i;
 
-/** A posting known only by its title: title, company, source and the link. */
-function titleBlock(job, number) {
+/** Short block: title, company, source, the given lines (already escaped) and the link. */
+function titleBlock(job, number, details = []) {
   const title = escapeHtml(truncate(job.title, 150) || '(ohne Titel)');
   const url = typeof job.url === 'string' && /^https?:\/\//i.test(job.url) && job.url.length <= MAX_LINK_LENGTH ? job.url : null;
   const facts = [truncate(job.company, 80), job.source_name ? `via ${truncate(job.source_name, 40)}` : null].filter(Boolean);
   const lines = [`<b>${number}. ${title}</b>`];
   if (facts.length > 0) lines.push(escapeHtml(facts.join(' · ')));
+  lines.push(...details);
   if (url) lines.push(`<a href="${escapeHtml(url)}">Anzeige öffnen</a>`);
   return lines.join('\n');
 }
@@ -151,6 +165,7 @@ function statusLines(status) {
 export function formatDigest({ dateLabel, jobs, total = jobs.length, status = null, lateSince = null }) {
   const title = `Job-Radar · ${escapeHtml(truncate(dateLabel, 40))}`;
   const { lines: footer, problems } = statusLines(status);
+  const instant = Number(status?.instant ?? 0);
   // Prüffälle get their own section with the open question; older answers without a result count as hits.
   const isReview = (j) => j.result === 'prueffall';
   // Alert postings known only by their title: never dropped, the candidate opens them (2026-12-15).
@@ -162,9 +177,10 @@ export function formatDigest({ dateLabel, jobs, total = jobs.length, status = nu
 
   let summary;
   if (jobs.length === 0) {
+    const more = instant > 0 ? 'weiteren' : 'neuen';
     summary = problems === 0
-      ? 'Heute keine neuen passenden Stellen. Alle Quellen liefen.'
-      : 'Keine neuen passenden Stellen gefunden. Achtung: nicht alles lief, siehe unten.';
+      ? `Heute keine ${more} passenden Stellen. Alle Quellen liefen.`
+      : `Keine ${more} passenden Stellen gefunden. Achtung: nicht alles lief, siehe unten.`;
   } else {
     const noun = (n) => (n === 1 ? 'neue passende Stelle' : 'neue passende Stellen');
     const parts = [];
@@ -175,6 +191,7 @@ export function formatDigest({ dateLabel, jobs, total = jobs.length, status = nu
     summary = parts.join(', ');
     if (Number.isInteger(total) && total > jobs.length) summary += ` (insgesamt ${total}, der Rest folgt morgen)`;
   }
+  if (instant > 0) summary += `\nSeit der letzten Morgenmeldung schon sofort gemeldet: ${instant}`;
   if (lateSince) summary = `⚠️ Verspätet, geplant war ${escapeHtml(truncate(lateSince, 5))} Uhr (Rechner aus oder Zustellung fehlgeschlagen).
 ${summary}`;
 
@@ -209,6 +226,37 @@ ${summary}`;
     const header = index === 0 ? `<b>${title}${part}</b>\n${summary}` : `<b>${title}${part}</b>`;
     return [header, ...group].join('\n\n');
   });
+}
+
+/**
+ * Instant report: always one message, so delivery is all or nothing. Returns
+ * its text and the ids of the jobs in it; jobs that do not fit stay unreported
+ * and come with the next hourly run.
+ * @param jobs rows of digest-jobs.sql with $2 = true, at least one
+ */
+export function formatInstant({ jobs }) {
+  const blocks = [];
+  let length = 0;
+  for (const job of jobs) {
+    const hours = Number(job.signal_hours);
+    const signal = `Signal vor ${hours < 1 ? 'weniger als 1' : hours} h · bewerben bis ${escapeHtml(job.apply_by)}${job.apply_by_passed ? ' (schon vorbei)' : ''}`;
+    const block = titleBlock(job, blocks.length + 1, [signal, ...fitLines(job), ...reviewLines(job)]);
+    if (blocks.length > 0 && length + block.length + 2 > MAX_MESSAGE_LENGTH - 200) break;
+    blocks.push(block);
+    length += block.length + 2;
+  }
+  const sent = jobs.slice(0, blocks.length);
+  const review = sent.filter((j) => j.result === 'prueffall').length;
+  const hits = sent.length - review;
+  const parts = [];
+  if (hits > 0) parts.push(`${hits} neue${hits === 1 ? 'r' : ''} Treffer`);
+  if (review > 0) parts.push(`${review} ${review === 1 ? 'neuer Prüffall' : 'neue Prüffälle'}`);
+  const rest = jobs.length - sent.length;
+  const more = rest > 0 ? ` (${rest} weitere ${rest === 1 ? 'folgt' : 'folgen'} mit der nächsten Meldung)` : '';
+  return {
+    text: [`<b>Job-Radar · Sofortmeldung</b>\n${parts.join(', ')}${more}`, ...blocks].join('\n\n'),
+    job_ids: sent.map((j) => j.job_id),
+  };
 }
 
 /** Error report for the error workflow. Input: the item of n8n's Error Trigger. */

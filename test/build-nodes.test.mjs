@@ -107,6 +107,11 @@ test('built rules, digest and error nodes run inside the sandbox', async () => {
   });
   assert.equal(one[0].json.text, '<b>Job-Radar · 30.11.2026</b>\n1 neue passende Stelle\n\n<b>1. LLM Engineer</b>\n100 % remote\n<a href="https://jobs.example.com/1">Zur Anzeige</a>\n\nQuellen ok: Arbeitnow');
 
+  const instant = await runLikeN8n(bundle(resolve('src/nodes/format-instant.js')), {
+    $input: { all: () => [{ json: { job_id: '1', title: 'LLM Engineer', result: 'treffer', signal_hours: 1, apply_by: '01.12. 09:00' } }] },
+  });
+  assert.deepEqual(instant, [{ json: { text: '<b>Job-Radar · Sofortmeldung</b>\n1 neuer Treffer\n\n<b>1. LLM Engineer</b>\nSignal vor 1 h · bewerben bis 01.12. 09:00', job_ids: ['1'] } }]);
+
   const error = await runLikeN8n(bundle(resolve('src/nodes/format-error.js')), {
     $input: { first: () => ({ json: { workflow: { name: 'Fetch Arbeitnow' }, execution: { id: 5, lastNodeExecuted: 'HTTP Request', error: { message: 'boom' } } } }) },
   });

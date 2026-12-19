@@ -40,3 +40,12 @@ test('Arbeitnow reads 2 pages right after a round, 6 in the morning, more after 
   assert.equal(pages(24 * 30), 20);
   assert.equal(pages(null), 6); // never fetched
 });
+
+test('03: the due checks get their parameter as text, n8n refuses a single boolean', () => {
+  for (const name of ['Digest due', 'Instant due']) {
+    const expression = load('03-morning-digest.json').nodes.find((n) => n.name === name)
+      .parameters.options.queryReplacement.replace(/^=\{\{(.*)\}\}$/, '$1');
+    const value = (isExecuted) => new Function('$', `return ${expression}`)(() => ({ isExecuted }));
+    assert.deepEqual([value(true), value(false)], ['true', 'false'], name);
+  }
+});
