@@ -1,0 +1,12 @@
+# Nightly backup of both databases into backups/, keeping the newest 14 sets.
+# Install: see deploy/server-move.md.
+[Unit]
+Description=Job-Radar: back up both databases
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=radar
+WorkingDirectory=/opt/job-radar
+ExecStart=/usr/bin/env npm run --silent backup -- --keep 14
