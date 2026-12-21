@@ -27,14 +27,15 @@ SELECT
    WHERE src.gone_signal = 'none'
      AND EXISTS (SELECT 1 FROM market_postings p WHERE p.source_id = src.id AND p.week_start = w.start)) AS unmeasured_sources,
   -- What the market scope dropped in this week (2026-12-15): count by reason and 20 titles at random.
+  -- Pages that are no posting at all (NOT_A_POSTING in src/lib/careers.js, 2026-12-21) are not counted.
   (SELECT json_build_object(
-            'count', (SELECT count(*) FROM scope_rejects r WHERE r.first_seen_at >= w.start AND r.first_seen_at < w.start + 7),
+            'count', (SELECT count(*) FROM scope_rejects r WHERE r.first_seen_at >= w.start AND r.first_seen_at < w.start + 7 AND r.reason <> 'keine Stelle erkannt'),
             'reasons', (SELECT COALESCE(json_agg(x ORDER BY x.n DESC), '[]') FROM (
                           SELECT reason, count(*) AS n FROM scope_rejects r
-                          WHERE r.first_seen_at >= w.start AND r.first_seen_at < w.start + 7 GROUP BY reason) x),
+                          WHERE r.first_seen_at >= w.start AND r.first_seen_at < w.start + 7 AND r.reason <> 'keine Stelle erkannt' GROUP BY reason) x),
             'sample', (SELECT COALESCE(json_agg(x.title), '[]') FROM (
                           SELECT title FROM scope_rejects r
-                          WHERE r.first_seen_at >= w.start AND r.first_seen_at < w.start + 7
+                          WHERE r.first_seen_at >= w.start AND r.first_seen_at < w.start + 7 AND r.reason <> 'keine Stelle erkannt'
                           ORDER BY md5(r.source_id || r.source_job_id) LIMIT 20) x))) AS scope_rejects,
   -- The last `npm run measure` (recall against goldset and agent list, precision), when there is one.
   (SELECT value::jsonb || jsonb_build_object('updated', to_char(updated_at AT TIME ZONE 'Europe/Berlin', 'DD.MM.'))

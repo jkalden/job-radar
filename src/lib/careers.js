@@ -148,6 +148,28 @@ export function jobFromDetail(html, url, company) {
   });
 }
 
+/** Reason saved with a fetched page that is no job posting; db/queries/weekly-report.sql leaves it out. */
+export const NOT_A_POSTING = 'keine Stelle erkannt';
+
+/**
+ * The detail pages of one run (in the order of `requests`) -> the jobs and, for a
+ * page that loaded but is no posting, a reject with NOT_A_POSTING. Saved as a scope
+ * reject, it is not fetched again for about two weeks (db/queries/known-postings.sql).
+ * A failed request is neither: it is tried again in the next run.
+ */
+export function readDetailPages(pages, requests) {
+  const jobs = [];
+  const rejects = [];
+  pages.forEach((page, i) => {
+    const request = requests[i];
+    if (!request || page.error || typeof page.data !== 'string') return;
+    const job = jobFromDetail(page.data, request.url, request);
+    if (job) jobs.push(job);
+    else rejects.push({ source: 'watchlist', source_job_id: `careers:${request.company_id}:${request.url}`, title: '', company: request.name ?? null, url: request.url, reason: NOT_A_POSTING });
+  });
+  return { jobs, rejects };
+}
+
 const ATS_LINK = /\bhref\s*=\s*["'](https:\/\/(?:[a-z0-9-]+\.jobs\.personio\.(?:de|com)|(?:job-boards(?:\.eu)?|boards)\.greenhouse\.io\/[a-z0-9_-]+|jobs\.ashbyhq\.com\/[a-z0-9_.-]+|[a-z0-9-]+\.recruitee\.com)[^"']*)["']/i;
 
 /** The first link on a career page to a known ATS ("Alle Stellen bei Personio"), or null. */
