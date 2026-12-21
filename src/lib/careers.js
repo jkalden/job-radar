@@ -148,6 +148,33 @@ export function jobFromDetail(html, url, company) {
   });
 }
 
+/** Most detail pages one run fetches: the run holds them all in memory (about 0.4 MB each as text, several times that on the heap). */
+export const MAX_NEW_DETAIL_PAGES = 400;
+
+/**
+ * The detail pages to fetch in this run: the links nobody has seen yet, at most `limit`, taken
+ * in turns from each company so one site with a flood of links cannot starve the others. What is
+ * left over is fetched in the next runs, once these are saved (as job or as scope reject).
+ * shortcut: a company's first load (`initial`) is spread over several days too, so postings
+ * found on a later day count as new; upgrade if a new company with hundreds of links is added.
+ * @param pages one { ok, company_id, prefix, links } per company ("Find job links")
+ * @param known Set of source_job_ids the radar has or has judged
+ * @param companies Map company_id -> { name, initial }
+ */
+export function newDetailPages(pages, known, companies, limit = MAX_NEW_DETAIL_PAGES) {
+  const queues = pages.filter((page) => page.ok).map((page) => {
+    const company = companies.get(page.company_id);
+    return page.links
+      .filter((url) => !known.has(`${page.prefix}${url}`))
+      .map((url) => ({ company_id: page.company_id, name: company.name, initial: company.initial, url }));
+  });
+  const out = [];
+  for (let round = 0; out.length < limit && queues.some((q) => q.length > round); round++) {
+    for (const q of queues) if (round < q.length && out.length < limit) out.push(q[round]);
+  }
+  return out;
+}
+
 /** Reason saved with a fetched page that is no job posting; db/queries/weekly-report.sql leaves it out. */
 export const NOT_A_POSTING = 'keine Stelle erkannt';
 
