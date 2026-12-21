@@ -182,7 +182,12 @@ test('instant report: signal age and "bewerben bis" per job, Prüffall with its 
     '<b>2. LLM Engineer</b>\nMusterwerk Automation GmbH · via Personio\nSignal vor weniger als 1 h · bewerben bis 20.12. 11:49\nPassung 7/10: Passt &lt;gut&gt;.\nZu klären: Wie viele Bürotage?\nHinweis: befristet\n<a href="https://jobs.example.com/view/1">Anzeige öffnen</a>',
   ].join('\n\n'));
   assert.deepEqual(job_ids, ['1', '2']);
-  assert.ok(formatInstant({ jobs: [fresh({ signal_hours: 30, apply_by_passed: true })] }).text.includes('bewerben bis 20.12. 11:49 (schon vorbei)'));
+  const late = formatInstant({ jobs: [fresh({ signal_hours: 30, apply_by_passed: true })] }).text;
+  assert.ok(late.includes('Signal vor 30 h · 24 h zum Bewerben schon vorbei'));
+  assert.ok(!late.includes('20.12. 11:49'), 'no deadline in the past');
+  // Publication day from the agent search's list: marked as approximate.
+  assert.ok(formatInstant({ jobs: [fresh({ signal_hours: 13, signal_basis: 'agent_day' })] }).text
+    .includes('Signal vor ca. 13 h (veröffentlicht laut Agentensuche, nur der Tag) · bewerben bis 20.12. 11:49'));
 });
 
 test('instant report: one message; only the jobs in it count as reported', () => {

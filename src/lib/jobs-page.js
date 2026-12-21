@@ -92,7 +92,7 @@ function deadlineLabel(value) {
 }
 
 // Age since the first signal (addendum 8; first_signal in the database).
-const SIGNAL_BASIS = { mail: 'seit Maileingang', feed: 'seit erstem Abruf', agent: 'seit Import der Agentensuche' };
+const SIGNAL_BASIS = { mail: 'seit Maileingang', feed: 'seit erstem Abruf', agent: 'seit Import der Agentensuche', agent_day: 'seit Veröffentlichung laut Agentensuche (nur der Tag, ab 00:00)' };
 
 /** Whole hours from the first signal to the page's time; null when unknown. */
 export function ageHours(signalAt, generatedAt) {

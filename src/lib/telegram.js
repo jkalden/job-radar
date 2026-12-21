@@ -244,7 +244,9 @@ export function formatInstant({ jobs }) {
   let length = 0;
   for (const job of jobs) {
     const hours = Number(job.signal_hours);
-    const signal = `Signal vor ${hours < 1 ? 'weniger als 1' : hours} h · bewerben bis ${escapeHtml(job.apply_by)}${job.apply_by_passed ? ' (schon vorbei)' : ''}`;
+    // agent_day: only the publication day is known, counted from 00:00.
+    const age = job.signal_basis === 'agent_day' ? `ca. ${hours} h (veröffentlicht laut Agentensuche, nur der Tag)` : `${hours < 1 ? 'weniger als 1' : hours} h`;
+    const signal = `Signal vor ${age} · ${job.apply_by_passed ? '24 h zum Bewerben schon vorbei' : `bewerben bis ${escapeHtml(job.apply_by)}`}`;
     const block = titleBlock(job, blocks.length + 1, [signal, ...fitLines(job), ...reviewLines(job)]);
     if (blocks.length > 0 && length + block.length + 2 > MAX_MESSAGE_LENGTH - 200) break;
     blocks.push(block);

@@ -21,6 +21,8 @@ test('speed: counts within 3, 12 and 24 hours, by basis and for applications', (
   assert.deepEqual(s.reported, { count: 5, known: 5, within_3h: 3, within_12h: 3, within_24h: 4, median_hours: 2.9, instant: 3 });
   assert.deepEqual(s.by_basis.mail, { count: 2, known: 2, within_3h: 1, within_12h: 1, within_24h: 2, median_hours: 10.25 });
   assert.equal(s.by_basis.agent.count, 1);
+  // The agent search's publication day counts with its imports.
+  assert.equal(summarizeSpeed([...ROWS, { ...ROWS[4], signal_basis: 'agent_day' }]).by_basis.agent.count, 2);
   assert.deepEqual(s.applied, { count: 3, known: 2, within_3h: 0, within_12h: 0, within_24h: 1, median_hours: 30 });
 });
 
@@ -29,7 +31,7 @@ test('speed: lines name where the age is not the posting age', () => {
   assert.equal(lines[0], '• Gemeldet: 5 Stellen, ≤ 3 h 3 (60 %) · ≤ 12 h 3 (60 %) · ≤ 24 h 4 (80 %), Median 2,9 h; 3 per Sofortmeldung');
   assert.match(lines[1], /^ {2}Alert-Mails \(ab Maileingang, nicht ab Erscheinen der Anzeige\): 2, .*Median 10 h$/);
   assert.match(lines[2], /^ {2}Abrufe \(ab erstem Abruf; die Anzeige kann älter sein, Personio nennt nur das Anlagedatum\): 2,/);
-  assert.match(lines[3], /^ {2}Agentensuche \(ab Import der Liste, eigenes Signal, nicht vergleichbar\): 1,/);
+  assert.match(lines[3], /^ {2}Agentensuche \(ab Veröffentlichung laut Liste \(nur der Tag, ab 00:00\), ohne Datum ab Import\): 1,/);
   assert.equal(lines[4], '• Beworben: 3, ≤ 24 h nach dem Signal 1 (50 %), Median 30 h; 1 ohne Signal');
   assert.doesNotMatch(lines.join('\n'), /[<>&]/, 'safe in Telegram HTML without escaping');
 });
