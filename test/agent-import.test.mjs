@@ -25,7 +25,9 @@ test('reads the optional columns veroeffentlicht and passung', () => {
   assert.deepEqual([entry.published, entry.fit], ['19.12.2026', '7,5']);
   assert.deepEqual(['7,5', '8/10', '9', '', 'hoch', '11', null].map(agentFit), [7.5, 8, 9, null, null, null, null]);
   const now = new Date('2026-12-20T10:00:00Z');
-  assert.deepEqual(['19.12.2026', '2026-12-19', '2027-01-05', 'gestern', ''].map((d) => publishedDay(d, now)), ['2026-12-19T00:00:00.000Z', '2026-12-19T00:00:00.000Z', null, null, null]);
+  // A day, no time; a day after today and an impossible day are ignored.
+  assert.deepEqual(['19.12.2026', '2026-12-19', '20.12.2026', '2027-01-05', '31.02.2026', 'gestern', ''].map((d) => publishedDay(d, now)),
+    ['2026-12-19', '2026-12-19', '2026-12-20', null, null, null, null]);
 });
 
 test('only the employer\'s own site or a known ATS may be read', () => {
@@ -110,7 +112,7 @@ test('plan: new, known, closed, imported before, twice in the list, incomplete',
   assert.equal(by('Data Engineer').action, 'closed');
   assert.equal(by('RPA Developer').action, 'again');
   assert.equal(by('').action, 'incomplete');
-  assert.deepEqual(importRow(by('RPA Developer')), { job_id: 3, agent_fit: 9 }, 'a second import stores nothing new');
+  assert.deepEqual(importRow(by('RPA Developer')), { job_id: 3, source_job_id: 'agent:altbekannt|rpa developer', agent_fit: 9, published_on: null }, 'a second import stores nothing new');
   assert.equal(importRow(by('LLM Engineer (Remote)')).posting.dedupe_key, 'beispiel labs|llm engineer');
 });
 
@@ -131,7 +133,25 @@ test('a stored posting carries the page\'s text, or only the title', () => {
   const other = importRow(row, { html: posting('Office Manager'), url: row.page });
   assert.deepEqual([other.posting.description, other.posting.title, other.page.problems], ['', 'AI Engineer', ['other_title']]);
   const unread = importRow(row, { problem: 'closed: HTTP 404', closed: true });
-  assert.deepEqual([unread.posting.posted_at, unread.page.closed], ['2026-12-17T00:00:00.000Z', true]);
+  // The list's day counts from local midnight; the page's own date is a day later here, so the list's wins.
+  assert.deepEqual([unread.posting.posted_at, unread.page.closed, unread.published_on], [new Date('2026-12-17T00:00').toISOString(), true, '2026-12-17']);
+  assert.equal(read.posting.posted_at, new Date('2026-12-17T00:00').toISOString());
+  assert.equal(read.published_on, '2026-12-17');
+});
+
+test('the list\'s publication day is kept next to an earlier employer date, and refreshed for known imports', () => {
+  const now = new Date('2026-12-21T10:00:00Z');
+  const [row] = planImport([{ title: 'AI Engineer', company: 'Musterwerk GmbH', url: 'https://musterwerk.jobs.personio.de/job/1', published: '2026-12-19' }], []);
+  // The employer says 18.12.: the earlier date is the posting's date, the list's day stays for the signal.
+  const read = importRow(row, { html: posting('AI Engineer'), url: row.page }, now);
+  assert.deepEqual([Date.parse(read.posting.posted_at) < Date.parse(new Date('2026-12-19T00:00')), read.published_on, read.source_job_id], [true, '2026-12-19', 'agent:musterwerk|ai engineer']);
+  // A day in the future is no signal.
+  const [future] = planImport([{ title: 'AI Engineer', company: 'Musterwerk GmbH', url: 'https://musterwerk.example/jobs/1', published: '2026-12-24' }], []);
+  assert.equal(importRow(future, null, now).published_on, null);
+  // Imported before from a list without the column: the next list fills in the day, nothing is requested.
+  const [again] = planImport([{ title: 'AI Engineer', company: 'Musterwerk GmbH', url: 'https://musterwerk.example/jobs/1', published: '19.12.2026', fit: '7' }],
+    [known({ title: 'AI Engineer', company: 'Musterwerk GmbH', dedupe_key: 'musterwerk|ai engineer', agent_ids: ['agent:musterwerk|ai engineer'] })]);
+  assert.deepEqual(importRow(again, null, now), { job_id: 1, source_job_id: 'agent:musterwerk|ai engineer', agent_fit: 7, published_on: '2026-12-19' });
 });
 
 test('list text cannot break out of the import SQL', () => {

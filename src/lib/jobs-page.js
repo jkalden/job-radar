@@ -91,6 +91,21 @@ function deadlineLabel(value) {
   return match ? `${match[3]}.${match[2]}.${match[1]}` : '';
 }
 
+// Age since the first signal (addendum 8; first_signal in the database).
+const SIGNAL_BASIS = { mail: 'seit Maileingang', feed: 'seit erstem Abruf', agent: 'seit Import der Agentensuche', agent_day: 'seit Veröffentlichung laut Agentensuche (nur der Tag, ab 00:00)' };
+
+/** Whole hours from the first signal to the page's time; null when unknown. */
+export function ageHours(signalAt, generatedAt) {
+  const ms = new Date(generatedAt).getTime() - new Date(signalAt).getTime();
+  return signalAt == null || !Number.isFinite(ms) ? null : Math.max(0, Math.floor(ms / 3600000));
+}
+
+/** 5 -> "5 h", 50 -> "2 T"; null -> "–". */
+export function ageLabel(hours) {
+  if (hours == null) return '–';
+  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} T`;
+}
+
 function statusSelect(jobId, status) {
   const options = APPLICATION_STATUSES.map(([key, label]) => `<option value="${key}"${key === status ? ' selected' : ''}>${label}</option>`).join('');
   return `<select class="status" data-job="${Number(jobId)}" data-v="${status}" aria-label="Bewerbungsstatus">${options}</select>`;
@@ -101,7 +116,7 @@ function relevanceSelect(jobId, relevance) {
   return `<select class="rel" data-job="${Number(jobId)}" data-v="${relevance}" aria-label="Relevant für dich?">${options}</select>`;
 }
 
-function row(job, timeZone) {
+function row(job, timeZone, generatedAt) {
   const result = LABEL[job.result] ? job.result : 'kein_treffer';
   const status = STATUS_LABEL[job.application_status] && job.application_status !== 'offen' ? job.application_status : 'offen';
   const deadline = deadlineLabel(job.application_deadline);
@@ -125,8 +140,10 @@ function row(job, timeZone) {
     list(job.notes).length ? `<p><b>Hinweis:</b> ${escapeHtml(list(job.notes).join('; '))}</p>` : '',
   ].join('');
   const seen = new Date(job.first_seen_at).getTime();
+  const age = ageHours(job.signal_at, generatedAt);
+  const basis = SIGNAL_BASIS[job.signal_basis] ?? 'kein Signal in den letzten 14 Tagen';
   const sortKeys = `data-fit="${job.fit == null ? 0 : Number(job.fit)}" data-rank="${RANK[result]}" data-seen="${Number.isFinite(seen) ? seen : 0}" data-gone="${gone ? 1 : 0}"`;
-  return `<tr data-result="${result}" data-sources="${escapeHtml(sources.join('|'))}" ${sortKeys} data-status="${status}">
+  return `<tr data-result="${result}" data-sources="${escapeHtml(sources.join('|'))}" ${sortKeys} data-status="${status}" data-age="${age ?? -1}">
 <td class="res"><span class="pill ${result}">${LABEL[result]}</span><span class="fit">${job.fit == null ? '–' : Number(job.fit)}</span></td>
 <td><div class="title">${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${title}</a>` : title}${badges}</div>
 <div class="meta">${escapeHtml(job.company)}${job.location ? ` · ${escapeHtml(job.location)}` : ''}</div>
@@ -135,6 +152,7 @@ function row(job, timeZone) {
 <td class="src">${escapeHtml(sources.join(', '))}</td>
 <td class="day">${deadline ? `<span class="${job.deadline_passed ? 'late' : ''}">${deadline}</span>` : '–'}</td>
 <td class="day">${day(job.first_seen_at, timeZone)}</td>
+<td class="day age${age != null && age < 24 ? ' fresh' : ''}" title="${basis}">${ageLabel(age)}</td>
 </tr>`;
 }
 
@@ -187,6 +205,7 @@ td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .agentmark{font-size:12px;color:var(--mute)}
 .st .err{display:block;color:#b3261e;font-size:12px}
 .late{color:#b3261e;text-decoration:line-through}
+.age.fresh{color:var(--ink);font-weight:600}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 details{margin-top:4px;font-size:14px}summary{cursor:pointer;color:var(--mute)}details p{margin:4px 0}
 #none{color:var(--mute);padding:20px 8px}
@@ -200,12 +219,13 @@ details{margin-top:4px;font-size:14px}summary{cursor:pointer;color:var(--mute)}d
 <select id="source"><option value="">alle Quellen</option>${options}</select>
 <select id="status"><option value="">jeder Status</option>${statusOptions}<option value="any">mit Status</option></select>
 <label><input type="checkbox" id="online"> nur noch offen (online, Frist nicht vorbei)</label>
+<label title="seit dem ersten Signal: Maileingang, erster Abruf oder Import der Agentensuche"><input type="checkbox" id="fresh"> jünger als 24 h</label>
 <select id="sort"><option value="new">Neueste zuerst</option><option value="fit">Beste Eignung zuerst</option></select>
 <input type="search" id="q" placeholder="Firma, Titel, Begründung …">
 <span id="shown" class="sub"></span></div>
 </header>
-<main><table><thead><tr><th>Ergebnis</th><th>Stelle</th><th>Status</th><th class="src">Quellen</th><th class="day">Frist</th><th class="day">gesehen</th></tr></thead>
-<tbody>${rows.map((job) => row(job, timeZone)).join('\n')}</tbody></table><p id="none" hidden>Keine Stelle passt zum Filter.</p></main>
+<main><table><thead><tr><th>Ergebnis</th><th>Stelle</th><th>Status</th><th class="src">Quellen</th><th class="day">Frist</th><th class="day">gesehen</th><th class="day" title="seit dem ersten Signal: Maileingang, erster Abruf oder Import der Agentensuche">Alter</th></tr></thead>
+<tbody>${rows.map((job) => row(job, timeZone, generatedAt)).join('\n')}</tbody></table><p id="none" hidden>Keine Stelle passt zum Filter.</p></main>
 <script>
 const rows=[...document.querySelectorAll('tbody tr')];
 const sort=document.getElementById('sort');
@@ -215,6 +235,7 @@ const apply=()=>{
   const results=new Set([...document.querySelectorAll('input[name=result]:checked')].map((b)=>b.value));
   const source=document.getElementById('source').value;
   const online=document.getElementById('online').checked;
+  const fresh=document.getElementById('fresh').checked;
   const status=document.getElementById('status').value;
   const q=document.getElementById('q').value.trim().toLowerCase();
   const order=sort.value==='fit'
@@ -223,7 +244,7 @@ const apply=()=>{
   document.querySelector('tbody').append(...[...rows].sort(order));
   let n=0;
   for(const tr of rows){
-    const show=results.has(tr.dataset.result)&&(!source||tr.dataset.sources.split('|').includes(source))&&(!online||tr.dataset.gone==='0')&&(!status||(status==='any'?tr.dataset.status!=='offen':tr.dataset.status===status))&&(!q||tr.textContent.toLowerCase().includes(q));
+    const show=results.has(tr.dataset.result)&&(!source||tr.dataset.sources.split('|').includes(source))&&(!online||tr.dataset.gone==='0')&&(!fresh||(num(tr,'age')>=0&&num(tr,'age')<24))&&(!status||(status==='any'?tr.dataset.status!=='offen':tr.dataset.status===status))&&(!q||tr.textContent.toLowerCase().includes(q));
     tr.hidden=!show;if(show)n++;
   }
   document.getElementById('shown').textContent=n+' angezeigt';

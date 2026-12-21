@@ -1,16 +1,18 @@
-// Runs the radar's morning after Windows woke the PC. Started by
-// scripts/wake-radar.ps1, which keeps the PC awake until this script ends:
+// Runs the radar's morning after Windows woke the PC, and after every other
+// wake-up from sleep. Started by scripts/wake-radar.ps1, which keeps the PC
+// awake until this script ends:
 //
 //   node scripts/after-wake.mjs [time of the last sleep, ISO]
 //
 // 1. Waits until Postgres answers and the Docker clock is right again (the WSL
 //    clock can lag behind after a sleep).
 // 2. Restarts n8n if the PC slept since n8n started, see needsRestart.
-// 3. Mondays: npm run measure, before the weekly report at 7:45.
-// 4. Waits until the digest is sent and no workflow is running.
+// 3. Mondays, once: npm run measure, before the weekly report at 7:45.
+// 4. Waits until the digest is sent and no workflow is running (during the
+//    day: until the catch-up round after the restart is done).
 // The log goes to data/private/wake-radar.log.
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { compose, n8nQuery, radarQuery } from './lib/stack.mjs';
 import { needsRestart } from './lib/wake.mjs';
@@ -76,7 +78,8 @@ if (needsRestart(n8nStartedAt, lastSleepAt)) {
   log('n8n started after the last sleep, no restart needed');
 }
 
-if (new Date().getDay() === 1) {
+// Its file says it already ran today: a wake-up later on Monday leaves it alone.
+if (new Date().getDay() === 1 && !existsSync(`data/private/bench/measure-${new Date().toISOString().slice(0, 10)}.md`)) {
   try {
     execFileSync(process.execPath, ['scripts/measure.mjs'], { stdio: 'ignore' });
     log('weekly measurement done');

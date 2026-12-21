@@ -31,6 +31,9 @@ SELECT * FROM (
          j.location,
          j.url,
          j.first_seen_at,
+         -- Age column and "younger than 24 h" filter (addendum 8): see first_signal.
+         sig.signal_at,
+         sig.basis AS signal_basis,
          j.gone_at,
          e.fit,
          -- A posting found closed on its own page shows as "geschlossen" (15 Recheck Postings).
@@ -60,6 +63,7 @@ SELECT * FROM (
   JOIN evaluations e ON e.job_id = j.id
   LEFT JOIN statuses s ON s.posting = COALESCE(j.posting_key, j.id::text)
   LEFT JOIN verdicts v ON v.posting = COALESCE(j.posting_key, j.id::text)
+  LEFT JOIN LATERAL first_signal(j.posting_key) sig ON true
   WHERE e.outcome IN ('model_scored', 'unclear')
     AND (j.first_seen_at > now() - interval '30 days' OR s.application_status IS NOT NULL)
   ORDER BY COALESCE(j.posting_key, j.id::text), e.fit DESC NULLS LAST, j.first_seen_at DESC, j.id

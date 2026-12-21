@@ -1,6 +1,7 @@
 -- Postgres node "Report data" in 06 Weekly Report: everything the message
--- shows, as one row. Every number comes from a market_* view
--- (db/migrations/20261203100000_market_tracking.sql).
+-- shows, as one row. Every market number comes from a market_* view
+-- (db/migrations/20261203100000_market_tracking.sql), the reporting speed from
+-- posting_speed (20261221100000_posting_speed.sql, also used by npm run measure).
 -- $1: week start ('YYYY-MM-DD', a Monday, from weekly-report-due.sql)
 WITH week AS (
   SELECT $1::date AS start
@@ -37,6 +38,8 @@ SELECT
                           SELECT title FROM scope_rejects r
                           WHERE r.first_seen_at >= w.start AND r.first_seen_at < w.start + 7 AND r.reason <> 'keine Stelle erkannt'
                           ORDER BY md5(r.source_id || r.source_job_id) LIMIT 20) x))) AS scope_rejects,
+  -- Reporting speed after the first signal (addendum 8, package C).
+  (SELECT COALESCE(json_agg(x), '[]') FROM posting_speed(w.start) x) AS speed,
   -- The last `npm run measure` (recall against goldset and agent list, precision), when there is one.
   (SELECT value::jsonb || jsonb_build_object('updated', to_char(updated_at AT TIME ZONE 'Europe/Berlin', 'DD.MM.'))
    FROM app_settings WHERE key = 'last_measurement') AS measurement

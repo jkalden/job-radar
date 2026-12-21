@@ -49,13 +49,18 @@ export function agentFit(text) {
   return fit >= 0 && fit <= 10 ? fit : null;
 }
 
-/** "2026-12-19" or "19.12.2026" -> ISO time; null for anything else and for a day in the future. */
+/**
+ * "2026-12-19" or "19.12.2026" -> "2026-12-19"; null for anything else and for
+ * a day after today. Today is the local day: the radar's PC runs in its time zone.
+ */
 export function publishedDay(text, now = new Date()) {
   const value = String(text ?? '').trim();
   const german = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(value);
   const iso = german ? `${german[3]}-${german[2].padStart(2, '0')}-${german[1].padStart(2, '0')}` : /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0];
-  const date = new Date(iso ?? NaN);
-  return Number.isNaN(date.getTime()) || date > now ? null : date.toISOString();
+  const date = new Date(`${iso}T00:00:00Z`);
+  // The round trip rejects days like 31.02.
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== iso) return null;
+  return iso > now.toLocaleDateString('sv-SE') ? null : iso;
 }
 
 /** Finds the radar's job for an entry: same key, same posting number or title at the company, or same link and title. */
@@ -96,7 +101,7 @@ export function planImport(entries, jobs) {
     const id = `agent:${row.key}`;
     if (seen.has(id)) return { ...row, action: 'duplicate' };
     seen.add(id);
-    if (imported.has(id)) return { ...row, action: 'again', known: imported.get(id) };
+    if (imported.has(id)) return { ...row, action: 'again', source_job_id: id, known: imported.get(id) };
     const known = find({ company: row.company, title: row.entry.title, url: row.url, key: row.key });
     if (known?.closed) return { ...row, action: 'closed', known };
     return { ...row, action: 'store', source_job_id: id, known, page: known?.has_text ? null : row.page };
@@ -149,21 +154,26 @@ export async function readEmployerPage(link, company, fetchPage, robotsByHost = 
 
 /**
  * One planned entry (and its page, when one was read) -> a row for importSql:
- * { posting, posting_key, agent_fit, page } or { job_id, agent_fit } for 'again'.
+ * { posting, posting_key, source_job_id, agent_fit, published_on, page }, or
+ * { job_id, source_job_id, agent_fit, published_on } for 'again'.
  */
 export function importRow(row, page = null, now = new Date()) {
-  if (row.action === 'again') return { job_id: row.known.job_id, agent_fit: row.fit };
   const { entry, company, known } = row;
+  const day = publishedDay(entry.published, now);
+  const mark = { source_job_id: row.source_job_id, agent_fit: row.fit, published_on: day };
+  if (row.action === 'again') return { job_id: known.job_id, ...mark };
   const read = page?.html
     ? lookupPosting(page.html, page.url, { job_id: 0, title: entry.title, company, dedupe_key: null })
     : { problem: page?.problem };
-  const posted = publishedDay(entry.published, now);
+  // The earlier of the employer's date and the list's day (local midnight); a date in the future counts only alone.
+  const dates = [read.job?.posted_at, day && new Date(`${day}T00:00`).toISOString()].filter((d) => d && Date.parse(d) <= now);
+  const posted = dates.sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? read.job?.posted_at ?? null;
   const posting = unifiedJob({
     ...(read.job ?? { title: entry.title, description: '', tags: [], remote_model: 'unknown', employment_type: 'unknown' }),
     company,
     location: read.job?.location || entry.location || null,
     url: row.url,
-    posted_at: read.job?.posted_at ?? posted,
+    posted_at: posted,
     source: 'agent',
     source_job_id: row.source_job_id,
   });
@@ -173,7 +183,7 @@ export function importRow(row, page = null, now = new Date()) {
   return {
     posting,
     posting_key: postingKey(company, posting.title),
-    agent_fit: row.fit,
+    ...mark,
     ...(page && { page: { found: read.job ? 1 : 0, problems: read.problem ? [read.problem] : [], closed: page.closed === true } }),
   };
 }

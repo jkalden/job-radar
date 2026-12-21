@@ -1,7 +1,9 @@
 -- Postgres node "Radar status" in 03 Morning Digest: one row that tells the
 -- digest whether "no new jobs" can be trusted.
 --   sources  every source the radar expects daily: ok when its last run
---            succeeded within 26 hours; else the last success and last error
+--            succeeded within 26 hours; else the last success and last error.
+--            A source not expected daily (the agent search's import) only
+--            when its last run failed within 26 hours.
 --   feeds    company feeds of the watchlist that failed on their last attempt
 --   mails    alert mails of the last 26 hours the radar could not read (format
 --            changed, unknown sender), by provider
@@ -12,13 +14,12 @@
 WITH tz AS (
   SELECT value FROM app_settings WHERE key = 'timezone'
 ), src AS (
-  SELECT s.id, s.name,
+  SELECT s.id, s.name, s.expected,
          (SELECT max(r.finished_at) FROM runs r WHERE r.source_id = s.id AND r.status = 'success') AS last_success,
          (SELECT r.status FROM runs r WHERE r.source_id = s.id ORDER BY r.started_at DESC LIMIT 1) AS last_status,
          (SELECT left(r.error, 140) FROM runs r WHERE r.source_id = s.id AND r.status = 'failed'
           ORDER BY r.started_at DESC LIMIT 1) AS last_error
   FROM sources s
-  WHERE s.expected
 )
 SELECT
   (SELECT COALESCE(json_agg(json_build_object(
@@ -27,7 +28,10 @@ SELECT
             'last_success', to_char(src.last_success AT TIME ZONE (SELECT value FROM tz), 'DD.MM. HH24:MI'),
             'error', CASE WHEN src.last_status = 'failed' THEN src.last_error END)
           ORDER BY src.name), '[]')
-   FROM src) AS sources,
+   FROM src
+   WHERE src.expected
+      OR (src.last_status = 'failed'
+          AND (SELECT max(r.finished_at) FROM runs r WHERE r.source_id = src.id) > now() - interval '26 hours')) AS sources,
   (SELECT json_build_object(
             'active', count(*),
             'failed', COALESCE(json_agg(c.name ORDER BY c.name) FILTER (WHERE c.last_error IS NOT NULL), '[]'))
