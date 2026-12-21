@@ -7,6 +7,7 @@
 --            changed, unknown sender), by provider
 --   budget   model spend this month (scoring and employer search)
 --   waiting  jobs that passed the rules and still wait for a model
+--   instant  postings reported instantly since the last digest
 -- $1: monthly budget in USD (config/models.json)
 WITH tz AS (
   SELECT value FROM app_settings WHERE key = 'timezone'
@@ -44,4 +45,8 @@ SELECT
      -- a duplicate of a posting already scored is never scored again (jobs-to-score.sql)
      AND NOT EXISTS (SELECT 1 FROM jobs o JOIN evaluations oe ON oe.job_id = o.id
                      WHERE o.posting_key = j.posting_key AND o.id <> j.id
-                       AND oe.outcome IN ('model_scored', 'unclear'))) AS waiting;
+                       AND oe.outcome IN ('model_scored', 'unclear'))) AS waiting,
+  (SELECT COALESCE(sum(n.job_count), 0)::integer
+   FROM notifications n
+   WHERE n.kind = 'instant_report'
+     AND n.sent_at > (SELECT max(d.sent_at) FROM notifications d WHERE d.kind = 'morning_digest')) AS instant;

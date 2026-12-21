@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { escapeHtml, formatDigest, formatError, redactUrls, truncate } from '../src/lib/telegram.js';
+import { escapeHtml, formatDigest, formatError, formatInstant, redactUrls, truncate } from '../src/lib/telegram.js';
 
 const job = (overrides) => ({
   job_id: '1',
@@ -154,4 +154,37 @@ test('a long digest is split between jobs and every part fits into one message',
 test('digest: a late delivery says so', () => {
   const [message] = formatDigest({ dateLabel: 'x', jobs: [], status: okStatus, lateSince: '08:00' });
   assert.ok(message.startsWith('<b>Job-Radar · x</b>\n⚠️ Verspätet, geplant war 08:00 Uhr (Rechner aus oder Zustellung fehlgeschlagen).\nHeute keine neuen passenden Stellen.'));
+});
+
+test('digest: names what was already reported instantly', () => {
+  const [message] = formatDigest({ dateLabel: 'x', jobs: [], status: { ...okStatus, instant: 3 } });
+  assert.ok(message.startsWith('<b>Job-Radar · x</b>\nHeute keine weiteren passenden Stellen. Alle Quellen liefen.\nSeit der letzten Morgenmeldung schon sofort gemeldet: 3\n'));
+});
+
+// ---------------------------------------------------------------- instant report
+
+const fresh = (overrides) => rec({ result: 'treffer', signal_hours: 2, apply_by: '20.12. 11:49', apply_by_passed: false, ...overrides });
+
+test('instant report: signal age and "bewerben bis" per job, Prüffall with its question', () => {
+  const { text, job_ids } = formatInstant({ jobs: [
+    fresh(),
+    fresh({ job_id: '2', title: 'LLM Engineer', result: 'prueffall', signal_hours: 0, review_points: ['Wie viele Bürotage?'], notes: ['befristet'], reason: 'Passt <gut>.', fit: 7 }),
+  ] });
+  assert.equal(text, [
+    '<b>Job-Radar · Sofortmeldung</b>\n1 neuer Treffer, 1 neuer Prüffall',
+    '<b>1. AI Automation Engineer (m/w/d)</b>\nMusterwerk Automation GmbH · via Personio\nSignal vor 2 h · bewerben bis 20.12. 11:49\nPassung 8/10: Baut KI-Anwendungen mit Python und LLMs, komplett remote.\n<a href="https://jobs.example.com/view/1">Anzeige öffnen</a>',
+    '<b>2. LLM Engineer</b>\nMusterwerk Automation GmbH · via Personio\nSignal vor weniger als 1 h · bewerben bis 20.12. 11:49\nPassung 7/10: Passt &lt;gut&gt;.\nZu klären: Wie viele Bürotage?\nHinweis: befristet\n<a href="https://jobs.example.com/view/1">Anzeige öffnen</a>',
+  ].join('\n\n'));
+  assert.deepEqual(job_ids, ['1', '2']);
+  assert.ok(formatInstant({ jobs: [fresh({ signal_hours: 30, apply_by_passed: true })] }).text.includes('bewerben bis 20.12. 11:49 (schon vorbei)'));
+});
+
+test('instant report: one message; only the jobs in it count as reported', () => {
+  const jobs = Array.from({ length: 30 }, (_, i) => fresh({ job_id: String(i), title: `Automation Engineer ${i}`, reason: 'x'.repeat(300) }));
+  const { text, job_ids } = formatInstant({ jobs });
+  assert.ok(text.length <= 4096);
+  assert.ok(job_ids.length > 1 && job_ids.length < 30);
+  assert.deepEqual(job_ids, jobs.slice(0, job_ids.length).map((j) => j.job_id));
+  assert.equal(text.match(/<b>\d+\. /g).length, job_ids.length);
+  assert.ok(text.includes(`${job_ids.length} neue Treffer (${30 - job_ids.length} weitere folgen mit der nächsten Meldung)`));
 });

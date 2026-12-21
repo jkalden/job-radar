@@ -1,5 +1,6 @@
--- Postgres node "Digest jobs" in 03 Morning Digest ("Always Output Data" on,
--- so a day without jobs still produces a message).
+-- Postgres nodes "Digest jobs" ("Always Output Data" on, so a day without jobs
+-- still produces a message) and "Instant jobs" in 03 Morning Digest. One query
+-- for both, so they agree on what may be reported and what already was.
 -- Recommendations: scored by a model with at least the fit threshold, no hard
 -- criterion clearly violated, still online, its application deadline (if any)
 -- not passed, seen within the last 14 days, and
@@ -8,15 +9,21 @@
 -- watched company come last, marked as "Erstbestand". Alert postings known
 -- only by a promising title ("anzeige_oeffnen") come too, in their own
 -- section; a posting found closed on its own page (15 Recheck Postings) never.
--- $1: fit threshold (config/criteria.json)
+-- The instant report takes only Treffer and Prüffälle, no "Erstbestand", and
+-- only postings scored since the last morning digest: that digest already had
+-- every older one, so switching it on or reclassifying sends no backlog.
+-- What it leaves out stays unreported and comes with the next digest.
+-- $1: fit threshold (config/criteria.json), $2: true for the instant report
 WITH reported AS (
   SELECT DISTINCT j.posting_key
   FROM notification_jobs nj
-  JOIN notifications n ON n.id = nj.notification_id AND n.kind = 'morning_digest'
   JOIN jobs j ON j.id = nj.job_id
+), tz AS (
+  SELECT value FROM app_settings WHERE key = 'timezone'
 ), candidates AS (
   SELECT DISTINCT ON (j.posting_key)
          j.id AS job_id,
+         j.posting_key,
          j.title,
          j.company,
          j.location,
@@ -38,6 +45,7 @@ WITH reported AS (
           ORDER BY ea.id DESC LIMIT 1) AS company_summary,
          e.remote_share,
          e.salary_max_eur_per_year,
+         e.scored_at,
          (j.salary_min IS NOT NULL OR j.salary_max IS NOT NULL) AS salary_stated,
          EXISTS (SELECT 1 FROM job_sources js WHERE js.job_id = j.id AND js.initial_load) AS initial_load
   FROM jobs j
@@ -61,7 +69,26 @@ SELECT * FROM (
          row_number() OVER (PARTITION BY result IS NOT DISTINCT FROM 'anzeige_oeffnen'
                             ORDER BY fit DESC, first_seen_at DESC, job_id) AS class_rank
   FROM candidates
+  WHERE NOT $2::boolean
+     OR (result IS DISTINCT FROM 'anzeige_oeffnen'
+         AND NOT initial_load
+         -- 10 minutes: a posting scored while the digest was being sent.
+         AND scored_at > (SELECT max(n.sent_at) - interval '10 minutes'
+                          FROM notifications n WHERE n.kind = 'morning_digest'))
 ) c
+-- First signal: the arrival of the alert mail (stored as posted_at), else the
+-- first time a source listed the posting; the earliest one of all variants.
+CROSS JOIN LATERAL (
+  SELECT round(extract(epoch FROM now() - min(seen.at)) / 3600)::integer AS signal_hours,
+         to_char((min(seen.at) + interval '24 hours') AT TIME ZONE (SELECT value FROM tz), 'DD.MM. HH24:MI') AS apply_by,
+         min(seen.at) + interval '24 hours' < now() AS apply_by_passed
+  FROM jobs v
+  JOIN job_sources js ON js.job_id = v.id
+  JOIN sources s ON s.id = js.source_id
+  CROSS JOIN LATERAL (SELECT CASE WHEN s.kind = 'mail' THEN COALESCE(js.posted_at, js.first_seen_at)
+                                  ELSE js.first_seen_at END AS at) seen
+  WHERE v.posting_key = c.posting_key AND v.first_seen_at > now() - interval '14 days'
+) signal
 WHERE result IS DISTINCT FROM 'anzeige_oeffnen' OR class_rank <= 15
 ORDER BY initial_load,
          CASE result WHEN 'prueffall' THEN 1 WHEN 'anzeige_oeffnen' THEN 2 ELSE 0 END,
