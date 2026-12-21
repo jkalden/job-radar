@@ -13,6 +13,9 @@ import { placeOf } from './rules.js';
 import { DEFAULT_FIT_THRESHOLD } from './scoring-schema.js';
 import { isThinPosting } from './scoring.js';
 
+// The agent search's own rating from which a posting is at least "Anzeige öffnen" (addendum 8).
+const AGENT_FIT_TO_OPEN = 6;
+
 const EXCLUDED_CONTRACTS = { freelance: 'freiberuflich', internship: 'Praktikum', working_student: 'Werkstudent', apprenticeship: 'Ausbildung' };
 
 /** The salary range in EUR per year: what the model read in the text, else the source's own fields. */
@@ -69,7 +72,7 @@ function monthLabel(month) {
 
 /**
  * @param evaluation a checked model answer (validateEvaluation)
- * @param job        { title, location, salary_* } as the radar stored it
+ * @param job        { title, location, salary_*, agent_fit } as the radar stored it
  * @param criteria   config/criteria.json
  * @param rates      ECB rates per 1 EUR ({ USD: 1.08, ... }); missing rates never exclude
  * @param options    { today: YYYY-MM-DD }, the scoring day (default: today in Berlin)
@@ -156,6 +159,8 @@ export function classify(evaluation, job, criteria, rates = {}, { today = berlin
   if (looksSwapped(job)) review.push('Firma und Titel prüfen (vertauscht?)');
   // Recruiters and resellers post for an unnamed employer: a hint, not an exclusion.
   if (isIntermediary(job?.company, criteria)) notes.push('Personalvermittler, Arbeitgeber nicht genannt');
+  const agentFit = Number(job?.agent_fit ?? 0);
+  if (job?.agent_fit != null) notes.push(`Agentensuche: Passung ${String(agentFit).replace('.', ',')}/10`);
 
   // Application deadline (addendum 4): past on the scoring day excludes; within
   // a week it is the first hint, so the digest shows it before anything else.
@@ -172,9 +177,10 @@ export function classify(evaluation, job, criteria, rates = {}, { today = berlin
   else if (fit >= threshold) result = review.length > 0 ? 'prueffall' : 'treffer';
   // Known only by its title (alert mails): a promising title is never dropped for
   // lack of detail; the candidate opens the posting (2026-12-15).
-  else if (isThinPosting(job) && promisingTitle(job?.title)) {
+  // So is one the agent search, which read the posting itself, rates as fitting.
+  else if (agentFit >= AGENT_FIT_TO_OPEN || (isThinPosting(job) && promisingTitle(job?.title))) {
     result = 'anzeige_oeffnen';
-    review.push('Details fehlen – Anzeige öffnen');
+    if (isThinPosting(job)) review.push('Details fehlen – Anzeige öffnen');
   }
   return { result, fit, exclusions, review_points: review, notes, salary_eur: salary, application_deadline: deadline };
 }

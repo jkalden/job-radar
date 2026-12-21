@@ -1,0 +1,197 @@
+// Takes the agent search's list over into the radar (plan addendum 8, package
+// E): which entries are new, which page may be read for their text, and the SQL
+// that stores them. Pure functions, the network comes in as `fetchPage`;
+// scripts/agent-import.mjs does the I/O.
+//
+// The list is untrusted text. Only a link to the employer's own site or a known
+// applicant tracking system is ever requested, over https, where robots.txt
+// allows it, once per posting. Anything else, known job board or not, stays
+// title-only, like a posting from an alert mail.
+import { canonicalUrl } from '../../src/lib/canonical-url.js';
+import { dedupeKey, normalizeCompany } from '../../src/lib/dedupe-key.js';
+import { unifiedJob } from '../../src/lib/normalize.js';
+import { postingKey } from '../../src/lib/posting-key.js';
+import { lookupPosting, sameTitle } from '../../src/lib/posting-lookup.js';
+import { closedVerdict } from '../../src/lib/posting-recheck.js';
+import { robotsAllows } from '../../src/lib/robots.js';
+import { isJobBoard } from '../../src/lib/watchlist.js';
+import { createRefMatcher } from './relevance.mjs';
+
+const ATS = /\.(jobs\.personio\.(de|com)|greenhouse\.io|ashbyhq\.com|recruitee\.com|breezy\.hr|zohorecruit\.(com|eu)|lever\.co|softgarden\.io|teamtailor\.com|smartrecruiters\.com|myworkday(site|jobs)\.com)$|^(join|apply\.workable)\.com$/;
+// A domain that sounds like a job board counts as the employer's only when it is exactly the company's name.
+const BOARD_LIKE = /job|stelle|karriere|career|arbeit|recruit|talent/;
+
+/**
+ * The link as it may be requested, or null: https, no job board, and either a
+ * known ATS or a domain that carries the company's name. An allow list on
+ * purpose: a job board nobody has heard of fails it.
+ */
+export function employerPage(url, company) {
+  let parsed;
+  try {
+    parsed = new URL(String(url ?? '').trim());
+  } catch {
+    return null;
+  }
+  // No user name in the link: "https://employer.example@board.example/" must not pass as either.
+  if (parsed.protocol !== 'https:' || parsed.port || parsed.username || parsed.password || isJobBoard(parsed.href)) return null;
+  parsed.hash = '';
+  if (ATS.test(parsed.hostname)) return parsed.href;
+  const domain = (parsed.hostname.split('.').at(-2) ?? '').replace(/-/g, '');
+  const words = normalizeCompany(company).split(' ');
+  const named = domain !== '' && (domain === words.join('') || (words[0].length >= 3 && domain.includes(words[0]) && !BOARD_LIKE.test(domain)));
+  return named ? parsed.href : null;
+}
+
+/** The agent's rating as a number from 0 to 10, or null. */
+export function agentFit(text) {
+  const fit = Number.parseFloat(String(text ?? '').replace(',', '.'));
+  return fit >= 0 && fit <= 10 ? fit : null;
+}
+
+/** "2026-12-19" or "19.12.2026" -> ISO time; null for anything else and for a day in the future. */
+export function publishedDay(text, now = new Date()) {
+  const value = String(text ?? '').trim();
+  const german = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(value);
+  const iso = german ? `${german[3]}-${german[2].padStart(2, '0')}-${german[1].padStart(2, '0')}` : /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0];
+  const date = new Date(iso ?? NaN);
+  return Number.isNaN(date.getTime()) || date > now ? null : date.toISOString();
+}
+
+/** Finds the radar's job for an entry: same key, same posting number or title at the company, or same link and title. */
+function createKnownJobs(jobs) {
+  const byKey = new Map(jobs.map((job) => [job.dedupe_key, job]));
+  const byUrl = new Map(jobs.flatMap((job) => job.urls.map((url) => [canonicalUrl(url), job])));
+  const byRef = createRefMatcher(jobs.flatMap((job) => job.urls.map((url) => ({ firma: job.company, titel: job.title, url, job }))));
+  return ({ company, title, url, key }) => {
+    const sameLink = byUrl.get(url);
+    // A link alone is not enough: some entries link to a list page that holds several jobs.
+    return byKey.get(key) ?? byRef({ company, title, urls: [url] })?.ref.job
+      ?? (sameLink && (sameTitle(title, sameLink.title) || sameTitle(sameLink.title, title)) ? sameLink : null);
+  };
+}
+
+/**
+ * What to do with each entry of the list.
+ * @param entries parseAgentList
+ * @param jobs    [{ job_id, title, company, dedupe_key, urls, has_text, closed, agent_ids }]
+ * @returns [{ action, entry, company, url, key, source_job_id, fit, known, page }]
+ *   action: 'store'       new to the import; `page` is the link to read for text, or null
+ *           'again'       imported before: only the rating is refreshed, nothing is requested
+ *           'closed'      the radar knows the posting as closed
+ *           'duplicate'   a second entry for the same posting in this list
+ *           'incomplete'  no title, company or link
+ */
+export function planImport(entries, jobs) {
+  const find = createKnownJobs(jobs);
+  const imported = new Map(jobs.flatMap((job) => (job.agent_ids ?? []).map((id) => [id, job])));
+  const seen = new Set();
+  const rows = entries.map((entry) => {
+    const company = String(entry.company ?? '').replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+    return { entry, company, url: canonicalUrl(entry.url), key: dedupeKey(company, entry.title), fit: agentFit(entry.fit), page: employerPage(entry.url, company) };
+  });
+  // Of two entries for one posting, the one with the employer's link counts.
+  return rows.sort((a, b) => Boolean(b.page) - Boolean(a.page)).map((row) => {
+    if (!row.key || !row.url) return { ...row, action: 'incomplete' };
+    const id = `agent:${row.key}`;
+    if (seen.has(id)) return { ...row, action: 'duplicate' };
+    seen.add(id);
+    if (imported.has(id)) return { ...row, action: 'again', known: imported.get(id) };
+    const known = find({ company: row.company, title: row.entry.title, url: row.url, key: row.key });
+    if (known?.closed) return { ...row, action: 'closed', known };
+    return { ...row, action: 'store', source_job_id: id, known, page: known?.has_text ? null : row.page };
+  });
+}
+
+const MAX_REDIRECTS = 5;
+
+/**
+ * Reads a posting's page on the employer's site once. Every redirect is checked
+ * like the first link, so a page that forwards to a job board is never followed.
+ * @param fetchPage fetch, or a stand-in in tests
+ * @returns { html, url } or { problem, closed }
+ */
+export async function readEmployerPage(link, company, fetchPage, robotsByHost = new Map()) {
+  const request = async (start, allowed) => {
+    let url = start;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+      url = employerPage(url, company);
+      if (!url) return { problem: 'left_employer' };
+      const refused = await allowed(url);
+      if (refused) return { problem: refused };
+      let response;
+      try {
+        response = await fetchPage(url, { redirect: 'manual', signal: AbortSignal.timeout(30000) });
+        const target = response.status >= 300 && response.status < 400 && response.headers.get('location');
+        if (!target) return { status: response.status, body: await response.text(), url };
+        url = new URL(target, url).href;
+      } catch {
+        return { problem: 'no_answer' };
+      }
+    }
+    return { problem: 'too_many_redirects' };
+  };
+  const robots = async (url) => {
+    const { origin, pathname, search } = new URL(url);
+    if (!robotsByHost.has(origin)) robotsByHost.set(origin, await request(`${origin}/robots.txt`, () => null));
+    const answer = robotsByHost.get(origin);
+    // A missing robots.txt allows everything; one that cannot be read right now allows nothing.
+    if (answer.problem || answer.status >= 500) return 'robots_unreadable';
+    return robotsAllows(answer.status < 300 ? answer.body : '', pathname + search).allowed ? null : 'robots';
+  };
+
+  const page = await request(link, robots);
+  if (page.problem) return page;
+  const verdict = closedVerdict({ url: page.url }, page);
+  if (verdict.closed) return { problem: `closed: ${verdict.reason}`, closed: true };
+  return page.status < 300 ? { html: page.body, url: page.url } : { problem: `http_${page.status}` };
+}
+
+/**
+ * One planned entry (and its page, when one was read) -> a row for importSql:
+ * { posting, posting_key, agent_fit, page } or { job_id, agent_fit } for 'again'.
+ */
+export function importRow(row, page = null, now = new Date()) {
+  if (row.action === 'again') return { job_id: row.known.job_id, agent_fit: row.fit };
+  const { entry, company, known } = row;
+  const read = page?.html
+    ? lookupPosting(page.html, page.url, { job_id: 0, title: entry.title, company, dedupe_key: null })
+    : { problem: page?.problem };
+  const posted = publishedDay(entry.published, now);
+  const posting = unifiedJob({
+    ...(read.job ?? { title: entry.title, description: '', tags: [], remote_model: 'unknown', employment_type: 'unknown' }),
+    company,
+    location: read.job?.location || entry.location || null,
+    url: row.url,
+    posted_at: read.job?.posted_at ?? posted,
+    source: 'agent',
+    source_job_id: row.source_job_id,
+  });
+  // Known under another wording: the posting lands on that job instead of becoming a second one.
+  // Never the key of the page's own title: it could belong to a closed job and reopen it.
+  posting.dedupe_key = known?.dedupe_key ?? row.key;
+  return {
+    posting,
+    posting_key: postingKey(company, posting.title),
+    agent_fit: row.fit,
+    ...(page && { page: { found: read.job ? 1 : 0, problems: read.problem ? [read.problem] : [], closed: page.closed === true } }),
+  };
+}
+
+/**
+ * The whole import as one psql script that prints { new, known }, in one
+ * transaction. `end` is ROLLBACK for a rehearsal.
+ */
+export function importSql(rows, end = 'COMMIT') {
+  const payload = JSON.stringify(rows);
+  if (payload.includes('$rows$')) throw new Error('delimiter inside the data');
+  return `
+\\pset format unaligned
+\\pset tuples_only on
+BEGIN;
+SELECT json_build_object('new', count(*) FILTER (WHERE s.is_new), 'known', count(*) FILTER (WHERE NOT s.is_new))
+FROM jsonb_array_elements($rows$${payload}$rows$::jsonb) AS r
+CROSS JOIN LATERAL import_agent_posting(r) AS s;
+${end};
+`;
+}

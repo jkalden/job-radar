@@ -5,8 +5,13 @@
 -- more by its title (so the weekly employer search finds its career page).
 -- `url` is the job's link (it may point to an ATS or a career page), `slug`
 -- a Personio address named in the posting's text. The Code node works out
--- the feed; companies already on the list keep theirs.
-SELECT DISTINCT j.company, j.url, (regexp_match(lower(j.description), '([a-z0-9][a-z0-9-]{1,60})\.jobs\.personio\.(?:de|com)'))[1] AS slug
+-- the feed; companies already on the list keep theirs. A link from the agent
+-- search counts only when the import took it for the employer's own page
+-- (agent_page): it may be a job board the radar does not know.
+SELECT DISTINCT j.company,
+       CASE WHEN j.first_source_id <> 'agent'
+              OR EXISTS (SELECT 1 FROM api_costs a WHERE a.job_id = j.id AND a.purpose = 'agent_page') THEN j.url END AS url,
+       (regexp_match(lower(j.description), '([a-z0-9][a-z0-9-]{1,60})\.jobs\.personio\.(?:de|com)'))[1] AS slug
 FROM jobs j
 JOIN evaluations e ON e.job_id = j.id
 WHERE j.company IS NOT NULL

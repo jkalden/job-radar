@@ -17,6 +17,8 @@ const HEADERS = {
   location: ['ort', 'location', 'standort'],
   url: ['url', 'link', 'anzeige'],
   source: ['quelle', 'source', 'portal', 'börse', 'boerse'],
+  published: ['veroeffentlicht', 'veröffentlicht', 'published'],
+  fit: ['passung', 'fit'],
 };
 
 const URL_IN_TEXT = /https?:\/\/[^\s<>"'()[\]|]+/g;
@@ -46,12 +48,17 @@ function rowsToEntries(rows, index) {
     .map((cells) => {
       const get = (field) => (index[field] === undefined ? '' : stripMarkdown(cells[index[field]]));
       const url = firstUrl(cells[index.url] ?? '') || firstUrl(cells.join(' '));
-      return { title: get('title'), company: get('company'), location: get('location'), source: get('source'), url };
+      return {
+        title: get('title'), company: get('company'), location: get('location'), source: get('source'), url,
+        // Optional columns: only there when the list has them.
+        ...(index.published !== undefined && { published: get('published') }),
+        ...(index.fit !== undefined && { fit: get('fit') }),
+      };
     })
     .filter((e) => e.url || e.title);
 }
 
-/** Text of the agent's list -> [{ title, company, location, source, url }]. */
+/** Text of the agent's list -> [{ title, company, location, source, url, published?, fit? }]. */
 export function parseAgentList(text) {
   const lines = String(text ?? '').replace(/^﻿/, '').split(/\r?\n/);
 
@@ -82,6 +89,13 @@ export function parseAgentList(text) {
 
 // ---------------------------------------------------------------------------
 // Matching against the radar's jobs
+
+/**
+ * Did the radar find the job itself? Not when it only has it from the agent's
+ * list ('agent') or looked its text up afterwards ('lookup'): counting those
+ * would measure the import against itself.
+ */
+export const foundByRadar = (job) => (job.sources ?? []).some((source) => source !== 'agent' && source !== 'lookup');
 
 const tokens = (title) => new Set(normalizeTitle(title).split(' ').filter((t) => t.length > 1));
 

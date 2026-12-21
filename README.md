@@ -8,7 +8,7 @@ per week, how long they stay online, which skills are in demand).
 
 Built with [n8n](https://n8n.io) and Postgres, running locally in Docker Compose.
 
-> **Status:** in daily use since 2026-12-07 with Arbeitnow, Jobicy, company feeds and the job alert mails of LinkedIn, StepStone and the Bundesagentur. See [PLAN.md](PLAN.md) (German).
+> **Status:** in daily use since 2026-12-07 with Arbeitnow, Jobicy, company feeds, the job alert mails of LinkedIn, StepStone and the Bundesagentur, and the daily list of an agent search. See [PLAN.md](PLAN.md) (German).
 
 ## How it fits together
 
@@ -18,6 +18,7 @@ flowchart TD
   T --> W[Employer watchlist: ATS feeds and career pages]
   T --> G[Gmail API, read-only: alert mails under one label]
   A & W & G --> N[Normalize, clean URLs, posting key for duplicates]
+  S[List of a daily agent search: npm run agent:import] --> N
   N --> P[(Postgres: jobs, sources, runs)]
   P --> E[Local embeddings and skills, ONNX in Docker]
   P --> R[Fixed rules: scope, location, contract, salary]
@@ -59,7 +60,7 @@ Every scored job gets one of these results (`src/lib/classify.js`); below the th
 
 - **Treffer:** fit at the threshold or above, nothing decisive open. Hints such as "Bewerbungsfrist 18.01." (an application deadline at most 7 days ahead, always the first hint), "Gehaltsangebot klären" (a salary range across the minimum), "Starttermin klären" ("ab sofort") or "befristet" (fit −1) stay with it.
 - **Prüffall:** fit at the threshold or above, but something decisive is open: a fixed office rhythm longer than a month, "hybrid" or "mobiles Arbeiten" without its extent, a region such as "Remote EMEA" or a place the lists do not know, an unusual contract (project contract, temporary agency work). The digest lists these separately, with the question. A text silent on remote work counts as fully remote when the source's own data says remote (JSON-LD `TELECOMMUTE`, an ATS or board flag); a posting that names no contract type gets the hint "Vertragsart nicht genannt".
-- **Anzeige öffnen:** an alert posting known only by its title, below the threshold, whose title names the kind of work (AI, automation, LLM, agents, workflows, ops, data): never dropped for lack of detail, the digest lists it in its own section to open by hand.
+- **Anzeige öffnen:** below the threshold, but either an alert posting known only by its title, whose title names the kind of work (AI, automation, LLM, agents, workflows, ops, data), or a posting the agent search rates 6 or more: never dropped, the digest lists it in its own section to open by hand.
 - **Ausschluss:** a must-have is clearly broken: on-site, fixed office days every week or every month, home office only on some days or by arrangement ("tageweise", "nach Absprache", "Homeoffice möglich" without a share, "hybrid") unless full remote is offered somewhere, a required language besides German and English, residence only abroad, part-time only, freelance, internship or apprenticeship, a stated maximum salary below the minimum (monthly figures ×12, hourly ×1,700, other currencies at the day's ECB rate, part-time figures scaled to full-time), a binding start before the earliest possible date, an application deadline already passed on the scoring day, training or client work as the core of the role.
 
 The model writes an application deadline day first, as the posting does ("15.01.2027", or "31.03." without a year); the radar reads a date without a year as its next occurrence from the publication day. "Laufend" or "bis die Stelle besetzt ist" is no deadline. schema.org `validThrough` on career pages is not used: where employers set it, it was 90 to 261 days after publication and never matched a deadline in the text. The digest skips a posting whose deadline passed after it was scored.
@@ -129,7 +130,8 @@ npm run rules:recheck         # apply changed criteria to jobs only the rules ha
 npm run reclassify            # apply changed Treffer/Prüffall/Ausschluss rules to model-scored jobs, from the stored answer (-- --apply writes)
 npm run eval                  # invented postings through market scope, rules and result classes, table of deviations
 npm run compare:agent -- private/agent-search/<list>   # does the radar know every job an agent search found?
-npm run measure               # weekly: goldset recall, recall against data/private/agent_ref.csv (only postings also in agent_offen.csv), precision with the share of marks by agent list, by hand and open; history in measurement_history (needs the radar)
+npm run agent:import -- private/agent-search/<list>.csv   # the same report, then the list's postings go into the radar (see "Agent search")
+npm run measure               # weekly: goldset recall, recall against data/private/agent_ref.csv (only postings also in agent_offen.csv), precision with the share of marks by agent list, by hand and open; history in measurement_history (needs the radar). Recall counts only postings from the radar's own sources, never those it has from agent:import
 npm run relevance -- prefill  # mark Treffer/Prüffälle from the agent list (posting number, else company + title similarity >= 0.85); export the rest to data/private/zu_bewerten_<date>.csv
 npm run relevance -- import <file.csv>   # take the "relevant" column back as marks by hand; those are never overwritten by the agent list
 ```
@@ -139,6 +141,50 @@ referenced by name and resolved on import, so the files work on another n8n
 instance once credentials with the same names exist. The raw n8n export also
 contains the owner's name and e-mail, version ids and timestamps; the export
 script drops them before anything reaches the repository.
+
+## Agent search
+
+A separate agent search (Claude with web search, outside this repository) finds
+postings the radar does not reach. Its last step hands its list over, once a
+day, best before the 07:00 round:
+
+```sh
+npm run agent:import -- private/agent-search/2026-12-20.csv
+```
+
+The list is a UTF-8 CSV file with a header line, inside `private/` or `data/private/`:
+
+```csv
+titel;firma;ort;url;quelle;veroeffentlicht;passung
+AI Engineer (m/w/d);Musterwerk GmbH;100 % remote;https://musterwerk.example/jobs/1;Karriereseite;2026-12-19;8
+```
+
+| Column | Content |
+|---|---|
+| `titel`, `firma`, `url` | Required; a row without one of them is left out. Title and company as the posting writes them, the link to the posting itself, the employer's own where there is one |
+| `ort`, `quelle` | Place or remote statement; where the agent found it (only for the reader) |
+| `veroeffentlicht` | Optional: publication day, `2026-12-19` or `19.12.2026` |
+| `passung` | Optional: the agent's rating from 0 to 10; a decimal comma is fine |
+
+A cell that holds a semicolon goes in double quotes. The command needs the running
+radar. It writes the comparison report (`<list>.report.md`) first, then stores:
+
+- **Employer's link** (own site or a known applicant tracking system): the page
+  is read once, over https and where robots.txt allows it, for the posting's
+  text. This is an allow list: a host that is neither a known system nor carries
+  the company's name is not requested. Redirects are checked the same way.
+- **Any other link** (LinkedIn, StepStone, Bundesagentur, any job board): never
+  requested. The posting goes on like one from an alert mail: scored by its
+  title, then looked up at the employer by workflow `13`.
+- **Rating 6 or more:** the result is at least "Anzeige öffnen", with the rating as
+  a hint. Exclusions still win. Postings the radar first saw more than 14 days
+  ago are not reported, whatever the rating.
+- **Known postings** are joined with the radar's own job, also under another
+  wording, so nothing is reported twice. The same list again changes nothing and
+  requests nothing. A posting that is closed is not reported.
+
+The postings skip the market scope filter and stay out of the market statistics.
+The next round checks and scores them; Treffer and Prüffälle come with the instant report.
 
 ## Keeping the repository safe to publish
 
@@ -168,6 +214,7 @@ repository.
 | [Jobicy](https://jobicy.com) | Jobs API every two hours from 07 to 21 at minute 07, its batch status endpoint once a day | Credit Jobicy with a link to the listing; at most hourly, never at minute 00 |
 | Employer watchlist | Public job board interfaces (Personio XML, Greenhouse, Ashby, Recruitee) or the career page itself, including a company's public JOIN or Breezy page (schema.org JobPosting, else the page text). Interfaces every two hours from 07 to 21, career pages once a day | robots.txt checked per host; sites that keep AI crawlers out are skipped; a posting counts as closed only after two complete list fetches in a row, about a day apart, without it, never because of its detail page |
 | LinkedIn, StepStone, Bundesagentur (alert mails) | Gmail API with the read-only scope `gmail.readonly`, only mails under the label `Job-Radar`; every mail is read once (ids kept in Postgres, the mailbox is never changed) | No page of LinkedIn, StepStone or the Bundesagentur is fetched; tracking links are not stored: LinkedIn postings keep the bare job link, StepStone postings link to the alert mail, Bundesagentur postings keep the job link with its reference number; StepStone's estimated salaries are never treated as the employer's figure |
+| List of the agent search | A local CSV file | Job board links in it are never requested; an employer's page is read once, only where robots.txt allows it |
 | Employer's own posting (for alert postings without text) | Claude web search names a link; only the employer's site or ATS is used, never a job board, and only where robots.txt allows it | The page must be a posting with the same title; it is fetched once |
 | [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) | Daily XML, once per scoring run | Source named; used only to convert foreign salaries |
 | [Himalayas](https://himalayas.app) | Search API with a short keyword list (never the whole feed), jobs open in Germany, once a day | Name and link Himalayas; keep its application link unchanged; show jobs only in apps you operate; remove jobs once they expire, so they are deleted after their expiry date and stay out of the market statistics |

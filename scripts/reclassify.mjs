@@ -9,6 +9,7 @@
 // would come out differently is left alone and listed, so an older answer
 // format never changes a decision. With -- --keep-exclusions, a job whose
 // exclusions would differ is left alone too (e.g. when ECB rates are missing).
+// With -- --agent, only jobs the agent search rated (npm run agent:import).
 import { readFileSync } from 'node:fs';
 import { berlinDay, classify } from '../src/lib/classify.js';
 import { parseEcbRates } from '../src/lib/fx.js';
@@ -16,6 +17,7 @@ import { radarExecute, radarQuery } from './lib/stack.mjs';
 
 const apply = process.argv.includes('--apply');
 const keepExclusions = process.argv.includes('--keep-exclusions');
+const onlyAgent = process.argv.includes('--agent');
 const criteria = JSON.parse(readFileSync('config/criteria.json', 'utf8'));
 let rates = {};
 try {
@@ -27,7 +29,7 @@ try {
 
 const rows = radarQuery(`
   SELECT j.id AS job_id, j.title, j.company, j.description, j.location, j.remote_model, j.employment_type,
-         j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
+         j.salary_min, j.salary_max, j.salary_currency, j.salary_period, j.agent_fit,
          j.posted_at, j.first_seen_at, e.scored_at,
          e.fit, e.result, e.exclusions, e.review_points, e.notes,
          (SELECT a.evaluation FROM evaluation_attempts a
@@ -35,7 +37,7 @@ const rows = radarQuery(`
           ORDER BY a.id DESC LIMIT 1) AS answer
   FROM jobs j
   JOIN evaluations e ON e.job_id = j.id
-  WHERE e.outcome = 'model_scored' AND e.result IS NOT NULL`);
+  WHERE e.outcome = 'model_scored' AND e.result IS NOT NULL${onlyAgent ? ' AND j.agent_fit IS NOT NULL' : ''}`);
 
 const same = (a, b) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
 const changes = [];

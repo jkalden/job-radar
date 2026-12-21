@@ -21,6 +21,8 @@ SELECT j.id AS job_id,
        j.salary_currency,
        j.salary_period,
        j.description,
+       -- The agent search's rating, for classify.js only: it never reaches the prompt.
+       j.agent_fit,
        -- A deadline without a year counts from the publication day (classify.js).
        j.posted_at,
        j.first_seen_at,

@@ -30,6 +30,43 @@ COMMENT ON EXTENSION vector IS 'vector data type and ivfflat and hnsw access met
 
 
 --
+-- Name: import_agent_posting(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.import_agent_posting(r jsonb) RETURNS TABLE(job_id bigint, is_new boolean)
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_job_id bigint := (r->>'job_id')::bigint;
+  v_is_new boolean := false;
+BEGIN
+  IF r ? 'posting' THEN
+    SELECT s.job_id, s.is_new INTO v_job_id, v_is_new FROM store_posting(r->'posting') AS s;
+    -- 04 Process New Jobs would set the key later; the rating below needs it now.
+    UPDATE jobs j SET posting_key = r->>'posting_key' WHERE j.id = v_job_id AND j.posting_key IS NULL;
+    IF r ? 'page' THEN
+      INSERT INTO api_costs (purpose, problems, found, job_id)
+      VALUES ('agent_page', jsonb_text_array(r->'page'->'problems'), (r->'page'->>'found')::integer, v_job_id);
+      -- The employer's own page says the posting is closed: kept, never scored or reported.
+      IF v_is_new AND (r->'page'->>'closed')::boolean THEN
+        UPDATE jobs j SET gone_at = now() WHERE j.id = v_job_id;
+      END IF;
+    END IF;
+  END IF;
+
+  -- The rating belongs to the posting, so to every stored variant of it.
+  IF r->>'agent_fit' IS NOT NULL THEN
+    UPDATE jobs j SET agent_fit = (r->>'agent_fit')::numeric
+    WHERE j.id = v_job_id
+       OR j.posting_key = (SELECT own.posting_key FROM jobs own WHERE own.id = v_job_id);
+  END IF;
+
+  RETURN QUERY SELECT v_job_id, v_is_new;
+END
+$$;
+
+
+--
 -- Name: jsonb_text_array(jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -341,7 +378,7 @@ CREATE TABLE public.api_costs (
     found integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     job_id bigint,
-    CONSTRAINT api_costs_purpose_check CHECK ((purpose = ANY (ARRAY['discovery'::text, 'posting_lookup'::text])))
+    CONSTRAINT api_costs_purpose_check CHECK ((purpose = ANY (ARRAY['discovery'::text, 'posting_lookup'::text, 'agent_page'::text])))
 );
 
 
@@ -584,6 +621,8 @@ CREATE TABLE public.jobs (
     relevance text,
     relevance_at timestamp with time zone,
     relevance_source text,
+    agent_fit numeric(3,1),
+    CONSTRAINT jobs_agent_fit_check CHECK (((agent_fit >= (0)::numeric) AND (agent_fit <= (10)::numeric))),
     CONSTRAINT jobs_application_status_at_check CHECK (((application_status IS NULL) = (application_status_at IS NULL))),
     CONSTRAINT jobs_application_status_check CHECK ((application_status = ANY (ARRAY['beworben'::text, 'gespraech'::text, 'angebot'::text, 'absage'::text, 'kein_interesse'::text]))),
     CONSTRAINT jobs_check CHECK ((last_seen_at >= first_seen_at)),
@@ -1355,4 +1394,6 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261215120000'),
     ('20261215130000'),
     ('20261219100000'),
-    ('20261219150000');
+    ('20261219150000'),
+    ('20261220100000'),
+    ('20261220110000');

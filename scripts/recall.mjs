@@ -14,7 +14,7 @@
 // jobs that were closed when checked, but the radar would still recommend. The report holds real postings and goes to
 // data/private/bench/; only the numbers are printed.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { compareWithAgent } from './lib/agent-compare.mjs';
+import { compareWithAgent, foundByRadar } from './lib/agent-compare.mjs';
 import { normalizeCompany } from '../src/lib/dedupe-key.js';
 import { createScopeFilter } from '../src/lib/scope.js';
 import { DEFAULT_FIT_THRESHOLD } from '../src/lib/scoring-schema.js';
@@ -27,6 +27,8 @@ const gold = JSON.parse(readFileSync(file, 'utf8')).stellen;
 const scope = createScopeFilter(JSON.parse(readFileSync('config/scope.json', 'utf8')));
 
 const jobs = radarJobs();
+// Hits must come from the radar's own sources, not from the imported agent list.
+const ownJobs = jobs.filter(foundByRadar);
 
 // Employers whose own job list the radar read successfully: a reference job
 // missing there is no longer open by the employer's list (detail pages can
@@ -51,7 +53,7 @@ const kind = (url) => {
 };
 
 const reference = gold.filter((s) => s.referenz_0712);
-const refRows = compareWithAgent(reference.map(entry), jobs, scope).rows;
+const refRows = compareWithAgent(reference.map(entry), ownJobs, scope).rows;
 const notListed = refRows.filter((r) => !r.job && watched.has(normalizeCompany(r.entry.company)));
 const denominator = reference.length - notListed.length;
 const hits = refRows.filter((r) => recommended(r.job));

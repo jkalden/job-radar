@@ -82,6 +82,20 @@ test('title only: a promising title is "Anzeige öffnen", never "kein Treffer"',
   assert.equal(full.result, 'kein_treffer', 'with a real description the fit decides');
 });
 
+test('agent rating from 6: at least "Anzeige öffnen", with the rating as a hint; exclusions still win', () => {
+  const rated = (agentFit, fields = {}, job = {}) => classify(answer({ fit: 3, remote_share: 'full_remote', ...fields }),
+    { title: 'Referent Verwaltung', location: 'Deutschland', description: 'x'.repeat(400), agent_fit: agentFit, ...job }, criteria, {}, { today: '2026-12-15' });
+  assert.equal(rated('6.0').result, 'anzeige_oeffnen', 'Postgres hands numeric over as text');
+  assert.ok(rated(7.5).notes.includes('Agentensuche: Passung 7,5/10'));
+  assert.ok(!rated(8).review_points.includes('Details fehlen – Anzeige öffnen'), 'the text is there');
+  assert.ok(rated(8, {}, { description: '' }).review_points.includes('Details fehlen – Anzeige öffnen'));
+  assert.equal(rated(5.5).result, 'kein_treffer');
+  assert.equal(rated(null).result, 'kein_treffer');
+  assert.deepEqual(rated(null).notes.filter((n) => n.startsWith('Agentensuche')), []);
+  assert.equal(rated(9, { remote_share: 'onsite' }).result, 'ausschluss');
+  assert.equal(rated(9, { fit: 9 }).result, 'treffer', 'a Treffer stays one');
+});
+
 test('intermediaries: generic recruiting words or a listed name; a hint only', async () => {
   const { isIntermediary } = await import('../src/lib/posting-checks.js');
   const listed = { recruiter_companies: ['Beispiel Talent'] };
