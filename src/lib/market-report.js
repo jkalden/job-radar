@@ -2,6 +2,7 @@
 // globals. Every number comes from db/queries/weekly-report.sql, which reads
 // the market_* views; this file only formats.
 import { escapeHtml } from './telegram.js';
+import { SPEED_TITLE, speedLines, summarizeSpeed } from './speed.js';
 
 /** 1234 -> "1.234" (German grouping, independent of the runtime's locale data). */
 export function formatCount(value) {
@@ -37,7 +38,7 @@ function lifetimeLine(entry) {
 /**
  * @param data one row of weekly-report.sql:
  *   { iso_week, period_label, this_week, previous_week, trend, sources, skills,
- *     lifetimes, unmeasured_sources }
+ *     lifetimes, unmeasured_sources, speed, measurement, scope_rejects }
  * @returns the message text
  */
 export function formatWeeklyReport(data) {
@@ -75,6 +76,10 @@ export function formatWeeklyReport(data) {
   if (trend.length > 1) {
     lines.push('', '<b>Verlauf</b> (neue Stellen je Woche)');
     lines.push(trend.map((t) => `KW ${Number(t.iso_week)}: ${formatCount(t.new_jobs)}`).join(' · '));
+  }
+  // Reporting speed (addendum 8): the rows of posting_speed, same lines as npm run measure.
+  if (Array.isArray(data.speed)) {
+    lines.push('', `<b>${SPEED_TITLE}</b>`, ...speedLines(summarizeSpeed(data.speed)));
   }
   // The weekly measurement (npm run measure, 2026-12-15).
   const m = data.measurement;

@@ -79,18 +79,13 @@ SELECT * FROM (
          AND scored_at > (SELECT max(n.sent_at) - interval '10 minutes'
                           FROM notifications n WHERE n.kind = 'morning_digest'))
 ) c
--- First signal: the arrival of the alert mail (stored as posted_at), else the
--- first time a source listed the posting; the earliest one of all variants.
+-- First signal: mail arrival or first listing, earliest of all variants
+-- (function first_signal, db/migrations/20261221100000_posting_speed.sql).
 CROSS JOIN LATERAL (
-  SELECT round(extract(epoch FROM now() - min(seen.at)) / 3600)::integer AS signal_hours,
-         to_char((min(seen.at) + interval '24 hours') AT TIME ZONE (SELECT value FROM tz), 'DD.MM. HH24:MI') AS apply_by,
-         min(seen.at) + interval '24 hours' < now() AS apply_by_passed
-  FROM jobs v
-  JOIN job_sources js ON js.job_id = v.id
-  JOIN sources s ON s.id = js.source_id
-  CROSS JOIN LATERAL (SELECT CASE WHEN s.kind = 'mail' THEN COALESCE(js.posted_at, js.first_seen_at)
-                                  ELSE js.first_seen_at END AS at) seen
-  WHERE v.posting_key = c.posting_key AND v.first_seen_at > now() - interval '14 days'
+  SELECT round(extract(epoch FROM now() - f.signal_at) / 3600)::integer AS signal_hours,
+         to_char((f.signal_at + interval '24 hours') AT TIME ZONE (SELECT value FROM tz), 'DD.MM. HH24:MI') AS apply_by,
+         f.signal_at + interval '24 hours' < now() AS apply_by_passed
+  FROM (SELECT (SELECT signal_at FROM first_signal(c.posting_key)) AS signal_at) f
 ) signal
 WHERE result IS DISTINCT FROM 'anzeige_oeffnen' OR class_rank <= 15
 ORDER BY initial_load,

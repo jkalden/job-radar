@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderJobsPage } from '../src/lib/jobs-page.js';
+import { ageHours, ageLabel, renderJobsPage } from '../src/lib/jobs-page.js';
 
 // Invented postings; one carries markup a hostile posting might contain.
 const JOBS = [
@@ -31,8 +31,8 @@ test('job page: escapes every value and links only http(s)', () => {
 
 test('job page: results, sources, badges and the default filter', () => {
   const html = renderJobsPage(JOBS, { generatedAt: '2026-12-09T10:00:00Z' });
-  assert.match(html, /<tr data-result="treffer" data-sources="Jobicy\|Arbeitgeberseite" data-fit="8" data-rank="0" data-seen="1796796000000" data-gone="0" data-status="offen">/);
-  assert.match(html, /<tr data-result="ausschluss" data-sources="StepStone" data-fit="3" data-rank="4" data-seen="1796709600000" data-gone="1" data-status="offen">/);
+  assert.match(html, /<tr data-result="treffer" data-sources="Jobicy\|Arbeitgeberseite" data-fit="8" data-rank="0" data-seen="1796796000000" data-gone="0" data-status="offen" data-age="-1">/);
+  assert.match(html, /<tr data-result="ausschluss" data-sources="StepStone" data-fit="3" data-rank="4" data-seen="1796709600000" data-gone="1" data-status="offen" data-age="-1">/);
   assert.match(html, /<option value="fit">Beste Eignung zuerst<\/option>/);
   assert.match(html, /get\('sort'\)==='fit'/);
   assert.match(html, /value="treffer" checked> Treffer \(1\)/);
@@ -60,8 +60,8 @@ test('job page: deadline column, passed deadline counts as gone, status selector
   assert.match(html, /<span class="">20\.12\.2026<\/span>/);
   assert.match(html, /<span class="late">01\.12\.2026<\/span>/);
   assert.match(html, /Frist abgelaufen/);
-  assert.match(html, /data-gone="1" data-status="offen">/, 'a passed deadline is filtered like a posting no longer online');
-  assert.match(html, /data-gone="0" data-status="beworben">/);
+  assert.match(html, /data-gone="1" data-status="offen" data-age="-1">/, 'a passed deadline is filtered like a posting no longer online');
+  assert.match(html, /data-gone="0" data-status="beworben" data-age="-1">/);
   assert.match(html, /<select class="status" data-job="1" data-v="beworben" aria-label="Bewerbungsstatus">.*<option value="beworben" selected>beworben<\/option>/s);
   assert.match(html, /<option value="gespraech">Gespräch<\/option>/);
   assert.match(html, /<select id="status"><option value="">jeder Status<\/option>.*<option value="any">mit Status<\/option><\/select>/s);
@@ -133,4 +133,27 @@ test('jobs page: a mark from the agent list says so, a mark by hand does not', (
   ]);
   assert.equal((html.match(/<span class="agentmark"/g) ?? []).length, 1);
   assert.ok(html.includes('<option value="ja" selected>relevant: ja</option>'));
+});
+
+test('job page: age since the first signal and the "younger than 24 h" filter (addendum 8)', () => {
+  const jobs = [
+    { ...JOBS[0], job_id: 3, signal_at: '2026-12-09T05:30:00Z', signal_basis: 'mail' },
+    { ...JOBS[0], job_id: 4, signal_at: '2026-12-06T10:00:00Z', signal_basis: 'agent' },
+  ];
+  const html = renderJobsPage(jobs, { generatedAt: '2026-12-09T10:00:00Z' });
+  assert.match(html, /data-age="4">[\s\S]*?<td class="day age fresh" title="seit Maileingang">4 h<\/td>/);
+  assert.match(html, /data-age="72">[\s\S]*?<td class="day age" title="seit Import der Agentensuche">3 T<\/td>/);
+  assert.match(html, /<input type="checkbox" id="fresh"> jünger als 24 h/);
+  assert.match(html, /\(!fresh\|\|\(num\(tr,'age'\)>=0&&num\(tr,'age'\)<24\)\)/);
+  // Without a known signal: no age, and the filter hides the row.
+  assert.match(renderJobsPage(JOBS, { generatedAt: '2026-12-09T10:00:00Z' }), /data-age="-1">[\s\S]*?title="kein Signal in den letzten 14 Tagen">–<\/td>/);
+});
+
+test('job page: age labels', () => {
+  assert.equal(ageLabel(null), '–');
+  assert.equal(ageLabel(0), '0 h');
+  assert.equal(ageLabel(47), '47 h');
+  assert.equal(ageLabel(48), '2 T');
+  assert.equal(ageHours(null, '2026-12-09T10:00:00Z'), null);
+  assert.equal(ageHours('2026-12-09T10:30:00Z', '2026-12-09T10:00:00Z'), 0, 'a clock running behind gives 0, not a negative age');
 });

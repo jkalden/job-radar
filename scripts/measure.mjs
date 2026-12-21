@@ -13,6 +13,8 @@
 //    top 20 open Treffer/Prüffälle of the last 7 days by fit, and all open
 //    Prüffälle, each with the share marked by the agent list, by hand, and
 //    still open; more than 20 % open makes the number provisional.
+// 4. Reporting speed of last week (addendum 8): the SQL function
+//    posting_speed and src/lib/speed.js, exactly as in the weekly report.
 // The report holds real postings and goes to data/private/bench/. The numbers
 // go to measurement_history (one row per day) and app_settings
 // (last_measurement, with the last 8 days), where the weekly report reads them.
@@ -23,6 +25,7 @@ import { createRefMatcher, csvRecords, precisionOf } from './lib/relevance.mjs';
 import { radarJobs, recommendedBy } from './lib/radar-jobs.mjs';
 import { radarExecute, radarQuery } from './lib/stack.mjs';
 import { createScopeFilter } from '../src/lib/scope.js';
+import { SPEED_TITLE, speedLines, summarizeSpeed } from '../src/lib/speed.js';
 import { DEFAULT_FIT_THRESHOLD } from '../src/lib/scoring-schema.js';
 
 const date = new Date().toISOString().slice(0, 10);
@@ -86,7 +89,13 @@ lines.push('## Präzision', '',
   `- alle Prüffälle: ${describe(summary.precision.review)}`,
   '- Vorläufig heißt: mehr als 20 % der Stellen sind noch nicht markiert (npm run relevance -- prefill, dann die Datei zu_bewerten_*.csv).', '');
 
-// 4. History: one row per day; the weekly report shows the last 8.
+// 4. Reporting speed of the week the last weekly report covers (Monday to Sunday).
+const lastWeek = `(date_trunc('week', now() AT TIME ZONE (SELECT value FROM app_settings WHERE key = 'timezone'))::date - 7)`;
+const speedWeek = radarQuery(`SELECT to_char(${lastWeek}, 'DD.MM.') || '–' || to_char(${lastWeek} + 6, 'DD.MM.YYYY') AS label`)[0].label;
+const speed = speedLines(summarizeSpeed(radarQuery(`SELECT * FROM posting_speed(${lastWeek})`)));
+lines.push(`## ${SPEED_TITLE}`, '', `Woche ${speedWeek}, dieselben Zahlen wie im Wochenbericht.`, '', ...speed, '');
+
+// 5. History: one row per day; the weekly report shows the last 8.
 const json = (value) => JSON.stringify(value).replaceAll("'", "''");
 radarExecute(`INSERT INTO measurement_history (measured_on, measurement, updated_at) VALUES ('${date}', '${json(summary)}'::jsonb, now())
   ON CONFLICT (measured_on) DO UPDATE SET measurement = EXCLUDED.measurement, updated_at = EXCLUDED.updated_at;`);
@@ -99,4 +108,5 @@ writeFileSync(out, `${lines.join('\n')}\n`);
 radarExecute(`INSERT INTO app_settings (key, value, updated_at) VALUES ('last_measurement', '${json(summary)}', now())
   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at;`);
 console.log(JSON.stringify(summary));
+console.log(`${SPEED_TITLE}, Woche ${speedWeek}:\n${speed.join('\n')}`);
 console.log(`report: ${out}`);
