@@ -14,7 +14,9 @@
 -- The instant report takes only Treffer and Prüffälle, no "Erstbestand", and
 -- only postings scored since the last morning digest: that digest already had
 -- every older one, so switching it on or reclassifying sends no backlog.
--- What it leaves out stays unreported and comes with the next digest.
+-- What it leaves out stays unreported and comes with the next digest. Nor
+-- does it take a posting the agent search's list says was published more
+-- than 7 days ago (job_sources.published_on): only the digest has it.
 -- $1: fit threshold (config/criteria.json), $2: true for the instant report
 WITH reported AS (
   SELECT DISTINCT j.posting_key
@@ -79,15 +81,21 @@ SELECT * FROM (
          AND scored_at > (SELECT max(n.sent_at) - interval '10 minutes'
                           FROM notifications n WHERE n.kind = 'morning_digest'))
 ) c
--- First signal: mail arrival or first listing, earliest of all variants
--- (function first_signal, db/migrations/20261221100000_posting_speed.sql).
+-- First signal: mail arrival, publication day from the agent search's list or
+-- first listing, earliest of all variants (function first_signal,
+-- db/migrations/20261221120000_agent_published_day.sql).
+LEFT JOIN LATERAL first_signal(c.posting_key) f ON true
 CROSS JOIN LATERAL (
   SELECT round(extract(epoch FROM now() - f.signal_at) / 3600)::integer AS signal_hours,
          to_char((f.signal_at + interval '24 hours') AT TIME ZONE (SELECT value FROM tz), 'DD.MM. HH24:MI') AS apply_by,
-         f.signal_at + interval '24 hours' < now() AS apply_by_passed
-  FROM (SELECT (SELECT signal_at FROM first_signal(c.posting_key)) AS signal_at) f
+         f.signal_at + interval '24 hours' < now() AS apply_by_passed,
+         f.basis AS signal_basis
 ) signal
-WHERE result IS DISTINCT FROM 'anzeige_oeffnen' OR class_rank <= 15
+WHERE (result IS DISTINCT FROM 'anzeige_oeffnen' OR class_rank <= 15)
+  AND NOT ($2::boolean AND EXISTS (
+    SELECT 1 FROM jobs v JOIN job_sources js ON js.job_id = v.id
+    WHERE v.posting_key = c.posting_key
+      AND js.published_on::timestamp AT TIME ZONE (SELECT value FROM tz) < now() - interval '7 days'))
 ORDER BY initial_load,
          CASE result WHEN 'prueffall' THEN 1 WHEN 'anzeige_oeffnen' THEN 2 ELSE 0 END,
          fit DESC, first_seen_at DESC, job_id

@@ -40,9 +40,13 @@ CREATE FUNCTION public.first_signal(p_posting_key text, p_as_of timestamp with t
   FROM jobs v
   JOIN job_sources js ON js.job_id = v.id
   JOIN sources s ON s.id = js.source_id
+  CROSS JOIN LATERAL (SELECT js.published_on::timestamp AT TIME ZONE
+                             (SELECT tz.value FROM app_settings tz WHERE tz.key = 'timezone') AS at) day
   CROSS JOIN LATERAL (SELECT CASE WHEN s.kind = 'mail' THEN COALESCE(js.posted_at, js.first_seen_at)
+                                  WHEN day.at < js.first_seen_at THEN day.at
                                   ELSE js.first_seen_at END AS at,
                              CASE WHEN s.kind = 'mail' THEN 'mail'
+                                  WHEN day.at < js.first_seen_at THEN 'agent_day'
                                   WHEN s.id = 'agent' THEN 'agent'
                                   ELSE 'feed' END AS basis) seen
   WHERE v.posting_key = p_posting_key
@@ -76,6 +80,12 @@ BEGIN
         UPDATE jobs j SET gone_at = now() WHERE j.id = v_job_id;
       END IF;
     END IF;
+  END IF;
+
+  -- The earliest day any list gave; also for postings an earlier list without the column stored.
+  IF r->>'published_on' IS NOT NULL THEN
+    UPDATE job_sources js SET published_on = LEAST(js.published_on, (r->>'published_on')::date)
+    WHERE js.job_id = v_job_id AND js.source_id = 'agent' AND js.source_job_id = r->>'source_job_id';
   END IF;
 
   -- The rating belongs to the posting, so to every stored variant of it.
@@ -634,6 +644,7 @@ CREATE TABLE public.job_sources (
     missing_count integer DEFAULT 0 NOT NULL,
     initial_load boolean DEFAULT false NOT NULL,
     missing_since timestamp with time zone,
+    published_on date,
     CONSTRAINT job_sources_check CHECK ((last_seen_at >= first_seen_at))
 );
 
@@ -1461,4 +1472,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261219150000'),
     ('20261220100000'),
     ('20261220110000'),
-    ('20261221100000');
+    ('20261221100000'),
+    ('20261221120000');

@@ -8,7 +8,7 @@
 const BASES = [
   ['mail', 'Alert-Mails', 'ab Maileingang, nicht ab Erscheinen der Anzeige'],
   ['feed', 'Abrufe', 'ab erstem Abruf; die Anzeige kann älter sein, Personio nennt nur das Anlagedatum'],
-  ['agent', 'Agentensuche', 'ab Import der Liste, eigenes Signal, nicht vergleichbar'],
+  ['agent', 'Agentensuche', 'ab Veröffentlichung laut Liste (nur der Tag, ab 00:00), ohne Datum ab Import'],
 ];
 
 // Weekly counts stay far below 1000, so no digit grouping (market-report.js imports this file).
@@ -29,7 +29,8 @@ export function summarizeSpeed(rows) {
   const reported = list.filter((r) => r.reported_in_week === true);
   return {
     reported: { ...stats(reported.map((r) => hours(r.hours_to_report))), instant: reported.filter((r) => r.report_kind === 'instant_report').length },
-    by_basis: Object.fromEntries(BASES.map(([basis]) => [basis, stats(reported.filter((r) => r.signal_basis === basis).map((r) => hours(r.hours_to_report)))])),
+    // agent_day is the agent search's publication day: counted with its imports.
+    by_basis: Object.fromEntries(BASES.map(([basis]) => [basis, stats(reported.filter((r) => r.signal_basis === basis || (basis === 'agent' && r.signal_basis === 'agent_day')).map((r) => hours(r.hours_to_report)))])),
     applied: stats(list.filter((r) => r.applied_in_week === true).map((r) => hours(r.hours_to_apply))),
   };
 }
