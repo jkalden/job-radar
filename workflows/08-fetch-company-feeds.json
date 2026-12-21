@@ -281,7 +281,7 @@
       "alwaysOutputData": true,
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Generated from db/queries/watchlist-candidates.sql by `npm run build`.\nSELECT DISTINCT j.company, j.url, (regexp_match(lower(j.description), '([a-z0-9][a-z0-9-]{1,60})\\.jobs\\.personio\\.(?:de|com)'))[1] AS slug\nFROM jobs j\nJOIN evaluations e ON e.job_id = j.id\nWHERE j.company IS NOT NULL\n  AND j.first_seen_at > now() - interval '30 days'\n  AND ((e.outcome = 'model_scored' AND e.fit >= 6)\n       OR (e.outcome IN ('model_scored', 'unclear') AND e.fit >= 5 AND length(btrim(j.description)) < 300))\n  AND NOT EXISTS (SELECT 1 FROM job_sources js WHERE js.job_id = j.id AND js.source_id = 'watchlist');",
+        "query": "-- Generated from db/queries/watchlist-candidates.sql by `npm run build`.\nSELECT DISTINCT j.company,\n       CASE WHEN j.first_source_id <> 'agent'\n              OR EXISTS (SELECT 1 FROM api_costs a WHERE a.job_id = j.id AND a.purpose = 'agent_page') THEN j.url END AS url,\n       (regexp_match(lower(j.description), '([a-z0-9][a-z0-9-]{1,60})\\.jobs\\.personio\\.(?:de|com)'))[1] AS slug\nFROM jobs j\nJOIN evaluations e ON e.job_id = j.id\nWHERE j.company IS NOT NULL\n  AND j.first_seen_at > now() - interval '30 days'\n  AND ((e.outcome = 'model_scored' AND e.fit >= 6)\n       OR (e.outcome IN ('model_scored', 'unclear') AND e.fit >= 5 AND length(btrim(j.description)) < 300))\n  AND NOT EXISTS (SELECT 1 FROM job_sources js WHERE js.job_id = j.id AND js.source_id = 'watchlist');",
         "options": {}
       }
     },

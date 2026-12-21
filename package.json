@@ -22,6 +22,7 @@
     "rules:recheck": "node scripts/recheck-rules.mjs",
     "reclassify": "node scripts/reclassify.mjs",
     "compare:agent": "node scripts/compare-agent.mjs",
+    "agent:import": "node scripts/agent-import.mjs",
     "eval": "node scripts/eval.mjs",
     "watchlist:seed": "node scripts/watchlist-seed.mjs",
     "recall": "node scripts/recall.mjs",

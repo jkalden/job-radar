@@ -12,7 +12,9 @@ export function radarJobs() {
          array_agg(DISTINCT js.url) || array_agg(DISTINCT j.url) AS urls,
          array_agg(DISTINCT js.source_id) AS sources,
          e.outcome, e.rule_reasons, e.fit, e.exclusions, e.result, e.closed_at IS NOT NULL AS closed,
-         bool_and(js.source_id = 'watchlist' AND COALESCE(c.origin, 'seed') = 'seed') AS seed_only
+         -- The agent import and the lookup are no finds of the radar, so they do not count as a second way to the job.
+         bool_and(js.source_id = 'watchlist' AND COALESCE(c.origin, 'seed') = 'seed')
+           FILTER (WHERE js.source_id NOT IN ('agent', 'lookup')) AS seed_only
   FROM jobs j
   JOIN job_sources js ON js.job_id = j.id
   LEFT JOIN companies c ON js.source_id = 'watchlist' AND (

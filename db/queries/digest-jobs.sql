@@ -8,7 +8,9 @@
 -- (posting_key). One row per posting; jobs from the first fetch of a newly
 -- watched company come last, marked as "Erstbestand". Alert postings known
 -- only by a promising title ("anzeige_oeffnen") come too, in their own
--- section; a posting found closed on its own page (15 Recheck Postings) never.
+-- section, and so do postings the agent search rates 6 or more (addendum 8),
+-- even when no model gave a trusted answer ("unclear"); a posting found closed
+-- on its own page (15 Recheck Postings) never.
 -- The instant report takes only Treffer and Prüffälle, no "Erstbestand", and
 -- only postings scored since the last morning digest: that digest already had
 -- every older one, so switching it on or reclassifying sends no backlog.
@@ -31,10 +33,11 @@ WITH reported AS (
          j.first_seen_at,
          s.name AS source_name,
          e.fit,
+         j.agent_fit,
          e.reason,
          e.confidence,
          e.open_points,
-         e.result,
+         CASE WHEN e.outcome = 'unclear' THEN 'anzeige_oeffnen' ELSE e.result END AS result,
          e.review_points,
          e.notes,
          e.proof,
@@ -51,8 +54,8 @@ WITH reported AS (
   FROM jobs j
   JOIN evaluations e ON e.job_id = j.id
   JOIN sources s ON s.id = j.first_source_id
-  WHERE e.outcome = 'model_scored'
-    AND (e.fit >= $1::integer OR e.result = 'anzeige_oeffnen')
+  WHERE ((e.outcome = 'model_scored' AND (e.fit >= $1::integer OR e.result = 'anzeige_oeffnen'))
+         OR (e.outcome = 'unclear' AND j.agent_fit >= 6))
     AND cardinality(e.exclusions) = 0
     AND e.closed_at IS NULL
     AND j.gone_at IS NULL
@@ -61,13 +64,13 @@ WITH reported AS (
     AND j.first_seen_at > now() - interval '14 days'
     AND j.posting_key IS NOT NULL
     AND j.posting_key NOT IN (SELECT posting_key FROM reported WHERE posting_key IS NOT NULL)
-  ORDER BY j.posting_key, e.fit DESC, j.first_seen_at, j.id
+  ORDER BY j.posting_key, e.outcome = 'unclear', e.fit DESC, j.first_seen_at, j.id
 )
 SELECT * FROM (
   SELECT *, count(*) OVER () AS total_candidates,
-         -- At most 15 title-only postings a day, so a backlog never crowds the message.
+         -- At most 15 of these a day, so a backlog never crowds the message; the agent's rating counts too.
          row_number() OVER (PARTITION BY result IS NOT DISTINCT FROM 'anzeige_oeffnen'
-                            ORDER BY fit DESC, first_seen_at DESC, job_id) AS class_rank
+                            ORDER BY GREATEST(fit, agent_fit) DESC, first_seen_at DESC, job_id) AS class_rank
   FROM candidates
   WHERE NOT $2::boolean
      OR (result IS DISTINCT FROM 'anzeige_oeffnen'

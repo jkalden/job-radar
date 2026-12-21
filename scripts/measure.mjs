@@ -7,6 +7,7 @@
 //    (firma;titel;url;passung): how many with passung >= 6 the radar has as
 //    Treffer or Prüffall. Only postings that are still open count: those also
 //    in data/private/agent_offen.csv (same format, after every agent run).
+//    Postings the radar only has from npm run agent:import do not count.
 //    Without that file the number covers the whole list and says so.
 // 3. Precision from the relevance marks (npm run relevance; the job list):
 //    top 20 open Treffer/Prüffälle of the last 7 days by fit, and all open
@@ -17,7 +18,7 @@
 // (last_measurement, with the last 8 days), where the weekly report reads them.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { compareWithAgent } from './lib/agent-compare.mjs';
+import { compareWithAgent, foundByRadar } from './lib/agent-compare.mjs';
 import { createRefMatcher, csvRecords, precisionOf } from './lib/relevance.mjs';
 import { radarJobs, recommendedBy } from './lib/radar-jobs.mjs';
 import { radarExecute, radarQuery } from './lib/stack.mjs';
@@ -52,7 +53,7 @@ if (existsSync(refFile)) {
     refs = refs.filter((r) => isOpen({ company: r.firma, title: r.titel, urls: [r.url] }));
   }
   const entries = refs.map((r) => ({ company: r.firma, title: r.titel, url: r.url, fit: Number(String(r.passung).replace(',', '.')) }));
-  const result = compareWithAgent(entries, radarJobs(), scope);
+  const result = compareWithAgent(entries, radarJobs().filter(foundByRadar), scope);
   const hits = result.rows.filter((r) => recommended(r.job));
   summary.agent = { hits: hits.length, total: entries.length, only_open: onlyOpen, listed: all };
   const basis = onlyOpen ? `nur noch offene Stellen (${entries.length} von ${all} laut ${openFile})` : `alle Stellen der Liste: ${openFile} fehlt, geschlossene zählen mit`;

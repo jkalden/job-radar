@@ -123,6 +123,12 @@ test('digest: exhausted budget and unscored jobs are visible', () => {
   assert.ok(waiting.includes('⚠️ 12 Stellen sind noch nicht bewertet'));
 });
 
+test('digest: a posting to open shows the agent rating, no other hint', () => {
+  const [message] = formatDigest({ dateLabel: 'x', status: okStatus, jobs: [rec({ result: 'anzeige_oeffnen', notes: ['befristet', 'Agentensuche: Passung 8/10'] })] });
+  assert.ok(message.includes('1 × „Anzeige öffnen“'));
+  assert.ok(message.includes('\nHinweis: Agentensuche: Passung 8/10\n') && !message.includes('befristet'));
+});
+
 test('digest treats posting and model text as untrusted, links only http(s)', () => {
   const [message] = formatDigest({
     dateLabel: 'x',

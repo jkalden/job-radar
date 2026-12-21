@@ -1,7 +1,8 @@
 -- Postgres node "Jobs to look up" in 13 Find Alert Postings: alert postings
--- without text (LinkedIn, StepStone, Bundesagentur) that the title-only scoring
--- rated fit $3 or more without an exclusion (also "unclear" ones, which
+-- without text (LinkedIn, StepStone, Bundesagentur, or a job board link from
+-- the agent search) that the title-only scoring rated fit $3 or more without an exclusion (also "unclear" ones, which
 -- keep the model's fit), first seen in the last 3 days and never looked up.
+-- Not those whose employer page the agent import already tried (agent_page).
 -- Best fit first, at most $2 lookups a day. None once this month's model
 -- budget ($1) is used up, or once the lookups alone have cost $4 this month:
 -- the rest of the budget stays for scoring.
@@ -35,8 +36,11 @@ WITH spent AS (
     AND j.first_seen_at > now() - interval '3 days'
     AND spent.usd < $1::numeric
     AND lookups_spent.usd < $4::numeric
-    AND EXISTS (SELECT 1 FROM job_sources js WHERE js.job_id = j.id AND js.source_id IN ('linkedin', 'stepstone', 'arbeitsagentur'))
-    AND NOT EXISTS (SELECT 1 FROM api_costs a WHERE a.job_id = j.id)
+    AND EXISTS (SELECT 1 FROM job_sources js WHERE js.job_id = j.id
+                  AND (js.source_id IN ('linkedin', 'stepstone', 'arbeitsagentur')
+                       OR (js.source_id = 'agent'
+                           AND NOT EXISTS (SELECT 1 FROM api_costs p WHERE p.job_id = j.id AND p.purpose = 'agent_page'))))
+    AND NOT EXISTS (SELECT 1 FROM api_costs a WHERE a.job_id = j.id AND a.purpose = 'posting_lookup')
 )
 SELECT job_id, title, company, dedupe_key
 FROM candidates

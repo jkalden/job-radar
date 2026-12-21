@@ -108,6 +108,11 @@ function titleBlock(job, number, details = []) {
   return lines.join('\n');
 }
 
+/** The agent search's rating as its own line; the other hints say little about a posting still to be opened. */
+function agentNote(job) {
+  return shortList(job.notes, 60).filter((note) => note.startsWith('Agentensuche')).map((note) => `Hinweis: ${escapeHtml(note)}`);
+}
+
 /** Source and budget lines; `problems` tells whether "nothing new" can be trusted. */
 function statusLines(status) {
   const lines = [];
@@ -186,7 +191,7 @@ export function formatDigest({ dateLabel, jobs, total = jobs.length, status = nu
     const parts = [];
     if (fresh.length > 0) parts.push(`${fresh.length} ${noun(fresh.length)}`);
     if (review.length > 0) parts.push(`${review.length} ${review.length === 1 ? 'Prüffall' : 'Prüffälle'}`);
-    if (toOpen.length > 0) parts.push(`${toOpen.length} nur nach Titel bekannt`);
+    if (toOpen.length > 0) parts.push(`${toOpen.length} × „Anzeige öffnen“`);
     if (initial.length > 0) parts.push(`${initial.length} aus dem Erstbestand neu beobachteter Firmen`);
     summary = parts.join(', ');
     if (Number.isInteger(total) && total > jobs.length) summary += ` (insgesamt ${total}, der Rest folgt morgen)`;
@@ -199,7 +204,7 @@ ${summary}`;
   const sections = [
     [null, fresh],
     ['<b>Prüffälle</b> (passen, aber eine Angabe ist offen)', review],
-    ['<b>Anzeige öffnen</b> (nur der Titel ist bekannt, Details fehlen)', toOpen],
+    ['<b>Anzeige öffnen</b> (nur der Titel ist bekannt, oder die Agentensuche hält sie für passend)', toOpen],
     ['<b>Erstbestand (einmalig)</b>', initial],
   ];
   const blocks = [];
@@ -207,7 +212,7 @@ ${summary}`;
   for (const [heading, list] of sections) {
     if (list.length === 0) continue;
     if (heading) blocks.push(heading);
-    for (const job of list) blocks.push(isOpen(job) ? titleBlock(job, ++number) : jobBlock(job, ++number));
+    for (const job of list) blocks.push(isOpen(job) ? titleBlock(job, ++number, agentNote(job)) : jobBlock(job, ++number));
   }
   if (footer.length > 0) blocks.push(footer.join('\n'));
 
