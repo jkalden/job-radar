@@ -50,9 +50,9 @@ A round runs every two hours from 07 to 21 (07, 09, … 21, Europe/Berlin); ":20
 | hourly from 07 to 21 | `03 Morning Digest`, instant report | A short Telegram message as soon as there are new Treffer or Prüffälle, each with the age of its first signal (arrival of the alert mail, else first seen in a feed) and "bewerben bis" (first signal + 24 hours); no new ones, no message. New means scored since the last morning digest, so switching it on sends no backlog. "Anzeige öffnen" and the first load of a newly watched company wait for the digest. Each posting is reported once, here or in the digest; after a failed delivery it counts as not reported and comes an hour later |
 | from 08:00, hourly until sent | `03 Morning Digest` | One Telegram message a day with everything not yet reported: each new Treffer with company, title, link, one sentence on the fit, which of the candidate's projects proves the main requirement and the main gap; then the Prüffälle with their open question; then the state of every source |
 | 07:55 | `15 Recheck Postings` | Fetches the own page of every Treffer and Prüffall from an employer site or ATS (last 30 days) once more; a 404, a redirect away from the posting or "archiviert" marks it closed, so the digest never reports it. Never LinkedIn, StepStone or the Bundesagentur |
-| Mondays | `06 Weekly Report` | Market statistics, what the market scope dropped (count by reason, 20 titles), and the last `npm run measure` |
+| Mondays | `06 Weekly Report` | Market statistics, the reporting speed of the week (share of postings first reported within 3, 12 and 24 hours of their first signal, split by alert mails, feeds and the agent search, and the time from first signal to "beworben"), what the market scope dropped (count by reason, 20 titles), and the last `npm run measure` |
 | Sundays | `11 Find Employers` | Claude with web search looks for the job pages of companies known only by name (up to 20 a week, including the companies of promising alert postings) and for employers that post matching jobs on their own site; every page is checked (robots.txt, readable list) before it joins the watchlist |
-| on request | `14 Jobs Page` | http://localhost:5678/webhook/stellen: every posting a model scored in the last 30 days as one page, with its application deadline and an application status to set per posting (beworben, Gespräch, Angebot, Absage, kein Interesse) and the candidate's own verdict "relevant: ja/nein" for the weekly precision; filterable by result, source, status, text and "still open" (online, deadline not passed), sorted by date or by fit (`?sort=fit` opens the best fits first); postings with a status stay on it after 30 days. Built from the database on each request, reachable only from this computer (n8n listens on 127.0.0.1). The status goes to `POST /webhook/stellen/status` and is written to every stored variant of the posting. n8n serves the page in a sandbox without an origin of its own, so the browser sends `Origin: null`, as any sandboxed frame does; the webhook therefore only saves when the request carries a random secret (`app_settings` key `status_token`) that is built into the page. The page itself may only be read across origins by `http://localhost:5678` and `http://127.0.0.1:5678`, so no other site can read the list or the secret |
+| on request | `14 Jobs Page` | http://localhost:5678/webhook/stellen: every posting a model scored in the last 30 days as one page, with its application deadline and an application status to set per posting (beworben, Gespräch, Angebot, Absage, kein Interesse) and the candidate's own verdict "relevant: ja/nein" for the weekly precision; with the age since the first signal (hover: mail arrival, first fetch or agent import); filterable by result, source, status, text, "still open" (online, deadline not passed) and "younger than 24 h", sorted by date or by fit (`?sort=fit` opens the best fits first); postings with a status stay on it after 30 days. Built from the database on each request, reachable only from this computer (n8n listens on 127.0.0.1). The status goes to `POST /webhook/stellen/status` and is written to every stored variant of the posting. n8n serves the page in a sandbox without an origin of its own, so the browser sends `Origin: null`, as any sandboxed frame does; the webhook therefore only saves when the request carries a random secret (`app_settings` key `status_token`) that is built into the page. The page itself may only be read across origins by `http://localhost:5678` and `http://127.0.0.1:5678`, so no other site can read the list or the secret |
 
 Every step catches up after the computer was off: when n8n starts, each fetch whose last success is older than its cycle (two hours; career pages: not yet today) runs at once, from 07:00 on; `04` and `09` after 5 and 10 minutes, the lookup after 20, `04` and `09` again after 28 and 32 minutes for the postings it found, the recheck after 36 and the digest or instant report after 40; the hourly check holds back until then. After a longer pause the alert mails are read as far back as needed (at least 7, at most 60 days) and Arbeitnow up to 20 pages. Arbeitnow reads 2 pages when its last round was at most 3 hours ago and 6 after a longer gap, so also in the 07:00 round. An error is reported on Telegram once a day per workflow and message, not in every round. On the PC the Windows task "Job-Radar wake" starts this morning run from sleep (`scripts/wake-radar.ps1`): it wakes the PC at 06:55, restarts n8n if the PC slept since n8n started (n8n's timers stand still during sleep), runs `npm run measure` on Mondays and keeps the PC awake until the digest is sent, at most 95 minutes.
 
@@ -131,7 +131,7 @@ npm run reclassify            # apply changed Treffer/Prüffall/Ausschluss rules
 npm run eval                  # invented postings through market scope, rules and result classes, table of deviations
 npm run compare:agent -- private/agent-search/<list>   # does the radar know every job an agent search found?
 npm run agent:import -- private/agent-search/<list>.csv   # the same report, then the list's postings go into the radar (see "Agent search")
-npm run measure               # weekly: goldset recall, recall against data/private/agent_ref.csv (only postings also in agent_offen.csv), precision with the share of marks by agent list, by hand and open; history in measurement_history (needs the radar). Recall counts only postings from the radar's own sources, never those it has from agent:import
+npm run measure               # weekly: reporting speed of last week (same numbers as the weekly report), goldset recall, recall against data/private/agent_ref.csv (only postings also in agent_offen.csv), precision with the share of marks by agent list, by hand and open; history in measurement_history (needs the radar). Recall counts only postings from the radar's own sources, never those it has from agent:import
 npm run relevance -- prefill  # mark Treffer/Prüffälle from the agent list (posting number, else company + title similarity >= 0.85); export the rest to data/private/zu_bewerten_<date>.csv
 npm run relevance -- import <file.csv>   # take the "relevant" column back as marks by hand; those are never overwritten by the agent list
 ```
@@ -242,6 +242,19 @@ postings stay online. Every number comes from a SQL view (`market_*`, see
   and a posting missing from them has usually just moved further back.
   Job alert mails do not give one either; the report says so instead of
   guessing.
+- **Reporting speed** (goal: reported within 3 hours of the first signal,
+  applied within 24) comes from one SQL function, `posting_speed(week)`
+  (`db/migrations/20261221100000_posting_speed.sql`), which the weekly report
+  and `npm run measure` both read; `src/lib/speed.js` counts and formats.
+  "Reported" is a posting's earliest notification, instant report or morning
+  digest. The first signal is the same as in the instant report (function
+  `first_signal`): the arrival of the alert mail, else the first fetch, the
+  earliest of all variants seen in the 14 days before. It is not the
+  posting's publication: alerts only tell when the mail came, a feed may list
+  an older posting, and Personio gives only the creation date. Postings from
+  the agent search count from the import of its list and are shown apart.
+  "Applied" is the status "beworben" on the job list; a later status
+  overwrites its time, so those postings drop out of the number.
 
 ## Measured results
 
@@ -258,6 +271,7 @@ less are chance.
 | Model fit vs. my own rating, 33 postings rated by both | mean deviation 1.1 points, bias +0.2 | 2026-12-07 |
 | Reference postings scored as Treffer or Prüffall | 17 of 20 scored | 2026-12-08 |
 | Invented cases through scope, rules and result classes (`npm run eval`) | 77 of 77 as expected | every commit |
+| Reported within 3 / 12 / 24 hours of the first signal (157 postings; instant report live only from Dec 19) | 22 % / 42 % / 55 %, median 22 h; alert mails 2 % / 19 % / 36 %, feeds 63 % / 63 % / 77 % | 2026-12-14 to 12-20 |
 | Model cost, first week (1,228 postings scored, 40 by Sonnet, plus 99 web searches) | 3.55 USD | 2026-12-07 to 12-14 |
 
 Most missing alert postings are older than the alerts themselves, so no alert

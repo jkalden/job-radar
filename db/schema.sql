@@ -30,6 +30,30 @@ COMMENT ON EXTENSION vector IS 'vector data type and ivfflat and hnsw access met
 
 
 --
+-- Name: first_signal(text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.first_signal(p_posting_key text, p_as_of timestamp with time zone DEFAULT now()) RETURNS TABLE(signal_at timestamp with time zone, basis text)
+    LANGUAGE sql STABLE
+    AS $$
+  SELECT seen.at, seen.basis
+  FROM jobs v
+  JOIN job_sources js ON js.job_id = v.id
+  JOIN sources s ON s.id = js.source_id
+  CROSS JOIN LATERAL (SELECT CASE WHEN s.kind = 'mail' THEN COALESCE(js.posted_at, js.first_seen_at)
+                                  ELSE js.first_seen_at END AS at,
+                             CASE WHEN s.kind = 'mail' THEN 'mail'
+                                  WHEN s.id = 'agent' THEN 'agent'
+                                  ELSE 'feed' END AS basis) seen
+  WHERE v.posting_key = p_posting_key
+    AND v.first_seen_at > p_as_of - interval '14 days'
+    AND js.first_seen_at <= p_as_of
+  ORDER BY seen.at, seen.basis
+  LIMIT 1
+$$;
+
+
+--
 -- Name: import_agent_posting(jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -77,6 +101,46 @@ CREATE FUNCTION public.jsonb_text_array(value jsonb) RETURNS text[]
     WHEN jsonb_typeof(value) = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(value))
     ELSE '{}'::text[]
   END
+$$;
+
+
+--
+-- Name: posting_speed(date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.posting_speed(p_week_start date) RETURNS TABLE(signal_basis text, report_kind text, hours_to_report numeric, hours_to_apply numeric, reported_in_week boolean, applied_in_week boolean)
+    LANGUAGE sql STABLE
+    AS $$
+  WITH bounds AS (
+    SELECT p_week_start::timestamp AT TIME ZONE tz.value AS since,
+           (p_week_start + 7)::timestamp AT TIME ZONE tz.value AS until
+    FROM app_settings tz WHERE tz.key = 'timezone'
+  ), reported AS (
+    SELECT DISTINCT ON (j.posting_key) j.posting_key, n.sent_at, n.kind
+    FROM notification_jobs nj
+    JOIN notifications n ON n.id = nj.notification_id
+    JOIN jobs j ON j.id = nj.job_id
+    WHERE j.posting_key IS NOT NULL
+    ORDER BY j.posting_key, n.sent_at, n.id
+  ), applied AS (
+    SELECT posting_key, min(application_status_at) AS applied_at
+    FROM jobs
+    WHERE application_status = 'beworben' AND posting_key IS NOT NULL
+    GROUP BY posting_key
+  ), postings AS (
+    SELECT COALESCE(r.posting_key, a.posting_key) AS posting_key, r.sent_at AS reported_at, r.kind, a.applied_at,
+           r.sent_at >= b.since AND r.sent_at < b.until AS reported_in_week,
+           a.applied_at >= b.since AND a.applied_at < b.until AS applied_in_week
+    FROM reported r FULL JOIN applied a ON a.posting_key = r.posting_key
+    CROSS JOIN bounds b
+  )
+  SELECT f.basis, p.kind,
+         round(extract(epoch FROM p.reported_at - f.signal_at) / 3600, 1),
+         round(extract(epoch FROM p.applied_at - f.signal_at) / 3600, 1),
+         COALESCE(p.reported_in_week, false), COALESCE(p.applied_in_week, false)
+  FROM postings p
+  LEFT JOIN LATERAL first_signal(p.posting_key, COALESCE(p.reported_at, p.applied_at)) f ON true
+  WHERE p.reported_in_week OR p.applied_in_week
 $$;
 
 
@@ -1396,4 +1460,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261219100000'),
     ('20261219150000'),
     ('20261220100000'),
-    ('20261220110000');
+    ('20261220110000'),
+    ('20261221100000');
