@@ -286,15 +286,15 @@ Reconnect Gmail on the PC if n8n reports it.
 ## 10. Weekly: reconnect Gmail
 
 The Google app stays in "Testing", so its refresh token ends 7 days after each
-connect. Reconnect once a week on a fixed day, before the 7 days are up (a
-recurring calendar reminder helps), and once more right before departure.
+connect. The morning digest reminds you the day before and on the day it
+expires, with the time. Reconnect then, and once more right before departure.
 
 **How to tell it has expired:**
 
 - Telegram error report from `99` for `12 Fetch Alert Mails` (once a day), with
-  an error such as `invalid_grant` or "Token has been expired or revoked".
+  the error "The credential "Google account" needs to be reconnected."
 - The morning digest lists "Alert-Mails" as failed with
-  "Gmail-Zugang abgelaufen: in n8n bei „Gmail Readonly“ auf „Connect my account“ klicken."
+  "Gmail-Zugang abgelaufen: in n8n bei „Google account“ auf „Connect my account“ klicken …".
 - In n8n, the executions of `12` fail; no alert postings come in any more.
 
 **The weekly step,** from the laptop (Tailscale on, ssh key present):
@@ -304,13 +304,16 @@ recurring calendar reminder helps), and once more right before departure.
    ssh radar-server
    ```
 2. In the browser open <http://localhost:5678>, sign in to n8n.
-3. Overview, Credentials, open "Gmail Readonly", click "Connect my account".
+3. Overview, Credentials, open "Google account", click "Connect my account".
 4. Choose the Google account that has the `Job-Radar` label. Google warns that
    the app is not verified: "Advanced", then continue to the app; allow read access.
 5. n8n shows "Account connected". Close the credential.
-6. Check: open workflow `12 Fetch Alert Mails` and run it once by hand
-   ("Execute workflow"); it reads mails only. It must end without an error.
-   Otherwise the next round (07 to 21 Uhr, every two hours) shows it.
+6. Report and check: open workflow `12 Fetch Alert Mails` and run it once by hand
+   ("Execute workflow", trigger "Gmail reconnected"). This stores the time of the
+   reconnect, from which the next reminder counts, and reads the mails; it must
+   end without an error. Without this step the digest cannot know about an early
+   reconnect: it says once that the time is unknown. Never run `12` by hand
+   without a reconnect, or the reminder comes too late.
 7. Close the ssh window, which closes the tunnel.
 
 The OAuth redirect goes to `localhost:5678`, which the tunnel forwards to the

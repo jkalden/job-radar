@@ -7,11 +7,33 @@
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
-        0,
+        -224,
         0
       ],
       "id": "dfcdb58a-e504-411d-a783-5abc95d5bb05",
-      "name": "When clicking ‘Execute workflow’"
+      "name": "Gmail reconnected"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Generated from db/queries/set-setting.sql by `npm run build`.\nINSERT INTO app_settings (key, value)\nVALUES ($1, $2)\nON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()\nRETURNING key, updated_at;",
+        "options": {
+          "queryReplacement": "={{ 'gmail_connected_at' }}, {{ $now.toISO() }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c2a1f0b4-6e57-4d0e-9b43-7f1d2a8c5e60",
+      "name": "Remember connect",
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
     },
     {
       "parameters": {
@@ -323,7 +345,18 @@
     }
   ],
   "connections": {
-    "When clicking ‘Execute workflow’": {
+    "Gmail reconnected": {
+      "main": [
+        [
+          {
+            "node": "Remember connect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember connect": {
       "main": [
         [
           {

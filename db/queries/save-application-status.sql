@@ -17,6 +17,13 @@ WITH allowed AS (
   SET application_status    = CASE WHEN $2::text = '-' THEN j.application_status ELSE NULLIF($2::text, 'offen') END,
       application_status_at = CASE WHEN $2::text = '-' THEN j.application_status_at
                                    WHEN $2::text = 'offen' THEN NULL ELSE now() END,
+      -- When it was applied for: set once by 'beworben', kept by every later
+      -- status. Cleared with the status, and by 'kein_interesse' within an hour,
+      -- which corrects a wrong click rather than withdraws an application.
+      applied_at            = CASE WHEN $2::text = 'beworben' THEN COALESCE(j.applied_at, now())
+                                   WHEN $2::text = 'offen' THEN NULL
+                                   WHEN $2::text = 'kein_interesse' AND j.applied_at > now() - interval '1 hour' THEN NULL
+                                   ELSE j.applied_at END,
       relevance             = CASE WHEN $4::text = '-' THEN j.relevance ELSE NULLIF($4::text, 'offen') END,
       relevance_at          = CASE WHEN $4::text = '-' THEN j.relevance_at
                                    WHEN $4::text = 'offen' THEN NULL ELSE now() END,
