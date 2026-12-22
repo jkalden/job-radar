@@ -94,7 +94,19 @@ function jobBlock(job, number) {
 }
 
 // What n8n and Google report when an OAuth token expired or was revoked.
-const AUTH_ERROR = /invalid_grant|\b401\b|unauthori[sz]ed|authorization failed|token (has been )?(expired|revoked)|check your credentials/i;
+const AUTH_ERROR = /invalid_grant|needs to be reconnected|\b401\b|unauthori[sz]ed|authorization failed|token (has been )?(expired|revoked)|check your credentials/i;
+
+// The reconnect ends with a run of 12 by hand: that stores the time (gmail_connected_at).
+const GMAIL_RECONNECT = 'in n8n bei „Google account“ auf „Connect my account“ klicken, danach „12 Fetch Alert Mails“ einmal von Hand ausführen';
+
+/** Reminder before the weekly expiry of the Gmail access; see gmail in digest-status.sql. */
+function gmailLines(gmail) {
+  if (gmail?.due === 'unknown') {
+    return [`ℹ️ Gmail-Zugang: Unbekannt, wann zuletzt verbunden wurde, deshalb keine Erinnerung vor dem Ablauf. Am besten jetzt neu verbinden: ${GMAIL_RECONNECT}.`];
+  }
+  const day = { today: 'heute', tomorrow: 'morgen' }[gmail?.due];
+  return day ? [`⏰ Gmail-Zugang läuft ${day} ab (${escapeHtml(gmail.expires)} Uhr): ${GMAIL_RECONNECT}.`] : [];
+}
 
 /** Short block: title, company, source, the given lines (already escaped) and the link. */
 function titleBlock(job, number, details = []) {
@@ -125,10 +137,11 @@ function statusLines(status) {
     lines.push(`⚠️ ${escapeHtml(truncate(s.name, 40))}: ${since}${s.error ? ` (${escapeHtml(truncate(redactUrls(s.error), 120))})` : ''}`);
     if (AUTH_ERROR.test(s.error ?? '')) {
       lines.push(s.name === 'Alert-Mails'
-        ? '   → Gmail-Zugang abgelaufen: in n8n bei „Gmail Readonly“ auf „Connect my account“ klicken.'
+        ? `   → Gmail-Zugang abgelaufen: ${GMAIL_RECONNECT}.`
         : '   → Zugang abgelaufen oder ungültig: die Credential in n8n neu verbinden.');
     }
   }
+  lines.push(...gmailLines(status?.gmail));
   const failedFeeds = Array.isArray(status?.feeds?.failed) ? status.feeds.failed : [];
   if (failedFeeds.length > 0) {
     lines.push(`⚠️ Firmenfeeds mit Fehler: ${escapeHtml(failedFeeds.map((n) => truncate(n, 40)).join(', '))}`);

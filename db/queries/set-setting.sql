@@ -1,4 +1,5 @@
--- Sets one setting. Used by "Remember report" in 99 Error Report; by hand, e.g. for
+-- Sets one setting. Used by "Remember report" in 99 Error Report and
+-- "Remember connect" in 12 Fetch Alert Mails (gmail_connected_at); by hand, e.g. for
 -- the Telegram chat id:
 --   docker compose exec postgres psql -U <admin user> -d jobradar
 --   then paste this with the values filled in.

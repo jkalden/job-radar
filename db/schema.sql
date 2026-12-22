@@ -133,9 +133,9 @@ CREATE FUNCTION public.posting_speed(p_week_start date) RETURNS TABLE(signal_bas
     WHERE j.posting_key IS NOT NULL
     ORDER BY j.posting_key, n.sent_at, n.id
   ), applied AS (
-    SELECT posting_key, min(application_status_at) AS applied_at
+    SELECT posting_key, min(applied_at) AS applied_at
     FROM jobs
-    WHERE application_status = 'beworben' AND posting_key IS NOT NULL
+    WHERE applied_at IS NOT NULL AND posting_key IS NOT NULL
     GROUP BY posting_key
   ), postings AS (
     SELECT COALESCE(r.posting_key, a.posting_key) AS posting_key, r.sent_at AS reported_at, r.kind, a.applied_at,
@@ -697,9 +697,11 @@ CREATE TABLE public.jobs (
     relevance_at timestamp with time zone,
     relevance_source text,
     agent_fit numeric(3,1),
+    applied_at timestamp with time zone,
     CONSTRAINT jobs_agent_fit_check CHECK (((agent_fit >= (0)::numeric) AND (agent_fit <= (10)::numeric))),
     CONSTRAINT jobs_application_status_at_check CHECK (((application_status IS NULL) = (application_status_at IS NULL))),
     CONSTRAINT jobs_application_status_check CHECK ((application_status = ANY (ARRAY['beworben'::text, 'gespraech'::text, 'angebot'::text, 'absage'::text, 'kein_interesse'::text]))),
+    CONSTRAINT jobs_applied_at_check CHECK (((applied_at IS NULL) OR (application_status IS NOT NULL))),
     CONSTRAINT jobs_check CHECK ((last_seen_at >= first_seen_at)),
     CONSTRAINT jobs_employment_type_check CHECK ((employment_type = ANY (ARRAY['permanent'::text, 'fixed_term'::text, 'freelance'::text, 'internship'::text, 'working_student'::text, 'other'::text, 'unknown'::text]))),
     CONSTRAINT jobs_relevance_check CHECK ((relevance = ANY (ARRAY['ja'::text, 'nein'::text]))),
@@ -1473,4 +1475,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261220100000'),
     ('20261220110000'),
     ('20261221100000'),
-    ('20261221120000');
+    ('20261221120000'),
+    ('20261222150000');

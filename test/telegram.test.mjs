@@ -108,10 +108,24 @@ test('digest: an expired Gmail token is a failed source with a reconnect hint, n
   assert.ok(!message.includes('Heute keine neuen passenden Stellen. Alle Quellen liefen.'));
   assert.ok(message.includes('Achtung: nicht alles lief'));
   assert.ok(message.includes('⚠️ Alert-Mails: letzter erfolgreicher Abruf 15.12. 07:12'));
-  assert.ok(message.includes('Gmail-Zugang abgelaufen: in n8n bei „Gmail Readonly“'));
+  assert.ok(message.includes('Gmail-Zugang abgelaufen: in n8n bei „Google account“'));
+  // The wording of n8n itself.
+  const n8n = { ...okStatus, sources: [{ name: 'Alert-Mails', ok: false, error: 'The credential "Google account" needs to be reconnected.' }] };
+  assert.ok(formatDigest({ dateLabel: 'x', jobs: [], status: n8n })[0].includes('Gmail-Zugang abgelaufen'));
   // An ordinary outage gets no reconnect hint.
   const outage = { ...okStatus, sources: [{ name: 'Alert-Mails', ok: false, last_success: '15.12. 07:12', error: 'HTTP 503' }] };
   assert.ok(!formatDigest({ dateLabel: 'x', jobs: [], status: outage })[0].includes('neu verbinden'));
+});
+
+test('digest: reminds of the Gmail expiry the day before and on the day, else not', () => {
+  const digest = (gmail) => formatDigest({ dateLabel: 'x', jobs: [], status: { ...okStatus, gmail } })[0];
+  const expires = '29.12. gegen 12:55';
+  assert.ok(digest({ due: 'tomorrow', expires }).includes('⏰ Gmail-Zugang läuft morgen ab (29.12. gegen 12:55 Uhr): in n8n bei „Google account“'));
+  const today = digest({ due: 'today', expires });
+  assert.ok(today.includes('⏰ Gmail-Zugang läuft heute ab (29.12. gegen 12:55 Uhr)'));
+  assert.ok(today.includes('Alle Quellen liefen.'), 'a reminder is no outage');
+  assert.ok(digest({ due: 'unknown', expires: null }).includes('Unbekannt, wann zuletzt verbunden wurde'));
+  for (const gmail of [{ due: null, expires }, null, undefined]) assert.ok(!digest(gmail).includes('Gmail'));
 });
 
 test('digest: exhausted budget and unscored jobs are visible', () => {
