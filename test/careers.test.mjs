@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findJobLinks, jobFromDetail, readCareerPages } from '../src/lib/careers.js';
+import { readFileSync } from 'node:fs';
+import { findJobLinks, jobFromDetail, NOT_A_POSTING, newDetailPages, readCareerPages, readDetailPages } from '../src/lib/careers.js';
 import { robotsAllows } from '../src/lib/robots.js';
 
 // Invented pages in the shapes seen on real career sites (own website, join.com, Personio HTML).
@@ -103,4 +104,49 @@ test('a career page that links to an ATS asks for a switch; an ATS-hosted page d
   const own = '<a href="https://acme.jobs.personio.com/job/1">AI Engineer</a>';
   const [onAts] = readCareerPages([{ data: own }], [{ company_id: 6, name: 'Acme', feed_url: 'https://acme.jobs.personio.com/' }]);
   assert.deepEqual([onAts.ok, onAts.switch_to], [true, undefined]);
+});
+
+test('detail pages of a run: jobs, pages that are no posting are remembered, failed requests are not', () => {
+  const requests = [
+    { company_id: 4, name: 'Musterwerk GmbH', url: 'https://a.example.com/jobs/ai-engineer' },
+    { company_id: 4, name: 'Musterwerk GmbH', url: 'https://a.example.com/jobs/fachprofile' },
+    { company_id: 4, name: 'Musterwerk GmbH', url: 'https://a.example.com/jobs/down' },
+    { company_id: 4, name: 'Musterwerk GmbH', url: 'https://a.example.com/jobs/empty' },
+  ];
+  const pages = [
+    { data: posting({ '@type': 'JobPosting', title: 'AI Engineer', description: 'x' }) },
+    { data: '<html><body><h1>Unsere Fachprofile</h1></body></html>' },
+    { error: 'HTTP 503' },
+    { data: undefined },
+  ];
+  const { jobs, rejects } = readDetailPages(pages, requests);
+  assert.deepEqual(jobs.map((j) => j.title), ['AI Engineer']);
+  assert.deepEqual(rejects, [{
+    source: 'watchlist', source_job_id: 'careers:4:https://a.example.com/jobs/fachprofile', title: '',
+    company: 'Musterwerk GmbH', url: 'https://a.example.com/jobs/fachprofile', reason: NOT_A_POSTING,
+  }]);
+});
+
+test('the weekly report leaves out the pages that are no posting', () => {
+  const sql = readFileSync(new URL('../db/queries/weekly-report.sql', import.meta.url), 'utf8');
+  assert.equal(sql.split(`r.reason <> '${NOT_A_POSTING}'`).length - 1, 3); // count, reasons, sample
+});
+
+test('new detail pages: unknown links only, capped, taken in turns from each company', () => {
+  const links = (n, tag) => Array.from({ length: n }, (_, i) => `https://${tag}.example.com/jobs/${i}`);
+  const pages = [
+    { ok: true, company_id: 1, prefix: 'careers:1:', links: links(10, 'a') },
+    { ok: true, company_id: 2, prefix: 'careers:2:', links: links(2, 'b') },
+    { ok: false, company_id: 3, prefix: 'careers:3:', links: [] },
+    { ok: true, company_id: 4, prefix: 'careers:4:', links: links(3, 'c') },
+  ];
+  const companies = new Map([[1, { name: 'A', initial: false }], [2, { name: 'B', initial: false }], [4, { name: 'C', initial: true }]]);
+  const known = new Set(['careers:1:https://a.example.com/jobs/0']);
+  const urls = (list) => list.map((p) => p.url.replace('https://', '').replace('.example.com/jobs/', ':'));
+  // Everything fits: the known link is left out, the failed list page gives nothing.
+  assert.equal(newDetailPages(pages, known, companies, 100).length, 9 + 2 + 3);
+  // Capped: one link per company in turn, so the company with the flood does not take all slots.
+  assert.deepEqual(urls(newDetailPages(pages, known, companies, 5)), ['a:1', 'b:0', 'c:0', 'a:2', 'b:1']);
+  assert.deepEqual(newDetailPages(pages, known, companies, 1)[0], { company_id: 1, name: 'A', initial: false, url: 'https://a.example.com/jobs/1' });
+  assert.deepEqual(newDetailPages([], new Set(), new Map()), []);
 });
