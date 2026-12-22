@@ -113,6 +113,8 @@ n8n is then available at <http://localhost:5678>. All ports bind to `127.0.0.1` 
 | `scripts/` | Build, workflow import/export, the morning wake-up, publish-safety scan, label sampling, eval, comparison with an agent search |
 | `eval/` | Invented test postings with expected outcomes for `npm run eval` |
 | `test/` | `node:test` unit tests; `test/fixtures/` holds invented data only |
+| `deploy/` | The move to a Linux server: step-by-step guide (`server-move.md`) and systemd timers for the agent pickup and the nightly backup |
+| `docker-compose.server.yml` | Server settings on top of `docker-compose.yml`: memory limits, execution data pruning, no Postgres port, log rotation |
 
 Code nodes cannot import files, so `npm run build` bundles each entry with its
 imports into one script, written in plain ASCII so copy and paste cannot mangle
@@ -131,7 +133,9 @@ npm run reclassify            # apply changed Treffer/Prüffall/Ausschluss rules
 npm run eval                  # invented postings through market scope, rules and result classes, table of deviations
 npm run compare:agent -- private/agent-search/<list>   # does the radar know every job an agent search found?
 npm run agent:import -- private/agent-search/<list>.csv   # the same report, then the list's postings go into the radar (see "Agent search")
-npm run agent:import          # every new or changed list in data/private/agent-search/ (hourly by the Windows task)
+npm run agent:import          # every new or changed list in data/private/agent-search/ (hourly by the Windows task, on the server by a systemd timer)
+npm run backup                # both databases into backups/<UTC time>/ with a fingerprint (-- --keep 14 deletes older sets)
+npm run restore               # newest set (or -- backups/<set>) into an empty Postgres, checked against the fingerprint
 npm run measure               # weekly: reporting speed of last week (same numbers as the weekly report), goldset recall, recall against data/private/agent_ref.csv (only postings also in agent_offen.csv), precision with the share of marks by agent list, by hand and open; history in measurement_history (needs the radar). Recall counts only postings from the radar's own sources, never those it has from agent:import
 npm run relevance -- prefill  # mark Treffer/Prüffälle from the agent list (posting number, else company + title similarity >= 0.85); export the rest to data/private/zu_bewerten_<date>.csv
 npm run relevance -- import <file.csv>   # take the "relevant" column back as marks by hand; those are never overwritten by the agent list
@@ -142,6 +146,42 @@ referenced by name and resolved on import, so the files work on another n8n
 instance once credentials with the same names exist. The raw n8n export also
 contains the owner's name and e-mail, version ids and timestamps; the export
 script drops them before anything reaches the repository.
+
+## Backup, restore and the server
+
+`npm run backup` dumps both databases (radar and n8n, `pg_dump -Fc`) into one
+folder `backups/<UTC time>/` together with `fingerprint.json`: the exact row
+count of every table, extensions, own functions, table grants per role and the
+roles. The folder gets its name only after the last dump, so a broken backup
+never looks complete. `--keep N` then deletes all but the newest N sets and
+leaves every other file in `backups/` alone.
+
+`npm run restore` restores the newest set, or the one named, into an empty
+Postgres and compares the result with the fingerprint; a difference ends with
+exit code 1. It refuses a database that already has tables, before changing
+anything, so it cannot overwrite a running radar. An empty instance is a new
+Postgres volume started with the same `.env`: `db/init` creates the roles and
+both databases, the dump brings extensions (pgvector), owners, grants and the
+migration state. Start only Postgres before the restore, not n8n. The same
+`N8N_ENCRYPTION_KEY` is needed for n8n to read its credentials.
+
+```sh
+docker compose up -d postgres
+npm run restore -- backups/<set>
+docker compose up -d
+```
+
+Both commands take `--container <name>` to work on a named Postgres container
+instead of the Compose service (used for a trial restore next to the running radar).
+
+The radar is meant to move to a small Linux server; `deploy/server-move.md`
+walks through it: hardening, Docker, Tailscale, the trial run, the switch-over,
+the way back, and the rule that two radars never run at the same time. On the
+server `.env` sets `COMPOSE_FILE=docker-compose.yml:docker-compose.server.yml`.
+There, the agent search runs on a laptop; `scripts/agent-push.ps1` copies its new
+lists to the server's pickup folder with `scp` and needs nothing else from this
+repository (`.\agent-push.ps1 -Folder <lists>`, server name in `RADAR_SSH_HOST`,
+`-SelfTest` checks it).
 
 ## Agent search
 

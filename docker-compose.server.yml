@@ -1,0 +1,56 @@
+# Server settings on top of docker-compose.yml (plan addendum 9: the radar
+# moves to a small Linux server with 8 GB RAM). On the server, .env sets
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.server.yml
+# so every `docker compose` command (and every npm script that calls it)
+# uses both files. Check without starting anything:
+#   docker compose -f docker-compose.yml -f docker-compose.server.yml config
+#
+# Memory, measured on the PC on 2026-12-21 during a round: n8n 2.1 GB,
+# embedder 1.0-1.3 GB, Postgres 0.25 GB, runner 0.1 GB. The limits below are
+# ceilings, not reservations; a service that passes its limit is restarted by
+# Docker instead of the kernel killing Postgres. The server also gets 2 GB swap.
+#
+# Restart policy: docker-compose.yml already sets `unless-stopped` everywhere,
+# kept on purpose: after a reboot the radar comes back, but a stack stopped by
+# hand (`docker compose stop`, e.g. while the PC runs the radar) stays stopped.
+
+x-logging: &logging
+  # Docker's json logs grow without limit by default.
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  postgres:
+    logging: *logging
+    # Nothing on the server connects through a host port: the scripts use
+    # `docker compose exec`. Without a published port Postgres is reachable
+    # only inside the Compose network.
+    ports: !reset []
+
+  n8n:
+    logging: *logging
+    mem_limit: 4g
+    environment:
+      # Node heap below the container limit, so a runaway run ends in a heap
+      # error that n8n reports, not in the container being killed mid-write.
+      NODE_OPTIONS: --max-old-space-size=3072
+      # Execution data was 1.7 GB on the PC with the default 14 days, mostly
+      # the career-page run. Keep 7 days; the count cap only stops a runaway
+      # loop (the PC kept about 650 executions in 14 days).
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+      EXECUTIONS_DATA_PRUNE_MAX_COUNT: "3000"
+    # The port stays published on 127.0.0.1 only (docker-compose.yml). Reach
+    # n8n and the job list through an SSH tunnel over Tailscale:
+    #   ssh -L 5678:localhost:5678 <server>
+    # The job list accepts only a localhost origin, so the tunnel is the way in.
+
+  n8n-runner:
+    logging: *logging
+    mem_limit: 1g
+
+  embedder:
+    logging: *logging
+    mem_limit: 2g

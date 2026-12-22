@@ -1,0 +1,10 @@
+# Hourly at minute 50 from 06:50 to 20:50 German time, like on the PC.
+[Unit]
+Description=Job-Radar: pick up agent-search lists hourly
+
+[Timer]
+OnCalendar=*-*-* 06..20:50:00 Europe/Berlin
+Persistent=false
+
+[Install]
+WantedBy=timers.target

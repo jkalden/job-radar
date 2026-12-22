@@ -27,6 +27,8 @@
     "watchlist:seed": "node scripts/watchlist-seed.mjs",
     "recall": "node scripts/recall.mjs",
     "measure": "node scripts/measure.mjs",
-    "relevance": "node scripts/relevance.mjs"
+    "relevance": "node scripts/relevance.mjs",
+    "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/restore.mjs"
   }
 }
