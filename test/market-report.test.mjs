@@ -90,3 +90,8 @@ test('weekly report: the last measurement with gate, agent list, precision share
   const none = formatWeeklyReport({ ...base, measurement: { precision: { top: { precision: null }, review: null } } });
   assert.ok(none.includes('• Top 20: noch nichts markiert'));
 });
+
+test('weekly report: number and cost of the cover letter drafts, nothing without one', () => {
+  assert.match(formatWeeklyReport({ ...data, drafts: { written: 12, calls: 13, usd: 0.5434 } }), /<b>Bewerbungsentwürfe:<\/b> 12, Kosten 0,54 \$/);
+  assert.doesNotMatch(formatWeeklyReport({ ...data, drafts: { written: 0, calls: 0, usd: 0 } }), /Bewerbungsentwürfe/);
+});

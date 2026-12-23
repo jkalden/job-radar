@@ -1,0 +1,5 @@
+in Ihrer Anzeige suchen Sie jemanden, der Abläufe in der Buchhaltung nicht nur kennt, sondern umbaut. Genau das mache ich seit zwei Jahren.
+
+Bei der Beispiel Hausverwaltung habe ich den Rechnungseingang automatisiert: n8n liest die PDF-Rechnungen aus und legt sie zur Freigabe vor. Was früher einen Vormittag brauchte, ist heute vor dem ersten Kaffee erledigt.
+
+Informatik habe ich nicht studiert. Ich komme aus dem Büro und weiß deshalb, woran Automatisierungen dort scheitern. Gern zeige ich Ihnen in einem Gespräch, wie ich vorgehe.

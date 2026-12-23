@@ -95,7 +95,8 @@ function salaryLine(job) {
   return `${range} ${job.salary_currency ?? ''} per ${job.salary_period ?? 'unknown period'}`.replace(/\s+/g, ' ');
 }
 
-export function buildUserMessage(job, { maxDescriptionChars = 12000 } = {}) {
+/** The posting as one delimited data block, for every prompt that shows a model posting text. `extra`: more [label, value] lines. */
+export function postingBlock(job, { maxDescriptionChars = 12000, extra = [] } = {}) {
   const description = String(job.description ?? '');
   const shortened =
     description.length > maxDescriptionChars ? `${description.slice(0, maxDescriptionChars)}\n[shortened]` : description;
@@ -106,15 +107,18 @@ export function buildUserMessage(job, { maxDescriptionChars = 12000 } = {}) {
     ['Remote (as the source labels it)', job.remote_model ?? 'unknown'],
     ['Employment type (as the source labels it)', job.employment_type ?? 'unknown'],
     ['Salary (as the source states it)', salaryLine(job)],
+    ...extra,
   ];
   const header = fields.map(([label, value]) => `${label}: ${neutralize(value)}`).join('\n');
-  return `Evaluate this job posting for the candidate.
-
-<${DATA_TAG}>
+  return `<${DATA_TAG}>
 ${header}
 Description:
 ${neutralize(shortened) || '(no description)'}
 </${DATA_TAG}>`;
+}
+
+export function buildUserMessage(job, options) {
+  return `Evaluate this job posting for the candidate.\n\n${postingBlock(job, options)}`;
 }
 
 /** The JSON body for POST https://api.anthropic.com/v1/messages. No tools: the model can only fill the schema. */
@@ -165,8 +169,11 @@ function errorText(error) {
  *   refused    the model declined (stop_reason "refusal")
  *   truncated  stopped at max_tokens, answer incomplete
  *   api_error  no answer at all (network, rate limit, overload, bad request)
+ *
+ * `validate` checks the parsed answer and returns { evaluation, problems };
+ * the application drafts pass their own (src/lib/draft.js).
  */
-export function readResponse(response, { model, prices }) {
+export function readResponse(response, { model, prices, validate = validateEvaluation }) {
   const attempt = { model, status: 'invalid', stop_reason: null, problems: [], evaluation: null, usage: null, cost_usd: null, raw_text: null };
 
   if (!response || typeof response !== 'object' || response.error || response.type === 'error') {
@@ -191,6 +198,7 @@ export function readResponse(response, { model, prices }) {
 
   if (attempt.stop_reason === 'refusal') return { ...attempt, status: 'refused', problems: ['refusal'] };
   if (attempt.stop_reason === 'max_tokens') return { ...attempt, status: 'truncated', problems: ['max_tokens'] };
+  if (attempt.stop_reason === 'schema_enforcement_failed') return { ...attempt, problems: ['schema_enforcement_failed'] };
 
   let parsed;
   try {
@@ -198,7 +206,7 @@ export function readResponse(response, { model, prices }) {
   } catch {
     return { ...attempt, problems: ['not_json'] };
   }
-  const { evaluation, problems } = validateEvaluation(parsed);
+  const { evaluation, problems } = validate(parsed);
   if (!evaluation) return { ...attempt, problems };
   return { ...attempt, status: 'ok', evaluation };
 }

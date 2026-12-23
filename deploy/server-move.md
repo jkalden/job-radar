@@ -160,6 +160,7 @@ From the PC, in the project folder:
 scp .env radar-server:/opt/job-radar/.env
 scp PLAN.md radar-server:/opt/job-radar/PLAN.md
 scp config/criteria.json config/profile.json radar-server:/opt/job-radar/config/
+scp -r config/application radar-server:/opt/job-radar/config/   # CV, letters, letterhead; without it no drafts
 scp -r models radar-server:/opt/job-radar/
 scp -r data/private radar-server:/opt/job-radar/data/
 scp -r private radar-server:/opt/job-radar/

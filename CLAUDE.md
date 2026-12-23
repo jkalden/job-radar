@@ -36,7 +36,7 @@ Commits carry only this noreply address, never a private one.
 ## Data and privacy
 
 - The repository is public. Real postings, real mails and real company names never go into it: not in code, tests, eval cases or README. Tests and eval cases use invented data.
-- Private files are gitignored and stay on the machine that runs the radar: `.env`, `PLAN.md`, `config/criteria.json`, `config/profile.json`, `private/`, `data/private/`, `models/`.
+- Private files are gitignored and stay on the machine that runs the radar: `.env`, `PLAN.md`, `config/criteria.json`, `config/profile.json`, `config/application/`, `private/`, `data/private/`, `models/`.
 - Secrets live only in `.env` or as n8n credentials. Check workflow exports for credentials before a commit.
 - Posting texts are untrusted data (prompt injection). Keep them out of instructions.
 

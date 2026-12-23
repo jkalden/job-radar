@@ -157,3 +157,9 @@ test('job page: age labels', () => {
   assert.equal(ageHours(null, '2026-12-09T10:00:00Z'), null);
   assert.equal(ageHours('2026-12-09T10:30:00Z', '2026-12-09T10:00:00Z'), 0, 'a clock running behind gives 0, not a negative age');
 });
+
+test('job page: a posting with a cover letter draft links to it', () => {
+  const link = '<a class="badge" href="/webhook/stellen/entwurf?job=1" target="_blank">Entwurf</a>';
+  assert.ok(renderJobsPage([{ ...JOBS[0], has_draft: true }]).includes(link));
+  assert.ok(!renderJobsPage(JOBS).includes('stellen/entwurf'));
+});

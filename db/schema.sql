@@ -30,6 +30,58 @@ COMMENT ON EXTENSION vector IS 'vector data type and ivfflat and hnsw access met
 
 
 --
+-- Name: claim_drafts(integer, integer, numeric); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.claim_drafts(p_min_fit integer, p_per_day integer, p_budget_usd numeric) RETURNS SETOF bigint
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_used integer;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('claim_drafts'));
+  IF (SELECT usd FROM model_spend_this_month) >= p_budget_usd THEN RETURN; END IF;
+
+  -- A draft that can still be tried again has not used its place of the day.
+  SELECT count(*) INTO v_used
+  FROM application_drafts d, app_settings tz
+  WHERE tz.key = 'timezone'
+    AND (d.claimed_at AT TIME ZONE tz.value)::date = (now() AT TIME ZONE tz.value)::date
+    AND NOT (d.attempts < 3 AND (d.status = 'failed' OR (d.status = 'writing' AND d.claimed_at < now() - interval '1 hour')));
+
+  RETURN QUERY
+  WITH wanted AS (
+    SELECT DISTINCT ON (j.posting_key) j.posting_key, j.id, e.scored_at
+    FROM jobs j
+    JOIN evaluations e ON e.job_id = j.id
+    LEFT JOIN application_drafts d ON d.posting_key = j.posting_key
+    WHERE j.posting_key IS NOT NULL
+      AND e.outcome = 'model_scored' AND e.result = 'treffer' AND e.fit >= p_min_fit
+      AND cardinality(e.exclusions) = 0
+      AND e.scored_at > now() - interval '48 hours'
+      AND length(btrim(j.description)) >= 300
+      AND j.gone_at IS NULL AND e.closed_at IS NULL
+      AND (e.application_deadline IS NULL OR e.application_deadline >= (now() AT TIME ZONE 'Europe/Berlin')::date)
+      -- Status and suspicion count for the posting, whichever variant has them.
+      AND NOT EXISTS (SELECT 1 FROM jobs v LEFT JOIN evaluations ve ON ve.job_id = v.id
+                      WHERE v.posting_key = j.posting_key
+                        AND (v.application_status IS NOT NULL OR ve.injection_suspected))
+      AND (d.posting_key IS NULL
+           OR (d.attempts < 3 AND (d.status = 'failed' OR (d.status = 'writing' AND d.claimed_at < now() - interval '1 hour'))))
+    ORDER BY j.posting_key, e.fit DESC, j.id
+  )
+  INSERT INTO application_drafts AS d (posting_key, job_id)
+  SELECT w.posting_key, w.id FROM wanted w
+  ORDER BY w.scored_at DESC, w.id
+  LIMIT greatest(p_per_day - v_used, 0)
+  ON CONFLICT (posting_key) DO UPDATE
+    SET status = 'writing', attempts = d.attempts + 1, claimed_at = now(), job_id = EXCLUDED.job_id
+  RETURNING d.job_id;
+END
+$$;
+
+
+--
 -- Name: first_signal(text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -452,7 +504,7 @@ CREATE TABLE public.api_costs (
     found integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     job_id bigint,
-    CONSTRAINT api_costs_purpose_check CHECK ((purpose = ANY (ARRAY['discovery'::text, 'posting_lookup'::text, 'agent_page'::text])))
+    CONSTRAINT api_costs_purpose_check CHECK ((purpose = ANY (ARRAY['discovery'::text, 'posting_lookup'::text, 'agent_page'::text, 'application_draft'::text])))
 );
 
 
@@ -478,6 +530,22 @@ CREATE TABLE public.app_settings (
     key text NOT NULL,
     value text NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: application_drafts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.application_drafts (
+    posting_key text NOT NULL,
+    job_id bigint NOT NULL,
+    status text DEFAULT 'writing'::text NOT NULL,
+    attempts integer DEFAULT 1 NOT NULL,
+    claimed_at timestamp with time zone DEFAULT now() NOT NULL,
+    draft jsonb,
+    CONSTRAINT application_drafts_check CHECK (((status = 'ready'::text) = (draft IS NOT NULL))),
+    CONSTRAINT application_drafts_status_check CHECK ((status = ANY (ARRAY['writing'::text, 'ready'::text, 'failed'::text, 'declined'::text])))
 );
 
 
@@ -1102,6 +1170,14 @@ ALTER TABLE ONLY public.app_settings
 
 
 --
+-- Name: application_drafts application_drafts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.application_drafts
+    ADD CONSTRAINT application_drafts_pkey PRIMARY KEY (posting_key);
+
+
+--
 -- Name: companies companies_ats_ats_slug_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1354,6 +1430,14 @@ ALTER TABLE ONLY public.api_costs
 
 
 --
+-- Name: application_drafts application_drafts_job_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.application_drafts
+    ADD CONSTRAINT application_drafts_job_id_fkey FOREIGN KEY (job_id) REFERENCES public.jobs(id) ON DELETE CASCADE;
+
+
+--
 -- Name: evaluation_attempts evaluation_attempts_job_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1476,4 +1560,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261220110000'),
     ('20261221100000'),
     ('20261221120000'),
-    ('20261222150000');
+    ('20261222150000'),
+    ('20261223100000');

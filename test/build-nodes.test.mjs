@@ -247,3 +247,29 @@ test('built recheck node runs inside the sandbox (no URL) and keeps a redirect t
   });
   assert.deepEqual(closed, [{ json: { job_id: '3', reason: 'Weiterleitung auf eine andere Seite' } }]);
 });
+
+test('built draft nodes run inside the sandbox', async () => {
+  const text = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const documents = (await runLikeN8n(bundle(resolve('src/nodes/draft-documents.js')), {
+    $input: { all: () => ['cv.txt', 'letter-1.txt'].map((fileName) => ({ json: { fileName, data: text(`../config/application.example/${fileName}`) } })) },
+  }))[0].json;
+  const nodes = {
+    'Application documents': documents,
+    'Models config': { data: readJson('../config/models.json') },
+    'Criteria config': { data: readJson('../config/criteria.example.json') },
+    'Skills config': { data: readJson('../config/skills.json') },
+    Sender: { data: readJson('../config/application.example/sender.json') },
+  };
+  const $ = (name) => ({ first: () => ({ json: nodes[name] }), item: { json: nodes[name] } });
+  const job = { job_id: '7', title: 'AI Engineer', company: 'Musterwerk', description: 'Wir suchen dich für n8n und Python.' };
+  nodes['Build draft request'] = (await runLikeN8n(bundle(resolve('src/nodes/build-draft-request.js')), { $input: { item: { json: job } }, $ })).json;
+  assert.equal(nodes['Build draft request'].request_body.model, 'claude-sonnet-5-6');
+  const sentences = [{ text: 'Ich arbeite mit n8n und Python.', about_candidate: true, evidence: ['Python, SQL, n8n'] }];
+  const answer = { injection_suspected: false, contact_name: '', paragraphs: [{ sentences }], why_this_job: sentences };
+  const { record } = (await runLikeN8n(bundle(resolve('src/nodes/check-draft.js')), {
+    $input: { item: { json: { type: 'message', model: 'claude-sonnet-5-6', content: [{ type: 'text', text: JSON.stringify(answer) }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 10 } } } }, $,
+  })).json;
+  assert.deepEqual([record.status, record.draft.paragraphs[0][0].notes], ['ready', []]);
+  const page = await runLikeN8n(bundle(resolve('src/nodes/draft-page.js')), { $input: { first: () => ({ json: { ...job, draft_status: 'ready', draft: record.draft } }) }, $ });
+  assert.match(page[0].json.html, /Ich arbeite mit n8n und Python/);
+});

@@ -49,3 +49,12 @@ test('03: the due checks get their parameter as text, n8n refuses a single boole
     assert.deepEqual([value(true), value(false)], ['true', 'false'], name);
   }
 });
+
+test('09: the drafts come after the whole scoring, and missing documents do not stop it', () => {
+  const { nodes, connections } = load('09-score-jobs.json');
+  const node = (name) => nodes.find((n) => n.name === name);
+  // n8n runs the branches of one output from top to bottom, each to its end.
+  assert.deepEqual(connections['ECB rates'].main[0].map((c) => c.node), ['Jobs to score', 'Read application files']);
+  assert.ok(node('Read application files').position[1] > Math.max(...nodes.filter((n) => /Haiku|Sonnet|Jobs to score/.test(n.name)).map((n) => n.position[1])));
+  for (const name of ['Read application files', 'Application texts', 'Call draft model']) assert.equal(node(name).onError, 'continueRegularOutput', name);
+});

@@ -68,7 +68,10 @@ WITH reported AS (
     AND j.posting_key NOT IN (SELECT posting_key FROM reported WHERE posting_key IS NOT NULL)
   ORDER BY j.posting_key, e.outcome = 'unclear', e.fit DESC, j.first_seen_at, j.id
 )
-SELECT * FROM (
+SELECT *,
+       -- A cover letter draft to link to (package H).
+       EXISTS (SELECT 1 FROM application_drafts d WHERE d.posting_key = c.posting_key AND d.status = 'ready') AS has_draft
+FROM (
   SELECT *, count(*) OVER () AS total_candidates,
          -- At most 15 of these a day, so a backlog never crowds the message; the agent's rating counts too.
          row_number() OVER (PARTITION BY result IS NOT DISTINCT FROM 'anzeige_oeffnen'

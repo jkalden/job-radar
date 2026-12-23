@@ -1,0 +1,8 @@
+{
+  "name": "Erika Beispiel",
+  "street": "Musterweg 1",
+  "city": "12345 Musterstadt",
+  "phone": "0123 456789",
+  "email": "erika@example.com",
+  "links": ["github.example.com/erika"]
+}
