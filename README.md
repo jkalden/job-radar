@@ -1,5 +1,7 @@
 # job-radar
 
+[![CI](https://github.com/jkalden/job-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/jkalden/job-radar/actions/workflows/ci.yml)
+
 A personal job radar for AI automation roles. It collects new postings every two hours,
 removes duplicates across sources, filters them with fixed rules, scores every
 remaining candidate with a small model → larger model chain against my profile,
