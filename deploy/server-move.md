@@ -1,7 +1,7 @@
 # Moving the radar to a Linux server
 
-Step by step, from renting the server to switching over and back (plan
-addendum 9 in `PLAN.md`). Placeholders: `radar-server` is the server's ssh name
+Step by step, from renting the server to switching over and back (addendum 9
+of the private `PLAN.md`). Placeholders: `radar-server` is the server's ssh name
 (a `Host` alias on your laptop and PC), `radar` the service user on the server,
 `/opt/job-radar` the checkout there, `<set>` a backup set such as
 `2027-01-15T0700Z`. Never write the real address, user name or any secret into
@@ -158,6 +158,7 @@ From the PC, in the project folder:
 
 ```powershell
 scp .env radar-server:/opt/job-radar/.env
+scp PLAN.md radar-server:/opt/job-radar/PLAN.md
 scp config/criteria.json config/profile.json radar-server:/opt/job-radar/config/
 scp -r models radar-server:/opt/job-radar/
 scp -r data/private radar-server:/opt/job-radar/data/

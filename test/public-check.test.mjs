@@ -60,6 +60,7 @@ test('forbidden paths', () => {
   assert.deepEqual(rules(checkPath('private/samples/linkedin-1.eml')), ['private-folder']);
   assert.deepEqual(rules(checkPath('.private-denylist')), ['private-denylist']);
   assert.deepEqual(checkPath('.private-denylist.example'), []);
+  assert.deepEqual(rules(checkPath('PLAN.md')), ['private-plan']);
   assert.deepEqual(rules(checkPath('config/criteria.json')), ['personal-criteria']);
   assert.deepEqual(checkPath('config/criteria.example.json'), []);
   assert.deepEqual(rules(checkPath('backups/jobradar.dump')).sort(), ['backup-folder', 'database-dump']);

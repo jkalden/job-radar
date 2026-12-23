@@ -8,7 +8,7 @@ per week, how long they stay online, which skills are in demand).
 
 Built with [n8n](https://n8n.io) and Postgres, running locally in Docker Compose.
 
-> **Status:** in daily use since 2026-12-07 with Arbeitnow, Jobicy, company feeds, the job alert mails of LinkedIn, StepStone and the Bundesagentur, and the daily list of an agent search. See [PLAN.md](PLAN.md) (German).
+> **Status:** in daily use since 2026-12-07 with Arbeitnow, Jobicy, company feeds, the job alert mails of LinkedIn, StepStone and the Bundesagentur, and the daily list of an agent search.
 
 ## How it fits together
 
@@ -327,7 +327,7 @@ less are chance.
 
 | What | Result | When |
 |---|---|---|
-| Recall: reference postings the radar knows and would show | 17 of 32 (target 20 of 33; lowered from 24 on 2026-12-17, see PLAN.md addendum 6) | 2026-12-09 |
+| Recall: reference postings the radar knows and would show | 17 of 32 (target 20 of 33; lowered from 24 on 2026-12-17) | 2026-12-09 |
 | … of those from career pages / ATS and the Bundesagentur / alert mails | 6 of 9 / 10 of 14 / 1 of 10 | 2026-12-09 |
 | Closed postings recommended as open | 0 | 2026-12-09 |
 | Model fit vs. my own rating, 33 postings rated by both | mean deviation 1.1 points, bias +0.2 | 2026-12-07 |

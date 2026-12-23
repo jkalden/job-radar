@@ -11,6 +11,7 @@
 private/
 models/
 .private-denylist
+PLAN.md
 config/criteria.json
 config/profile.json
 backups/

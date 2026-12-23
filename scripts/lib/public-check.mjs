@@ -61,6 +61,7 @@ const FORBIDDEN_PATHS = [
   { rule: 'env-file', re: /(^|\/)\.env(\.(?!example$)[^/]*)?$/ },
   { rule: 'private-folder', re: /^private\// },
   { rule: 'private-denylist', re: /(^|\/)\.private-denylist$/ },
+  { rule: 'private-plan', re: /^PLAN\.md$/ },
   { rule: 'personal-criteria', re: /^config\/criteria\.json$/ },
   { rule: 'key-or-certificate', re: /\.(pem|key|p12|pfx)$/i },
   { rule: 'database-dump', re: /(\.(dump|bak)|\.sql\.gz)$/i },
