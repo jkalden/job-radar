@@ -79,7 +79,7 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Generated from db/queries/postings-to-recheck.sql by `npm run build`.\nSELECT DISTINCT ON (j.id)\n       j.id AS job_id,\n       js.url\nFROM jobs j\nJOIN evaluations e ON e.job_id = j.id\nJOIN job_sources js ON js.job_id = j.id AND js.source_id IN ('watchlist', 'careers', 'lookup')\nWHERE e.outcome = 'model_scored'\n  AND e.result IN ('treffer', 'prueffall')\n  AND e.closed_at IS NULL\n  AND j.gone_at IS NULL\n  AND js.gone_at IS NULL\n  AND j.first_seen_at > now() - interval '30 days'\n  AND js.url ~ '^https?://'\nORDER BY j.id, js.last_seen_at DESC;",
+        "query": "-- Generated from db/queries/postings-to-recheck.sql by `npm run build`.\nSELECT DISTINCT ON (j.id)\n       j.id AS job_id,\n       js.url\nFROM jobs j\nJOIN evaluations e ON e.job_id = j.id\nJOIN job_sources js ON js.job_id = j.id AND js.source_id IN ('watchlist', 'careers', 'lookup')\nWHERE e.outcome = 'model_scored'\n  AND e.result IN ('treffer', 'prueffall')\n  AND e.closed_at IS NULL\n  AND j.gone_at IS NULL\n  AND js.gone_at IS NULL\n  AND j.first_seen_at > now() - interval '30 days'\n  AND js.url ~ '^https?://'\n  AND js.url !~* '^https?://jobs\\.(eu\\.)?lever\\.co/'\nORDER BY j.id, js.last_seen_at DESC;",
         "options": {}
       }
     },

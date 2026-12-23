@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { foundByRadar, parseAgentList } from '../scripts/lib/agent-compare.mjs';
-import { agentFit, employerPage, importRow, importSql, planImport, publishedDay, readEmployerPage } from '../scripts/lib/agent-import.mjs';
+import { agentFit, employerPage, employersToWatch, importRow, importSql, planImport, publishedDay, readEmployerPage } from '../scripts/lib/agent-import.mjs';
 
 // Invented companies and postings only.
 const TEXT = 'Wir bauen KI-Agenten und Workflows mit n8n und Python. '.repeat(10);
@@ -54,6 +54,27 @@ test('only the employer\'s own site or a known ATS may be read', () => {
     ['https://127.0.0.1/1', 'Musterwerk GmbH'],
     ['mailto:jobs@example.com', 'Musterwerk GmbH'],
   ]) assert.equal(employerPage(url, company), null, url);
+});
+
+test('employers with a readable job list go to the watchlist, job boards never', () => {
+  const entry = (company, url) => ({ title: 'AI Engineer', company, url });
+  const rows = employersToWatch([
+    entry('Musterwerk GmbH', 'https://musterwerk.jobs.personio.de/job/1'),
+    entry('Musterwerk GmbH', 'https://musterwerk.jobs.personio.de/job/2'),
+    entry('Beispiel Labs', 'https://jobs.lever.co/beispiel/1'),
+    entry('Muster Werkstatt GmbH', 'https://www.muster-werkstatt.de/karriere/ai-engineer'),
+    entry('Fiktiv AG', 'https://www.linkedin.com/jobs/view/1'),
+    entry('Fiktiv AG', 'https://www.stepstone.de/x.html'),
+    entry('Fiktiv AG', 'https://www.arbeitsagentur.de/jobsuche/jobdetail/1'),
+    entry('Fiktiv AG', 'https://unbekanntes-portal.de/jobs/1'),
+    entry('Fiktiv AG', 'https://join.com/companies/fiktiv/1-ai'),
+    entry('Fiktiv AG', 'https://jobs.smartrecruiters.com/Fiktiv/1'),
+  ]);
+  assert.deepEqual(rows.map((r) => [r.name, r.ats, r.feed_url, r.origin]), [
+    ['Musterwerk GmbH', 'personio', 'https://musterwerk.jobs.personio.de/xml?language=de', 'agent'],
+    ['Beispiel Labs', 'lever', 'https://api.lever.co/v0/postings/beispiel?mode=json', 'agent'],
+    ['Muster Werkstatt GmbH', 'careers', 'https://www.muster-werkstatt.de/karriere/', 'agent'],
+  ]);
 });
 
 test('a page is read once, after its robots.txt', async () => {

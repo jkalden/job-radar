@@ -107,10 +107,22 @@ test('watchlist entry: the feed a job link points to', async () => {
   assert.equal(watchlistEntry('https://job-boards.eu.greenhouse.io/acme/jobs/5').slug, 'acme');
   assert.equal(watchlistEntry('https://jobs.ashbyhq.com/acme/e6a6').ats, 'ashby');
   assert.equal(watchlistEntry('https://acme.recruitee.com/o/ai-engineer').feed_url, 'https://acme.recruitee.com/api/offers/');
+  for (const [link, ats, slug, feed] of [
+    ['https://acme.softgarden.io/job/1/AI-Engineer?l=de', 'softgarden', 'acme', 'https://acme.career.softgarden.de/jobs.feed.json'],
+    ['https://acme.career.softgarden.de/jobs/1/AI/', 'softgarden', 'acme', 'https://acme.career.softgarden.de/jobs.feed.json'],
+    ['https://acme.teamtailor.com/jobs/1-ai', 'teamtailor', 'acme', 'https://acme.teamtailor.com/jobs.rss?per_page=200'],
+    ['https://acme.na.teamtailor.com/jobs/1-ai', 'teamtailor', 'acme.na', 'https://acme.na.teamtailor.com/jobs.rss?per_page=200'],
+    ['https://acme.dvinci-hr.com/de/jobs/1/ai', 'dvinci', 'acme.dvinci-hr.com', 'https://acme.dvinci-hr.com/jobPublication/list.json?maxCacheAge=3600'],
+    ['https://acme.dvinci.de/', 'dvinci', 'acme.dvinci.de', 'https://acme.dvinci.de/jobPublication/list.json?maxCacheAge=3600'],
+    ['https://apply.workable.com/acme/jobs/view/AB12', 'workable', 'acme', 'https://www.workable.com/api/accounts/acme?details=true'],
+    ['https://jobs.lever.co/acme/1-2', 'lever', 'acme', 'https://api.lever.co/v0/postings/acme?mode=json'],
+    ['https://jobs.eu.lever.co/acme/1-2', 'lever', 'eu/acme', 'https://api.eu.lever.co/v0/postings/acme?mode=json'],
+  ]) assert.deepEqual(watchlistEntry(link), { ats, slug, feed_url: feed }, link);
   assert.deepEqual(watchlistEntry('https://join.com/companies/acme/170-ai-engineer'), { ats: 'careers', slug: null, feed_url: 'https://join.com/companies/acme' });
   assert.equal(watchlistEntry('https://acme.breezy.hr/p/7e82-ai').feed_url, 'https://acme.breezy.hr/');
   assert.equal(watchlistEntry('https://acme.example.com/de/jobs/ai-engineer/').feed_url, 'https://acme.example.com/de/jobs/');
-  for (const board of ['https://www.linkedin.com/jobs/view/1/', 'https://www.stepstone.de/x.html', 'https://www.arbeitnow.com/jobs/x', 'https://wd103.myworkdaysite.com/x/job/1', 'https://acme.example.com/', null]) {
+  for (const board of ['https://www.linkedin.com/jobs/view/1/', 'https://www.stepstone.de/x.html', 'https://www.arbeitnow.com/jobs/x', 'https://wd103.myworkdaysite.com/x/job/1', 'https://acme.example.com/', null,
+    'https://apply.workable.com/j/AB12', 'https://jobs.lever.co/jobgether/1-2', 'https://www.heyjobs.co/de-de/jobs/1', 'https://www.teamtailor.com/', 'https://app.teamtailor.com/companies/x@eu/dashboard']) {
     assert.equal(watchlistEntry(board), null, String(board));
   }
 });

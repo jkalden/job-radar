@@ -18,6 +18,7 @@ test('job boards are refused, Workday detail pages and company sites are not', (
   assert.equal(isJobBoard('https://www.stepstone.de/stellenangebote--x.html'), true);
   assert.equal(isJobBoard('https://acme.wd3.myworkdayjobs.com/en-US/Careers/job/AI-Engineer_JR1'), false);
   assert.equal(isJobBoard('https://jobs.ashbyhq.com/acme/1234'), false);
+  assert.equal(isJobBoard('https://jobs.lever.co/acme/1'), true, 'its robots.txt keeps AI crawlers out: never fetched');
   assert.equal(isJobBoard('not a link'), true);
 });
 

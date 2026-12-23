@@ -9,15 +9,17 @@
 // Per list: first the comparison report (compare:agent), then every posting the
 // radar can store. The text comes from the employer's own page or ATS, read
 // once per posting; job boards are never requested. The next round (04, 09,
-// 13) checks, scores and reports the new jobs like any other. The same list
-// twice changes nothing. A picked-up list writes a row in runs (source
+// 13) checks, scores and reports the new jobs like any other. Last, employers
+// whose own job list the radar can read join the watchlist (origin 'agent').
+// The same list twice changes nothing. A picked-up list writes a row in runs (source
 // 'agent'), so a failed import shows in the morning digest.
 import { execFileSync } from 'node:child_process';
 import { hostOf } from '../src/lib/canonical-url.js';
-import { importRow, importSql, planImport, readEmployerPage } from './lib/agent-import.mjs';
+import { employersToWatch, importRow, importSql, planImport, readEmployerPage } from './lib/agent-import.mjs';
 import { compareListFile } from './lib/agent-list.mjs';
 import { listFiles, pendingLists, readMarker, writeMarker } from './lib/agent-pickup.mjs';
 import { radarExecute } from './lib/stack.mjs';
+import { checkFeeds, notWatched, saveCompanies } from './lib/watchlist.mjs';
 
 /** Imports one list; returns { entries, new } */
 async function importList(file) {
@@ -52,6 +54,11 @@ console.log(`hosts contacted: ${JSON.stringify(requested)}`);
 
 // Postings a model already rated below the threshold: a high agent rating lifts them to "Anzeige öffnen".
 execFileSync(process.execPath, ['scripts/reclassify.mjs', '--agent', '--keep-exclusions', '--apply'], { stdio: 'inherit' });
+
+const employers = await checkFeeds(notWatched(employersToWatch(entries)));
+const { added, updated } = saveCompanies(employers.filter(({ problem }) => !problem).map(({ row }) => row));
+console.log(`watchlist: ${employers.length} employers not watched yet, ${added + updated} added`);
+for (const { row, problem } of employers) if (problem) console.log(`  not added: ${row.feed_url} (${problem.slice(0, 80)})`);
 return { entries: entries.length, new: saved.new };
 }
 

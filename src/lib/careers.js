@@ -88,8 +88,9 @@ function place(posting) {
   return squash([...locations, ...applicants].filter(Boolean).join('; '));
 }
 
-function salary(posting) {
-  const value = posting.baseSalary?.value ?? {};
+/** schema.org baseSalary ({ currency, value: { minValue, maxValue, unitText } }) -> salary fields, {} when incomplete. */
+export function schemaSalary(baseSalary) {
+  const value = baseSalary?.value ?? {};
   const unit = String(value.unitText ?? '').toUpperCase();
   // Some sites give a yearly salary in thousands ("75" for 75,000 EUR).
   const scale = (v) => (unit === 'YEAR' && v > 0 && v < 1000 ? v * 1000 : v);
@@ -100,8 +101,24 @@ function salary(posting) {
   return {
     salary_min: positiveAmount(min),
     salary_max: positiveAmount(max),
-    salary_currency: posting.baseSalary?.currency ? String(posting.baseSalary.currency).toUpperCase() : null,
+    salary_currency: baseSalary?.currency ? String(baseSalary.currency).toUpperCase() : null,
     salary_period: period,
+  };
+}
+
+/** A schema.org JobPosting -> the fields of a unified job it states. */
+export function jobPostingFields(posting) {
+  const types = [].concat(posting.employmentType ?? []).map((t) => String(t).toUpperCase());
+  const onlyPart = types.length > 0 && types.every((t) => t === 'PART_TIME');
+  return {
+    title: squash(decodeEntities(String(posting.title ?? ''))),
+    description: htmlToText(String(posting.description ?? '')),
+    location: place(posting),
+    remote_model: String(posting.jobLocationType ?? '').toUpperCase() === 'TELECOMMUTE' ? 'remote' : 'unknown',
+    employment_type: SCHEMA_EMPLOYMENT.find(([pattern]) => types.some((t) => pattern.test(t)))?.[1] ?? 'unknown',
+    tags: [onlyPart ? 'Teilzeit' : null, types.includes('FULL_TIME') && types.includes('PART_TIME') ? 'Voll- oder Teilzeit' : null],
+    posted_at: posting.datePosted,
+    ...schemaSalary(posting.baseSalary),
   };
 }
 
@@ -115,18 +132,7 @@ export function jobFromDetail(html, url, company) {
   const [posting] = jobPostings(html);
   let fields;
   if (posting) {
-    const types = [].concat(posting.employmentType ?? []).map((t) => String(t).toUpperCase());
-    const onlyPart = types.length > 0 && types.every((t) => t === 'PART_TIME');
-    fields = {
-      title: squash(decodeEntities(String(posting.title ?? ''))),
-      description: htmlToText(String(posting.description ?? '')),
-      location: place(posting),
-      remote_model: String(posting.jobLocationType ?? '').toUpperCase() === 'TELECOMMUTE' ? 'remote' : 'unknown',
-      employment_type: SCHEMA_EMPLOYMENT.find(([pattern]) => types.some((t) => pattern.test(t)))?.[1] ?? 'unknown',
-      tags: [onlyPart ? 'Teilzeit' : null, types.includes('FULL_TIME') && types.includes('PART_TIME') ? 'Voll- oder Teilzeit' : null],
-      posted_at: posting.datePosted,
-      ...salary(posting),
-    };
+    fields = jobPostingFields(posting);
   } else {
     const heading = /<h1\b[^>]*>([^]*?)<\/h1>/i.exec(html)?.[1] ?? /<title\b[^>]*>([^]*?)<\/title>/i.exec(html)?.[1] ?? '';
     const title = squash(htmlToText(heading));
@@ -197,7 +203,7 @@ export function readDetailPages(pages, requests) {
   return { jobs, rejects };
 }
 
-const ATS_LINK = /\bhref\s*=\s*["'](https:\/\/(?:[a-z0-9-]+\.jobs\.personio\.(?:de|com)|(?:job-boards(?:\.eu)?|boards)\.greenhouse\.io\/[a-z0-9_-]+|jobs\.ashbyhq\.com\/[a-z0-9_.-]+|[a-z0-9-]+\.recruitee\.com)[^"']*)["']/i;
+const ATS_LINK = /\bhref\s*=\s*["'](https:\/\/(?:[a-z0-9-]+\.jobs\.personio\.(?:de|com)|(?:job-boards(?:\.eu)?|boards)\.greenhouse\.io\/[a-z0-9_-]+|jobs\.ashbyhq\.com\/[a-z0-9_.-]+|[a-z0-9-]+\.recruitee\.com|[a-z0-9-]+\.career\.softgarden\.de|(?!(?:www|app)\.)[a-z0-9-]+(?:\.[a-z]{2})?\.teamtailor\.com|(?!www\.)[a-z0-9-]+\.dvinci(?:-hr\.com|\.de)|apply\.workable\.com\/(?!j\/|api\/)[a-z0-9_-]+|jobs(?:\.eu)?\.lever\.co\/[a-z0-9_.-]+)[^"']*)["']/i;
 
 /** The first link on a career page to a known ATS ("Alle Stellen bei Personio"), or null. */
 export function embeddedAtsLink(html) {
