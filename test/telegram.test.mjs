@@ -213,3 +213,12 @@ test('instant report: one message; only the jobs in it count as reported', () =>
   assert.equal(text.match(/<b>\d+\. /g).length, job_ids.length);
   assert.ok(text.includes(`${job_ids.length} neue Treffer (${30 - job_ids.length} weitere folgen mit der nächsten Meldung)`));
 });
+
+test('digest and instant report link the cover letter draft, only where there is one', () => {
+  const job = { job_id: '7', title: 'AI Engineer', url: 'https://example.com/7', result: 'treffer', signal_hours: 1, apply_by: '24.12. 09:00' };
+  const link = '<a href="http://127.0.0.1:5678/webhook/stellen/entwurf?job=7">Entwurf fürs Anschreiben</a>';
+  for (const has_draft of [true, false]) {
+    assert.equal(formatInstant({ jobs: [{ ...job, has_draft }] }).text.includes(link), has_draft);
+    assert.equal(formatDigest({ dateLabel: '23.12.2026', jobs: [{ ...job, has_draft }] })[0].includes(link), has_draft);
+  }
+});

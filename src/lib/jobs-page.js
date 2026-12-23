@@ -34,7 +34,7 @@ const STATUS_LABEL = Object.fromEntries(APPLICATION_STATUSES);
 // sends that too, so the origin only keeps out plain foreign sites; the secret
 // the page was built with (app_settings status_token) decides.
 const PAGE_ORIGIN = /^(null|http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?)$/;
-const TOKEN = /^[0-9a-f]{64}$/;
+export const TOKEN = /^[0-9a-f]{64}$/;
 
 // The candidate's verdict for the weekly precision (2026-12-15); 'offen' clears it.
 export const RELEVANCE = [['offen', 'relevant?'], ['ja', 'relevant: ja'], ['nein', 'relevant: nein']];
@@ -75,7 +75,7 @@ function list(value) {
   return Array.isArray(value) ? value.filter((v) => v != null && String(v).trim() !== '').map(String) : [];
 }
 
-function safeUrl(value) {
+export function safeUrl(value) {
   const url = String(value ?? '');
   return /^https?:\/\//i.test(url) ? url : null;
 }
@@ -126,6 +126,7 @@ function row(job, timeZone, generatedAt) {
   const url = safeUrl(job.url);
   const title = escapeHtml(job.title);
   const badges = [
+    job.has_draft ? `<a class="badge" href="/webhook/stellen/entwurf?job=${Number(job.job_id)}" target="_blank">Entwurf</a>` : '',
     job.title_only ? '<span class="badge">nur nach Titel</span>' : '',
     job.gone_at ? '<span class="badge gone">nicht mehr online</span>' : '',
     job.deadline_passed && !job.gone_at ? '<span class="badge gone">Frist abgelaufen</span>' : '',

@@ -40,6 +40,10 @@ SELECT
                           ORDER BY md5(r.source_id || r.source_job_id) LIMIT 20) x))) AS scope_rejects,
   -- Reporting speed after the first signal (addendum 8, package C).
   (SELECT COALESCE(json_agg(x), '[]') FROM posting_speed(w.start) x) AS speed,
+  -- Cover letter drafts of the week and what their model calls cost (package H).
+  (SELECT json_build_object('written', COALESCE(sum(found), 0), 'calls', count(*), 'usd', COALESCE(sum(cost_usd), 0))
+   FROM api_costs WHERE purpose = 'application_draft'
+     AND (created_at AT TIME ZONE 'Europe/Berlin')::date BETWEEN w.start AND w.start + 6) AS drafts,
   -- The last `npm run measure` (recall against goldset and agent list, precision), when there is one.
   (SELECT value::jsonb || jsonb_build_object('updated', to_char(updated_at AT TIME ZONE 'Europe/Berlin', 'DD.MM.'))
    FROM app_settings WHERE key = 'last_measurement') AS measurement

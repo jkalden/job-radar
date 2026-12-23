@@ -5,6 +5,11 @@
 const MAX_MESSAGE_LENGTH = 4000; // Telegram allows 4096
 const MAX_LINK_LENGTH = 1500;
 
+// Where the pages of workflow 14 are reached: on the machine n8n runs on, or
+// through the SSH tunnel to the server (deploy/server-move.md), which uses the
+// same port. Telegram drops a link to "localhost", so the address is the number.
+const PAGES = 'http://127.0.0.1:5678/webhook/stellen';
+
 const REMOTE_LABELS = { remote: 'remote', hybrid: 'hybrid', onsite: 'vor Ort' };
 
 export function escapeHtml(value) {
@@ -66,6 +71,11 @@ function reviewLines(job) {
   return lines;
 }
 
+/** The link to the cover letter draft, when the posting has one. */
+function draftLines(job) {
+  return job.has_draft ? [`<a href="${PAGES}/entwurf?job=${Number(job.job_id)}">Entwurf fürs Anschreiben</a> (am Rechner)`] : [];
+}
+
 function jobBlock(job, number) {
   const title = escapeHtml(truncate(job.title, 150) || '(ohne Titel)');
   const url = typeof job.url === 'string' && /^https?:\/\//i.test(job.url) && job.url.length <= MAX_LINK_LENGTH ? job.url : null;
@@ -90,6 +100,7 @@ function jobBlock(job, number) {
   const open = openPoints(job);
   if (open.length > 0) lines.push(`Offen: ${escapeHtml(open.join(', '))}`);
   if (url) lines.push(`<a href="${escapeHtml(url)}">Zur Anzeige</a>`);
+  lines.push(...draftLines(job));
   return lines.join('\n');
 }
 
@@ -260,7 +271,7 @@ export function formatInstant({ jobs }) {
     // agent_day: only the publication day is known, counted from 00:00.
     const age = job.signal_basis === 'agent_day' ? `ca. ${hours} h (veröffentlicht laut Agentensuche, nur der Tag)` : `${hours < 1 ? 'weniger als 1' : hours} h`;
     const signal = `Signal vor ${age} · ${job.apply_by_passed ? '24 h zum Bewerben schon vorbei' : `bewerben bis ${escapeHtml(job.apply_by)}`}`;
-    const block = titleBlock(job, blocks.length + 1, [signal, ...fitLines(job), ...reviewLines(job)]);
+    const block = titleBlock(job, blocks.length + 1, [signal, ...fitLines(job), ...reviewLines(job), ...draftLines(job)]);
     if (blocks.length > 0 && length + block.length + 2 > MAX_MESSAGE_LENGTH - 200) break;
     blocks.push(block);
     length += block.length + 2;

@@ -115,3 +115,51 @@ test('save-application-status: "beworben" keeps its time under later statuses', 
   assert.equal(applied(['beworben', 0], ['offen', 30], ['beworben', 1]).hours, '{0}', 'a new application gets a new time');
   assert.equal(applied(['beworben', 0], ['-', 30]).hours, '{30}', 'a relevance mark changes nothing');
 });
+
+/** Runs `steps` after inserting jobs (one object of overrides each) that all qualify for a draft; returns the last line. */
+function drafts(jobs, ...steps) {
+  const rows = jobs.map((job, i) => {
+    const j = { key: `k${i + 1}`, fit: 7, result: 'treffer', chars: 400, scored: `now() - interval '${i + 1} minutes'`, injection: 'false', ...job };
+    return `INSERT INTO jobs (id, title, company, url, dedupe_key, first_source_id, posting_key, description, gone_at, application_status, application_status_at) OVERRIDING SYSTEM VALUE
+        VALUES (${i + 1}, 'AI Engineer', 'Musterwerk', 'https://example.com/${i + 1}', 'd${i + 1}', 'feed', '${j.key}', repeat('x', ${j.chars}), ${j.gone ?? 'NULL'}, ${j.status ? `'${j.status}', now()` : 'NULL, NULL'});
+      INSERT INTO evaluations (job_id, outcome, fit, result, scored_at, injection_suspected, application_deadline, closed_at)
+        VALUES (${i + 1}, 'model_scored', ${j.fit}, '${j.result}', ${j.scored}, ${j.injection}, ${j.deadline ?? 'NULL'}, ${j.closed ?? 'NULL'});`;
+  });
+  return psql(`BEGIN;\nSET search_path = public;\n${rows.join('\n')}\n${steps.join('\n')}\nROLLBACK;`).split('\n').at(-1);
+}
+const claim = (perDay = 6, budget = 30) => `SELECT 'claimed ' || COALESCE(string_agg(c::text, ',' ORDER BY c), '-') FROM claim_drafts(7, ${perDay}, ${budget}) c;`;
+const save = (id, status) => run('save-draft.sql', JSON.stringify({ job_id: id, status, draft: status === 'ready' ? { language: 'de' } : null, model: 'm', cost_usd: 0.05, problems: [] }));
+
+test('claim_drafts: only a new, open Treffer with text, fit 7 and no status gets a draft', { skip }, () => {
+  assert.equal(drafts([{}, { fit: 6 }, { result: 'prueffall' }, { chars: 299 }, { gone: 'now()' }, { closed: 'now()' }, { status: 'kein_interesse' },
+    { injection: 'true' }, { deadline: 'current_date - 2' }, { deadline: 'current_date + 2' }, { scored: "now() - interval '49 hours'" }], claim(20)), 'claimed 1,10');
+  assert.equal(drafts([{}], claim(6, 0)), 'claimed -', 'budget used up');
+});
+
+test('claim_drafts: a posting never gets two drafts, under no variant', { skip }, () => {
+  assert.equal(drafts([{ key: 'same' }, { key: 'same', fit: 9 }], claim()), 'claimed 2', 'one per posting, the best-rated variant');
+  assert.equal(drafts([{ key: 'same' }, { key: 'same' }], claim(), claim()), 'claimed -', 'an overlapping run finds it claimed');
+  assert.equal(drafts([{ key: 'same' }, { key: 'same' }], claim(), save(1, 'ready'), claim()), 'claimed -');
+  assert.equal(drafts([{}], claim(), save(1, 'declined'), claim()), 'claimed -');
+  assert.equal(drafts([{ key: 'same' }, { key: 'same', status: 'beworben', fit: 6 }], claim()), 'claimed -', 'the status of a variant counts');
+  assert.equal(drafts([{ key: 'same' }, { key: 'same', injection: 'true', fit: 6 }], claim()), 'claimed -', 'and so does the suspicion');
+});
+
+test('claim_drafts: at most so many a day, newest first; a failed one is tried three times', { skip }, () => {
+  const eight = Array.from({ length: 8 }, () => ({}));
+  assert.equal(drafts(eight, claim()), 'claimed 1,2,3,4,5,6');
+  assert.equal(drafts(eight, claim(), save(1, 'ready'), claim()), 'claimed -', 'the day is used up');
+  assert.equal(drafts(eight, claim(), "UPDATE application_drafts SET claimed_at = now() - interval '1 day';", claim()), 'claimed 1,2,3,4,5,6', 'stuck since yesterday: tried again before the older ones');
+  const failed = [claim(), save(1, 'failed')];
+  assert.equal(drafts([{}], ...failed, claim()), 'claimed 1');
+  assert.equal(drafts([{}], ...failed, ...failed, ...failed, claim()), 'claimed -');
+});
+
+test('save-draft and draft-page: cost booked once, the draft found under every variant', { skip }, () => {
+  const two = [{ key: 'same' }, { key: 'same', fit: 6 }];
+  assert.equal(drafts(two, claim(), save(1, 'ready'), "SELECT purpose, cost_usd::float, found, job_id FROM api_costs;"), 'application_draft|0.05|1|1');
+  assert.match(drafts(two, claim(), save(1, 'ready'), run('draft-page.sql', '2')), /\|ready\|\{"language": "de"\}\|secret$/);
+  assert.equal(drafts(two, claim(), save(1, 'ready'), save(1, 'failed'), 'SELECT status FROM application_drafts;'), 'ready', 'a late answer changes nothing');
+  const week = psql("SELECT date_trunc('week', now() AT TIME ZONE 'Europe/Berlin')::date");
+  assert.match(drafts(two, claim(), save(1, 'ready'), "INSERT INTO app_settings (key, value) VALUES ('market_start', '2026-11-30') ON CONFLICT DO NOTHING;", run('weekly-report.sql', week)), /\{"written" : 1, "calls" : 1, "usd" : 0\.05\d*\}/);
+});

@@ -55,6 +55,7 @@ SELECT * FROM (
          v.relevance,
          v.relevance_source,
          length(btrim(j.description)) < 300 AS title_only,
+         EXISTS (SELECT 1 FROM application_drafts d WHERE d.posting_key = j.posting_key AND d.status = 'ready') AS has_draft,
          (SELECT value FROM app_settings WHERE key = 'status_token') AS status_token,
          (SELECT array_agg(DISTINCT src.name ORDER BY src.name)
           FROM job_sources js JOIN sources src ON src.id = js.source_id

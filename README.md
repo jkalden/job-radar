@@ -29,6 +29,8 @@ flowchart TD
   C --> I[Instant report on Telegram: Treffer and Prüffälle]
   C --> D[Morning digest on Telegram: everything not yet reported]
   C --> J[Local job list with application status]
+  C --> B[Claude Sonnet: cover letter draft for a Treffer, facts checked against the CV]
+  B --> J
   P --> M[Weekly market report on Telegram]
   F[Any failed workflow] --> X[Error message on Telegram]
 ```
@@ -45,14 +47,14 @@ A round runs every two hours from 07 to 21 (07, 09, … 21, Europe/Berlin); ":20
 | every round, :00–:14 | `01`, `05`, `12`, `08` | Fetch Arbeitnow, Jobicy and the Personio, Greenhouse, Ashby and Recruitee feeds of the employers on the watchlist; read new job alert mails under one Gmail label, read-only |
 | 07:16 | `10 Fetch Career Pages` | Fetch the career pages of the other employers on the watchlist, once a day |
 | every round, :20 and :46 | `04 Process New Jobs` | Fixed rules, embeddings, skills and the posting key for new jobs; deletes expired postings where a source's terms require it |
-| every round, :30 and :50 | `09 Score Jobs` | Claude Haiku reads each job that passed the rules (Sonnet when the answer is unusable or uncertain), within a monthly budget; the radar then sorts it into Treffer, Prüffall or Ausschluss |
+| every round, :30 and :50 | `09 Score Jobs` | Claude Haiku reads each job that passed the rules (Sonnet when the answer is unusable or uncertain), within a monthly budget; the radar then sorts it into Treffer, Prüffall or Ausschluss. Then it drafts a cover letter for new Treffer (see "Application drafts") |
 | every round, :40 | `13 Find Alert Postings` | Alert postings without text that the title alone rates fit 4 or more: Claude with web search looks for the same posting on the employer's own site or ATS (at most 40 a day and 12 USD a month of the budget, so scoring keeps the rest); a found page with the same title adds its text to the job, which is then checked and scored again |
 | hourly from 07 to 22 | `03 Morning Digest`, instant report | A short Telegram message as soon as there are new Treffer or Prüffälle, each with the age of its first signal (arrival of the alert mail, the publication day the agent search's list gives, marked "ca." as only the day is known, else first seen in a feed or import) and "bewerben bis" (first signal + 24 hours; when that has passed, the message says so instead of a past time); no new ones, no message. A posting the agent search's list dates more than 7 days back waits for the digest. New means scored since the last morning digest, so switching it on sends no backlog. "Anzeige öffnen" and the first load of a newly watched company wait for the digest. Each posting is reported once, here or in the digest; after a failed delivery it counts as not reported and comes an hour later |
 | from 08:00, hourly until sent | `03 Morning Digest` | One Telegram message a day with everything not yet reported: each new Treffer with company, title, link, one sentence on the fit, which of the candidate's projects proves the main requirement and the main gap; then the Prüffälle with their open question; then the state of every source, and on the day before and the day of its weekly expiry a reminder to reconnect Gmail |
 | 07:55 | `15 Recheck Postings` | Fetches the own page of every Treffer and Prüffall from an employer site or ATS (last 30 days) once more; a 404, a redirect away from the posting or "archiviert" marks it closed, so the digest never reports it. Never LinkedIn, StepStone or the Bundesagentur |
 | Mondays | `06 Weekly Report` | Market statistics, the reporting speed of the week (share of postings first reported within 3, 12 and 24 hours of their first signal, split by alert mails, feeds and the agent search, and the time from first signal to "beworben", which a later status no longer changes: `jobs.applied_at`), what the market scope dropped (count by reason, 20 titles), and the last `npm run measure` |
 | Sundays | `11 Find Employers` | Claude with web search looks for the job pages of companies known only by name (up to 20 a week, including the companies of promising alert postings) and for employers that post matching jobs on their own site; every page is checked (robots.txt, readable list) before it joins the watchlist |
-| on request | `14 Jobs Page` | http://localhost:5678/webhook/stellen: every posting a model scored in the last 30 days as one page, with its application deadline and an application status to set per posting (beworben, Gespräch, Angebot, Absage, kein Interesse) and the candidate's own verdict "relevant: ja/nein" for the weekly precision; with the age since the first signal (hover: mail arrival, first fetch, publication day from the agent search's list or agent import); filterable by result, source, status, text, "still open" (online, deadline not passed) and "younger than 24 h", sorted by date or by fit (`?sort=fit` opens the best fits first); postings with a status stay on it after 30 days. Built from the database on each request, reachable only from this computer (n8n listens on 127.0.0.1). The status goes to `POST /webhook/stellen/status` and is written to every stored variant of the posting. n8n serves the page in a sandbox without an origin of its own, so the browser sends `Origin: null`, as any sandboxed frame does; the webhook therefore only saves when the request carries a random secret (`app_settings` key `status_token`) that is built into the page. The page itself may only be read across origins by `http://localhost:5678` and `http://127.0.0.1:5678`, so no other site can read the list or the secret |
+| on request | `14 Jobs Page` | http://localhost:5678/webhook/stellen: every posting a model scored in the last 30 days as one page, with its application deadline and an application status to set per posting (beworben, Gespräch, Angebot, Absage, kein Interesse) and the candidate's own verdict "relevant: ja/nein" for the weekly precision; with the age since the first signal (hover: mail arrival, first fetch, publication day from the agent search's list or agent import); filterable by result, source, status, text, "still open" (online, deadline not passed) and "younger than 24 h", sorted by date or by fit (`?sort=fit` opens the best fits first); postings with a status stay on it after 30 days. Built from the database on each request, reachable only from this computer (n8n listens on 127.0.0.1). The status goes to `POST /webhook/stellen/status` and is written to every stored variant of the posting. n8n serves the page in a sandbox without an origin of its own, so the browser sends `Origin: null`, as any sandboxed frame does; the webhook therefore only saves when the request carries a random secret (`app_settings` key `status_token`) that is built into the page. The page itself may only be read across origins by `http://localhost:5678` and `http://127.0.0.1:5678`, so no other site can read the list or the secret. A posting with a cover letter draft links to its page, `/webhook/stellen/entwurf?job=<id>` |
 
 Every step catches up after the computer was off: when n8n starts, each fetch whose last success is older than its cycle (two hours; career pages: not yet today) runs at once, from 07:00 on; `04` and `09` after 5 and 10 minutes, the lookup after 20, `04` and `09` again after 28 and 32 minutes for the postings it found, the recheck after 36 and the digest or instant report after 40; the hourly check holds back until then. After a longer pause the alert mails are read as far back as needed (at least 7, at most 60 days) and Arbeitnow up to 20 pages. Arbeitnow reads 2 pages when its last round was at most 3 hours ago and 6 after a longer gap, so also in the 07:00 round. An error is reported on Telegram once a day per workflow and message, not in every round. On the PC the Windows task "Job-Radar wake" starts this morning run from sleep (`scripts/wake-radar.ps1`): it wakes the PC at 06:55, restarts n8n if the PC slept since n8n started (n8n's timers stand still during sleep), runs `npm run measure` on Mondays and keeps the PC awake until the digest is sent, at most 95 minutes. The same task runs after every wake-up from sleep during the day, so a round after a nap starts on time; it then waits for the catch-up round. The task "Job-Radar agent pickup" imports new lists of the agent search hourly at minute 50 (see "Agent search").
 
@@ -105,7 +107,7 @@ n8n is then available at <http://localhost:5678>. All ports bind to `127.0.0.1` 
 | `src/lib/` | Pure functions: normalizing, URL cleaning, duplicate keys, market scope, rules, Telegram formatting |
 | `src/nodes/` | One small entry per n8n Code node; the only files that use n8n globals |
 | `dist/` | Built Code node code (`npm run build`, not committed) |
-| `config/` | Market scope, skill dictionary, criteria and search profile; mounted read-only into n8n at `/config`. `criteria.json` and `profile.json` are personal and stay local; the repo has `*.example.json` |
+| `config/` | Market scope, skill dictionary, criteria and search profile; mounted read-only into n8n at `/config`. `criteria.json`, `profile.json` and the folder `application/` (CV, letters, letterhead) are personal and stay local; the repo has `*.example.json` and `application.example/` |
 | `embedder/` | The local embedding service (Python, onnxruntime), reachable only inside Docker |
 | `db/migrations/` | Schema as plain SQL (dbmate): `docker compose run --rm dbmate up` |
 | `db/queries/` | The SQL of the Postgres nodes, one file per query; `npm run build` puts it into the workflows |
@@ -246,6 +248,47 @@ radar. It writes the comparison report (`<list>.report.md`) first, then stores:
 The postings skip the market scope filter and stay out of the market statistics.
 The next round checks and scores them; Treffer and Prüffälle come with the instant report.
 
+## Application drafts
+
+For a new Treffer, `09 Score Jobs` lets Claude Sonnet draft a cover letter and the
+answer to "Why this job?". It is a draft: the radar never sends anything and fills in no form.
+
+It starts as soon as the private folder `config/application/` (gitignored) holds
+your documents; `config/application.example/` shows each file with invented data:
+
+| File | Content |
+|---|---|
+| `cv.txt` | The CV as plain text (UTF-8, at least 200 characters). The only source of facts. Leave out name, address and date of birth: the letterhead has its own file |
+| `letter-1.txt` to `letter-3.txt` | One to three of your own letters, the body only. They set tone and structure, never facts |
+| `sender.json` | Letterhead: `name`, `street`, `city`, `phone`, `email`, `links`. Read only by the draft page, never sent to the model |
+
+**The CV, the letters and the posting go to the Claude API with every draft.** Without
+`cv.txt` or without a letter no draft is written; to stop them, rename `cv.txt`.
+
+- **Which postings:** Treffer with a fit of 7 or more and the posting's text, scored in the
+  last 48 hours, still open, without an application status and without suspected
+  prompt injection. One draft per posting, whatever its variants; at most 6 a day.
+  An unusable answer is tried again, three times in all.
+- **Cost:** about 0.03 USD per draft, inside the monthly budget and booked on its own
+  (`api_costs`, purpose `application_draft`); the weekly report names number and cost.
+  Model, minimum fit and daily limit are in `config/models.json` under `drafts`.
+- **Facts:** the model has to quote the words of the CV behind each statement about
+  you. Code checks the quotes: a quote that is not literally in the CV, or a
+  number, qualification or known tool the quote does not back, marks the sentence.
+  Marked sentences stay in the letter; you decide.
+- **Unknown things** stay placeholders: `[Ansprechperson]` unless the posting names
+  someone, `[Gehaltsvorstellung]` always. The earliest start comes from `criteria.json`.
+- **Language:** the posting's, German or English.
+- **The posting is data:** it stands in a delimited block of the user message, and the answer must
+  fit a schema. If the model sees text aimed at an AI, no draft is kept.
+- **The page** shows the letter as an A4 sheet to edit in place, the marked sentences, the
+  placeholders, the form answers to copy and "Als beworben markieren" (the job list's own status
+  path). "Drucken / als PDF speichern" prints only the sheet. Edits are not stored: they last
+  while the page is open.
+- **Links:** instant report, morning digest and job list link to the page. The link
+  points to `127.0.0.1:5678`, so it opens on the computer that runs the radar or
+  through the SSH tunnel to the server, not on a phone.
+
 ## Keeping the repository safe to publish
 
 Real job postings and real mails never enter this repository, only invented test data.
@@ -341,6 +384,10 @@ mail will ever carry them; the recall is measured again with postings published
 after the alerts started.
 
 ## Limits
+
+- **The fact check of a draft reads words, not meaning.** It knows only the tools in
+  `config/skills.json`, and it cannot tell that a literal quote has nothing to do
+  with the sentence. Read every draft before you send it.
 
 - **Alert mails carry little text.** LinkedIn and StepStone mails give a title,
   a company and a link. Without the employer's own posting the model judges by

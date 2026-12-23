@@ -38,7 +38,7 @@ function lifetimeLine(entry) {
 /**
  * @param data one row of weekly-report.sql:
  *   { iso_week, period_label, this_week, previous_week, trend, sources, skills,
- *     lifetimes, unmeasured_sources, speed, measurement, scope_rejects }
+ *     lifetimes, unmeasured_sources, speed, drafts, measurement, scope_rejects }
  * @returns the message text
  */
 export function formatWeeklyReport(data) {
@@ -80,6 +80,9 @@ export function formatWeeklyReport(data) {
   // Reporting speed (addendum 8): the rows of posting_speed, same lines as npm run measure.
   if (Array.isArray(data.speed)) {
     lines.push('', `<b>${SPEED_TITLE}</b>`, ...speedLines(summarizeSpeed(data.speed)));
+  }
+  if (Number(data.drafts?.calls) > 0) {
+    lines.push('', `<b>Bewerbungsentwürfe:</b> ${formatCount(data.drafts.written)}, Kosten ${Number(data.drafts.usd).toFixed(2).replace('.', ',')} $`);
   }
   // The weekly measurement (npm run measure, 2026-12-15).
   const m = data.measurement;
