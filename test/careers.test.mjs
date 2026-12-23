@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { findJobLinks, jobFromDetail, NOT_A_POSTING, newDetailPages, readCareerPages, readDetailPages } from '../src/lib/careers.js';
-import { robotsAllows } from '../src/lib/robots.js';
+import { embeddedAtsLink, findJobLinks, jobFromDetail, NOT_A_POSTING, newDetailPages, readCareerPages, readDetailPages } from '../src/lib/careers.js';
+import { robotsAllows, robotsAnswerAllows } from '../src/lib/robots.js';
 
 // Invented pages in the shapes seen on real career sites (own website, join.com, Personio HTML).
 const listPage = `<html><body><nav><a href="/de/">Start</a><a href="/en/jobs/">English</a><a href="/de/jobs/">Jobs</a></nav>
@@ -82,6 +82,38 @@ test('robots.txt: path rules for all agents, AI crawlers kept out of the whole s
   assert.equal(robotsAllows('User-agent: AhrefsBot\nDisallow: /', '/jobs').allowed, true);
 });
 
+test('robots.txt answers: missing allows, unreadable does not', () => {
+  const error = (message) => robotsAnswerAllows({ error: { message } }, '/jobs').allowed;
+  assert.deepEqual([error('404 - "<!DOCTYPE html>"'), error('401 - "{}"')], [true, true]);
+  assert.deepEqual([error('429 - "slow down"'), error('503 - "upstream"'), error('timeout of 30000ms exceeded'), error('4040 ms')], [false, false, false, false]);
+  assert.equal(robotsAnswerAllows({ data: 'User-agent: ClaudeBot\nDisallow: /' }, '/jobs').allowed, false);
+  assert.equal(robotsAnswerAllows({ data: '' }, '/jobs').allowed, true);
+});
+
+test('08: a new company is saved without a feed its robots.txt does not allow', async () => {
+  const node = async (name, nodes, input) => {
+    globalThis.$ = (n) => ({ all: () => nodes[n].map((json) => ({ json })) });
+    globalThis.$input = { all: () => input.map((json) => ({ json })) };
+    try {
+      return (await import(`../src/nodes/${name}.js`)).run().map((item) => item.json);
+    } finally {
+      delete globalThis.$;
+      delete globalThis.$input;
+    }
+  };
+  const row = (company, url) => ({ company, url, slug: null, watched: ['bekannt'] });
+  const items = await node('watchlist-new', {}, [
+    row('Musterwerk GmbH', 'https://musterwerk.example/jobs/1'), row('Bekannt GmbH', 'https://bekannt.example/jobs/1'),
+    row('Offen AG', 'https://offen.example/jobs/1'), row('Nur Name AG', null)]);
+  assert.deepEqual(items.map((i) => [i.name, i.robots_url]), [['Musterwerk GmbH', 'https://musterwerk.example/robots.txt'], ['Offen AG', 'https://offen.example/robots.txt'], ['Nur Name AG', undefined]]);
+  const [{ rows }] = await node('watchlist-robots', { 'New companies': items }, [{ data: 'User-agent: GPTBot\nDisallow: /' }, { error: { message: '404 - ""' } }, { error: { message: 'Invalid URL' } }]);
+  assert.deepEqual(rows.map((r) => [r.name, r.feed_url, r.ats]), [['Musterwerk GmbH', null, null], ['Offen AG', 'https://offen.example/jobs/', 'careers'], ['Nur Name AG', null, null]]);
+  assert.ok(rows.every((r) => !('robots_url' in r)));
+  const none = await node('watchlist-new', {}, [{}]);
+  assert.deepEqual(none, [{}]);
+  assert.deepEqual(await node('watchlist-robots', { 'New companies': none }, [{ error: { message: 'Invalid URL' } }]), [{ rows: [] }]);
+});
+
 test('robots.txt wildcards only match what they say', () => {
   const join = 'User-agent: *\nDisallow: /*/lp/';
   assert.equal(robotsAllows(join, '/companies/acme').allowed, true);
@@ -104,6 +136,7 @@ test('a career page that links to an ATS asks for a switch; an ATS-hosted page d
   const own = '<a href="https://acme.jobs.personio.com/job/1">AI Engineer</a>';
   const [onAts] = readCareerPages([{ data: own }], [{ company_id: 6, name: 'Acme', feed_url: 'https://acme.jobs.personio.com/' }]);
   assert.deepEqual([onAts.ok, onAts.switch_to], [true, undefined]);
+  assert.equal(embeddedAtsLink('<a href="https://app.teamtailor.com/companies/x@eu/dashboard">Login</a>'), null, "Teamtailor's login is no employer");
 });
 
 test('detail pages of a run: jobs, pages that are no posting are remembered, failed requests are not', () => {

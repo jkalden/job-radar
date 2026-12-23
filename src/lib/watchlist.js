@@ -8,7 +8,9 @@ import { personioCandidates } from './personio.js';
 
 // Job boards and portals: a link there says nothing about the employer's own page.
 // Mailboxes neither: StepStone alert postings link to their alert mail (2026-12-15).
-export const BOARDS = /(^|\.)(mail\.google\.com|accounts\.google\.com|outlook\.(live|office)\.com|linkedin\.com|stepstone\.[a-z]+|indeed\.[a-z.]+|xing\.com|arbeitsagentur\.de|arbeitnow\.com|jobicy\.com|himalayas\.app|jobexport\.de|administrator\.de|remotely\.de|zuhausejobs\.com|remoterocketship\.com|jobgether\.com|instaffo\.com|glassdoor\.[a-z.]+|kununu\.com|myworkdaysite\.com|myworkdayjobs\.com|getro\.com|jobware\.de|monster\.[a-z.]+|workeer\.de|hays\.[a-z.]+|dailyremote\.com|wearedevelopers\.com|efinancialcareers\.[a-z.]+|startupjobs\.htgf\.de|careers\.redpoint\.com|jobs\.workable\.com)$/i;
+// jobs.lever.co is no board, but its robots.txt keeps AI crawlers out: its pages are only
+// linked, never fetched; Lever is read through its API (user's decision, 2026-12-23).
+export const BOARDS = /(^|\.)(mail\.google\.com|accounts\.google\.com|outlook\.(live|office)\.com|linkedin\.com|stepstone\.[a-z]+|indeed\.[a-z.]+|xing\.com|arbeitsagentur\.de|arbeitnow\.com|jobicy\.com|himalayas\.app|jobexport\.de|administrator\.de|remotely\.de|zuhausejobs\.com|remoterocketship\.com|jobgether\.com|instaffo\.com|glassdoor\.[a-z.]+|kununu\.com|myworkdaysite\.com|myworkdayjobs\.com|getro\.com|jobware\.de|monster\.[a-z.]+|workeer\.de|hays\.[a-z.]+|dailyremote\.com|wearedevelopers\.com|efinancialcareers\.[a-z.]+|startupjobs\.htgf\.de|careers\.redpoint\.com|jobs\.workable\.com|heyjobs\.co|jobs(\.eu)?\.lever\.co)$/i;
 // The same boards in words, for prompts that tell a model where not to link.
 export const BOARD_NAMES = 'linkedin.com, stepstone.de, indeed.com, xing.com, arbeitsagentur.de, glassdoor, kununu, jobware, monster';
 const URL_PARTS = /^https?:\/\/([^/?#]+)([^?#]*)/i;
@@ -21,7 +23,7 @@ export function isJobBoard(url) {
 
 /**
  * The company feed a job link belongs to:
- *   { ats, slug, feed_url } for Personio, Greenhouse, Ashby, Recruitee,
+ *   { ats, slug, feed_url } for a system with a feed (FEED_URLS),
  *   { ats: 'careers', slug: null, feed_url } for a career list page
  *   (join.com, Breezy, Zoho, own website: the page one level above the job),
  *   null for job boards, Workday (no readable list) and anything unreadable.
@@ -32,11 +34,22 @@ export function watchlistEntry(url) {
   const host = parts[1].toLowerCase();
   const path = parts[2];
   const segments = path.split('/').filter(Boolean);
+  const feed = (ats, slug) => ({ ats, slug, feed_url: FEED_URLS[ats](slug) });
   let m;
-  if ((m = /^([a-z0-9-]+)\.jobs\.personio\.(?:de|com)$/.exec(host))) return { ats: 'personio', slug: m[1], feed_url: FEED_URLS.personio(m[1]) };
-  if (/^(job-boards(\.eu)?|boards)\.greenhouse\.io$/.test(host) && segments[0]) return { ats: 'greenhouse', slug: segments[0], feed_url: FEED_URLS.greenhouse(segments[0]) };
-  if (host === 'jobs.ashbyhq.com' && segments[0]) return { ats: 'ashby', slug: segments[0], feed_url: FEED_URLS.ashby(segments[0]) };
-  if ((m = /^([a-z0-9-]+)\.recruitee\.com$/.exec(host))) return { ats: 'recruitee', slug: m[1], feed_url: FEED_URLS.recruitee(m[1]) };
+  if ((m = /^([a-z0-9-]+)\.jobs\.personio\.(?:de|com)$/.exec(host))) return feed('personio', m[1]);
+  if (/^(job-boards(\.eu)?|boards)\.greenhouse\.io$/.test(host) && segments[0]) return feed('greenhouse', segments[0]);
+  if (host === 'jobs.ashbyhq.com' && segments[0]) return feed('ashby', segments[0]);
+  if ((m = /^([a-z0-9-]+)\.recruitee\.com$/.exec(host))) return feed('recruitee', m[1]);
+  if ((m = /^([a-z0-9-]+)\.(?:career\.softgarden\.de|softgarden\.io)$/.exec(host))) return feed('softgarden', m[1]);
+  // "acme.teamtailor.com" or with a region, "acme.na.teamtailor.com"; "app" is Teamtailor's own login, linked from every career site.
+  if (host === 'app.teamtailor.com') return null;
+  if ((m = /^(?!www\.)([a-z0-9-]+(?:\.[a-z]{2})?)\.teamtailor\.com$/.exec(host))) return feed('teamtailor', m[1]);
+  // d.vinci uses more than one domain, so the whole host is the slug.
+  if (/^(?!www\.)[a-z0-9-]+\.dvinci(-hr\.com|\.de)$/.test(host)) return feed('dvinci', host);
+  // Workable's short links ("/j/<code>") do not name the company.
+  if (host === 'apply.workable.com') return segments[0] && !['j', 'api'].includes(segments[0]) ? feed('workable', segments[0]) : null;
+  // Jobgether is a job board that posts through Lever (over 3,000 jobs, 40 MB per answer).
+  if ((m = /^jobs(\.eu)?\.lever\.co$/.exec(host)) && segments[0] && segments[0] !== 'jobgether') return feed('lever', `${m[1] ? 'eu/' : ''}${segments[0]}`);
   if (BOARDS.test(host)) return null;
   if (host === 'join.com' && segments[0] === 'companies' && segments[1]) return { ats: 'careers', slug: null, feed_url: `https://join.com/companies/${segments[1]}` };
   if (/\.breezy\.hr$/.test(host)) return { ats: 'careers', slug: null, feed_url: `https://${host}/` };

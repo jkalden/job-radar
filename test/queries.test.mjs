@@ -163,3 +163,18 @@ test('save-draft and draft-page: cost booked once, the draft found under every v
   const week = psql("SELECT date_trunc('week', now() AT TIME ZONE 'Europe/Berlin')::date");
   assert.match(drafts(two, claim(), save(1, 'ready'), "INSERT INTO app_settings (key, value) VALUES ('market_start', '2026-11-30') ON CONFLICT DO NOTHING;", run('weekly-report.sql', week)), /\{"written" : 1, "calls" : 1, "usd" : 0\.05\d*\}/);
 });
+
+test('switch to an ATS: two career pages pointing to the same feed do not break the run', { skip }, () => {
+  const feed = 'https://acme.teamtailor.com/jobs.rss';
+  const company = (name) => `INSERT INTO companies (name, name_key, status, ats, feed_url, origin) VALUES ('${name}', '${name}', 'active', 'careers', 'https://${name}.example/jobs', 'seed');`;
+  const pages = `(SELECT jsonb_agg(jsonb_build_object('company_id', id, 'ats', 'teamtailor', 'slug', 'acme', 'feed_url', '${feed}')) FROM companies)`;
+  const out = psql(`BEGIN;
+SET search_path = public;
+${company('one')}
+${company('two')}
+SELECT ${pages}::text AS rows \\gset
+${read('db/queries/switch-to-ats.sql').trim().replace(/;$/, '')} \\bind :rows \\g
+SELECT count(*) FROM companies WHERE ats = 'teamtailor';
+ROLLBACK;`);
+  assert.deepEqual(out.split('\n'), ['1', '1']);
+});

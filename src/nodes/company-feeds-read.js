@@ -1,7 +1,6 @@
 // Code node "Read feeds". Mode: Run Once for All Items.
 //
-// Input:  one item per company feed request (Personio, Greenhouse, Ashby,
-//         Recruitee), in the order of "Feeds to fetch";
+// Input:  one item per company feed request, in the order of "Feeds to fetch";
 //         the feed text in `data`, or `error` when the request failed.
 // Needs:  "Feeds to fetch" (the watchlist rows) and "Scope config".
 // Output: one item per position inside the market scope, in the unified format.

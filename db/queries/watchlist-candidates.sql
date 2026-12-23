@@ -8,10 +8,12 @@
 -- the feed; companies already on the list keep theirs. A link from the agent
 -- search counts only when the import took it for the employer's own page
 -- (agent_page): it may be a job board the radar does not know.
+-- `watched`: the name keys that have a feed already, so their robots.txt is not read every round.
 SELECT DISTINCT j.company,
        CASE WHEN j.first_source_id <> 'agent'
               OR EXISTS (SELECT 1 FROM api_costs a WHERE a.job_id = j.id AND a.purpose = 'agent_page') THEN j.url END AS url,
-       (regexp_match(lower(j.description), '([a-z0-9][a-z0-9-]{1,60})\.jobs\.personio\.(?:de|com)'))[1] AS slug
+       (regexp_match(lower(j.description), '([a-z0-9][a-z0-9-]{1,60})\.jobs\.personio\.(?:de|com)'))[1] AS slug,
+       ARRAY(SELECT name_key FROM companies WHERE status = 'active') AS watched
 FROM jobs j
 JOIN evaluations e ON e.job_id = j.id
 WHERE j.company IS NOT NULL

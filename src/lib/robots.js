@@ -50,3 +50,16 @@ export function robotsAllows(robotsTxt, path) {
   if (star.some((g) => blocks(g, path))) return { allowed: false, reason: `robots.txt disallows ${path}` };
   return { allowed: true, reason: null };
 }
+
+/**
+ * The verdict from one robots.txt request of an HTTP node ("Continue" on error).
+ * A 4xx means there is none, which allows everything (RFC 9309); no answer, 429
+ * or a 5xx says nothing, so nothing is allowed until it can be read.
+ * @param answer { data: text } or { error: { message: "404 - ..." } }
+ */
+export function robotsAnswerAllows(answer, path) {
+  if (!answer?.error) return robotsAllows(typeof answer?.data === 'string' ? answer.data : '', path);
+  const message = String(answer.error.message ?? answer.error);
+  if (/^4(?!29)\d\d\b/.test(message)) return { allowed: true, reason: null };
+  return { allowed: false, reason: `robots.txt not readable: ${message.slice(0, 80)}` };
+}

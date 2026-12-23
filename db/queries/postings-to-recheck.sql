@@ -3,7 +3,8 @@
 -- employer's site or ATS (watchlist, career page, or found by the lookup):
 -- their own page is fetched once more before the digest. LinkedIn, StepStone
 -- and the Bundesagentur are never fetched (terms of use); Arbeitnow and Jobicy
--- have their own closing signals. One row per posting, the page of the
+-- have their own closing signals; jobs.lever.co keeps AI crawlers out, Lever's API tells
+-- when a posting is gone. One row per posting, the page of the
 -- employer's source.
 SELECT DISTINCT ON (j.id)
        j.id AS job_id,
@@ -19,4 +20,5 @@ WHERE e.outcome = 'model_scored'
   -- The job list shows 30 days, the digest 14: both should show no closed posting.
   AND j.first_seen_at > now() - interval '30 days'
   AND js.url ~ '^https?://'
+  AND js.url !~* '^https?://jobs\.(eu\.)?lever\.co/'
 ORDER BY j.id, js.last_seen_at DESC;

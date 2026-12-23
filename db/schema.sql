@@ -569,9 +569,9 @@ CREATE TABLE public.companies (
     last_attempt_at timestamp with time zone,
     last_error text,
     searched_at timestamp with time zone,
-    CONSTRAINT companies_ats_check CHECK ((ats = ANY (ARRAY['personio'::text, 'greenhouse'::text, 'ashby'::text, 'recruitee'::text, 'careers'::text]))),
+    CONSTRAINT companies_ats_check CHECK ((ats = ANY (ARRAY['personio'::text, 'greenhouse'::text, 'ashby'::text, 'recruitee'::text, 'softgarden'::text, 'teamtailor'::text, 'dvinci'::text, 'workable'::text, 'lever'::text, 'careers'::text]))),
     CONSTRAINT companies_check CHECK (((status = 'active'::text) = (feed_url IS NOT NULL))),
-    CONSTRAINT companies_origin_check CHECK ((origin = ANY (ARRAY['seed'::text, 'found'::text]))),
+    CONSTRAINT companies_origin_check CHECK ((origin = ANY (ARRAY['seed'::text, 'found'::text, 'agent'::text]))),
     CONSTRAINT companies_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'active'::text, 'no_feed'::text])))
 );
 
@@ -1561,4 +1561,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261221100000'),
     ('20261221120000'),
     ('20261222150000'),
-    ('20261223100000');
+    ('20261223100000'),
+    ('20261223150000');

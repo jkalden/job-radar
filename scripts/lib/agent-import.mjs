@@ -7,14 +7,14 @@
 // applicant tracking system is ever requested, over https, where robots.txt
 // allows it, once per posting. Anything else, known job board or not, stays
 // title-only, like a posting from an alert mail.
-import { canonicalUrl } from '../../src/lib/canonical-url.js';
+import { canonicalUrl, hostOf } from '../../src/lib/canonical-url.js';
 import { dedupeKey, normalizeCompany } from '../../src/lib/dedupe-key.js';
 import { unifiedJob } from '../../src/lib/normalize.js';
 import { postingKey } from '../../src/lib/posting-key.js';
 import { lookupPosting, sameTitle } from '../../src/lib/posting-lookup.js';
 import { closedVerdict } from '../../src/lib/posting-recheck.js';
 import { robotsAllows } from '../../src/lib/robots.js';
-import { isJobBoard } from '../../src/lib/watchlist.js';
+import { isJobBoard, watchlistEntry, watchlistRows } from '../../src/lib/watchlist.js';
 import { createRefMatcher } from './relevance.mjs';
 
 const ATS = /\.(jobs\.personio\.(de|com)|greenhouse\.io|ashbyhq\.com|recruitee\.com|breezy\.hr|zohorecruit\.(com|eu)|lever\.co|softgarden\.io|teamtailor\.com|smartrecruiters\.com|myworkday(site|jobs)\.com)$|^(join|apply\.workable)\.com$/;
@@ -41,6 +41,24 @@ export function employerPage(url, company) {
   const words = normalizeCompany(company).split(' ');
   const named = domain !== '' && (domain === words.join('') || (words[0].length >= 3 && domain.includes(words[0]) && !BOARD_LIKE.test(domain)));
   return named ? parsed.href : null;
+}
+
+// JOIN's terms forbid access by an automated system, SmartRecruiters' API keeps all bots out (both read 2026-12-23).
+const NOT_WATCHED = /(^|\.)(join|smartrecruiters)\.com$/;
+
+/**
+ * The list's employers whose own job list the radar can read, as rows for the
+ * watchlist: the link points to a system with a feed, or to the employer's own
+ * site (employerPage). Never a job board. `postings`: the list's links of that
+ * employer; its own page counts only when it lists one of them (checkFeeds).
+ */
+export function employersToWatch(entries) {
+  const candidates = entries.flatMap(({ company, url }) => {
+    const feed = watchlistEntry(url);
+    if (!feed || NOT_WATCHED.test(hostOf(url))) return [];
+    return feed.ats !== 'careers' || employerPage(url, company) ? [{ company, url }] : [];
+  });
+  return watchlistRows(candidates, 'agent').map((row) => ({ ...row, postings: candidates.filter((c) => watchlistEntry(c.url).feed_url === row.feed_url).map((c) => c.url) }));
 }
 
 /** The agent's rating as a number from 0 to 10, or null. */

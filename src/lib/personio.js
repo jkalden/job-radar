@@ -11,7 +11,8 @@ import { decodeEntities, htmlToText, squash } from './text.js';
 const EMPLOYMENT = { permanent: 'permanent', intern: 'internship', trainee: 'other', freelance: 'freelance', temporary: 'fixed_term', working_student: 'working_student' };
 const SCHEDULE = { 'full-time': 'Vollzeit', 'part-time': 'Teilzeit', 'full-or-part-time': 'Voll- oder Teilzeit' };
 
-function field(block, tag) {
+/** The text of one XML element, CDATA or entity-encoded; '' when it is missing. */
+export function field(block, tag) {
   const match = new RegExp(`<${tag}>([^]*?)</${tag}>`).exec(block);
   if (!match) return '';
   const cdata = /^\s*<!\[CDATA\[([^]*?)\]\]>\s*$/.exec(match[1]);
