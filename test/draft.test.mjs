@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { buildDraftItem, checkDraftItem, languageOf, readDocuments, validateDraft } from '../src/lib/draft.js';
+import { addressOf, buildDraftItem, checkDraftItem, languageOf, readDocuments, validateDraft } from '../src/lib/draft.js';
 import { renderDraftPage } from '../src/lib/draft-page.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -18,7 +18,7 @@ const job = {
 const fact = (text, ...evidence) => ({ text, about_candidate: true, evidence });
 const other = (text) => ({ text, about_candidate: false, evidence: [] });
 const INVOICE = fact('In der Buchhaltung habe ich den Rechnungseingang mit n8n automatisiert.', 'Rechnungseingang automatisiert: n8n liest PDF-Rechnungen aus');
-const answer = (sentences, more = {}) => ({ injection_suspected: false, contact_name: '', paragraphs: [{ sentences }], why_this_job: [INVOICE], ...more });
+const answer = (sentences, more = {}) => ({ injection_suspected: false, opening_task: 'Abläufe mit n8n und Python automatisiert', missing_requirements: [], contact_name: '', paragraphs: [{ sentences }], why_this_job: [INVOICE], ...more });
 const response = (value, more = {}) => ({ type: 'message', model: 'claude-sonnet-5-6', stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(value) }], usage: { input_tokens: 5000, output_tokens: 2000 }, ...more });
 const check = (value, posting = job) => checkDraftItem(buildDraftItem(posting, config), response(value), config).record;
 /** The notes on one sentence, as the draft stores them. */
@@ -52,6 +52,8 @@ test('no invented degree, no invented years, no invented tool goes unmarked', ()
   marked(other('Ich habe ein Studium, Kubernetes kenne ich nicht.'), /Studium/);
   marked(other('Mein Studium ist abgeschlossen, SAP kenne ich nicht.'), /Studium/);
   marked(fact('Ich arbeite seit zwei Jahren mit Python.', 'Python'), /Zahl 2/);
+  marked(fact('Ich arbeite seit drei Jahren mit Python.', 'Python', 'FastAPI', 'n8n'), /Zahl 3/);
+  marked(fact('Ich habe drei Teams aufgebaut.', 'Python'), /Zahl 3/);
   marked(fact('Seit 2021 arbeite ich in der Buchhaltung.', 'Seit 03/2024: Sachbearbeiterin Buchhaltung'), /Zahl 2021/);
 });
 
@@ -66,6 +68,7 @@ test('what is true, open or about the employer stays unmarked', () => {
     other('Ein Informatikstudium, fünf Jahre Berufserfahrung mit Python sowie Erfahrung mit SAP bringe ich nicht mit.'),
     fact('Seit März 2024 arbeite ich als Sachbearbeiterin Buchhaltung.', 'Seit 03/2024: Sachbearbeiterin Buchhaltung'),
     other('Die Stelle verbindet Buchhaltung mit Automatisierung, und an dieser Verbindung möchte ich arbeiten.'),
+    fact('Drei Dinge nutze ich täglich.', 'Python', 'FastAPI', 'n8n'),
     fact('Damit verbindet das Projekt zwei Bereiche.', 'prüft Beträge gegen Bestellungen'),
     other('Ihr Team mit 200 Leuten baut genau solche Abläufe.'),
     other('Ich habe großes Interesse daran, das bei Ihnen auszubauen.'),
@@ -145,8 +148,8 @@ test('draft page: letterhead, marks, placeholders and the status button', () => 
   assert.match(html, /<title>Anschreiben Erika Beispiel Musterwerk GmbH<\/title>/);
   assert.match(html, /<p class="from">Erika Beispiel\nMusterweg 1\n12345 Musterstadt/);
   assert.match(html, /<p class="date">23\.12\.2026<\/p>/);
-  assert.match(html, /<p class="subject">Bewerbung als AI Automation Engineer<\/p>/);
-  assert.match(html, /Guten Tag \[Ansprechperson\],/);
+  assert.match(html, /<p class="subject">Bewerbung als AI Automation Engineer \(m\/w\/d\)<\/p>/);
+  assert.match(html, /Hallo Musterwerk-Team,.*Viele Grüße/s);
   assert.match(html, /<mark title="Master: so nicht im Lebenslauf belegt">Ich habe einen Master\.<\/mark>/);
   assert.match(html, /id="applied" data-job="7" data-token="0123456789abcdef/);
   assert.match(html, /@page\{size:A4;margin:0\}/);
@@ -171,4 +174,72 @@ test('draft page: without a draft it says so', () => {
   assert.match(renderDraftPage({}, sender), /Diese Stelle gibt es nicht/);
   assert.match(renderDraftPage(pageRow(null, { draft_status: null }), sender), /gibt es keinen Entwurf/);
   assert.match(renderDraftPage(pageRow(null, { draft_status: 'writing' }), sender), /gerade geschrieben/);
+});
+
+test('a figure is proven in the German and the English way of writing it', () => {
+  const cv = `${documents.cv}\nJob-Radar: 1.228 Stellen in der ersten Woche für 3,55 US-Dollar bewertet`;
+  const posting = { ...job, description: 'We are looking for someone to automate the workflows of our team with n8n and Python. You will work with the finance team.' };
+  const own = { ...config, documents: { ...documents, cv } };
+  const note = (text) => checkDraftItem(buildDraftItem(posting, own), response(answer([fact(`In the first week it rated ${text} of the postings.`, '1.228 Stellen in der ersten Woche für 3,55 US-Dollar bewertet')])), own).record.draft.paragraphs[0][0].notes;
+  assert.deepEqual(note('1,228 for USD 3.55'), []);
+  assert.deepEqual(note('1,288 for USD 3.5'), ['Zahl 1288: so nicht im Lebenslauf belegt', 'Zahl 3.5: so nicht im Lebenslauf belegt']);
+});
+
+test('draft page: no country code at the end of the subject', () => {
+  const { draft } = check(answer([INVOICE]));
+  const subject = (title) => /<p class="subject">(.*?)<\/p>/.exec(renderDraftPage(pageRow(draft, { title }), sender))[1];
+  for (const title of ['AI Engineer GER', 'AI Engineer - DE', 'AI Engineer (DACH)']) assert.equal(subject(title), 'Bewerbung als AI Engineer', title);
+  assert.equal(subject('AI Engineer (m/w/d) GER'), 'Bewerbung als AI Engineer (m/w/d)');
+  assert.equal(subject('AI Engineer IT'), 'Bewerbung als AI Engineer IT');
+});
+
+const SIE = 'Wir suchen jemanden für unser Team. Bei uns automatisieren Sie Abläufe mit n8n, und wir freuen uns auf Ihre Bewerbung.';
+
+test('form of address and greeting follow the posting', () => {
+  assert.deepEqual([addressOf(job.description, 'de'), addressOf(SIE, 'de'), addressOf('Sie arbeiten gern im Team.', 'de'), addressOf('You', 'en')], ['du', 'sie', 'sie', 'en']);
+  assert.match(buildDraftItem(job, config).request_body.system, /informally with "ihr"/);
+  assert.match(buildDraftItem({ ...job, description: SIE }, config).request_body.system, /formally with "Sie"/);
+  const { draft } = check(answer([INVOICE]));
+  const letter = (address, more = {}) => [...renderDraftPage(pageRow({ ...draft, address, language: address === 'en' ? 'en' : 'de', ...more }, { company: 'Muster & Partner GmbH & Co. KG' }), sender).matchAll(/<p class="letter(?: closing)?">(.*?)<\/p>/g)].map((m) => m[1]);
+  const ends = (address, more) => [letter(address, more)[0], letter(address, more).at(-2)];
+  assert.deepEqual(ends('du'), ['Hallo Muster &amp; Partner-Team,', 'Viele Grüße']);
+  assert.deepEqual(ends('sie'), ['Sehr geehrte Damen und Herren,', 'Mit freundlichen Grüßen']);
+  assert.deepEqual(ends('en'), ['Dear Muster &amp; Partner team,', 'Kind regards']);
+  assert.deepEqual([ends('du', { contact: 'Kim Beispiel' })[0], ends('sie', { contact: 'Kim Beispiel' })[0]], ['Hallo Kim Beispiel,', 'Guten Tag Kim Beispiel,']);
+});
+
+test('hints: an opening without a task, a project without its figure, the gaps not in the letter', () => {
+  const hints = (sentences, more) => check(answer(sentences, more)).draft.hints;
+  const PROJECT = 'Privat baue ich den Rechnungsprüfer mit Python';
+  assert.deepEqual(hints([INVOICE, fact(`${PROJECT} und 60 Tests.`, 'Python und FastAPI', '60 Tests')]), []);
+  assert.deepEqual(hints([other('Ich bewerbe mich als AI Automation Engineer.'), INVOICE]), ['Der erste Satz greift keine Aufgabe aus der Anzeige auf.']);
+  assert.deepEqual(hints([INVOICE], { opening_task: 'Rechnungen prüfen' }), ['Der erste Satz greift keine Aufgabe aus der Anzeige auf.']);
+  assert.deepEqual(hints([INVOICE, fact(`${PROJECT}.`, 'Python und FastAPI')]), ['Rechnungsprüfer: keine Zahl aus dem Lebenslauf genannt.']);
+  const missing_requirements = [{ requirement: 'Studium', posting_quote: 'abgeschlossenes Studium' }, { requirement: 'Berufsjahre', posting_quote: '5 Jahre Erfahrung' }, { requirement: 'SAP', posting_quote: 'Kenntnisse in SAP' }];
+  const others = ['Weitere Lücke: Berufsjahre (Anzeige: „5 Jahre Erfahrung“)', 'Weitere Lücke: SAP (so nicht in der Anzeige gefunden)'];
+  assert.deepEqual(hints([INVOICE, other('Ein Informatikstudium habe ich nicht.')], { missing_requirements }), others);
+  assert.deepEqual(hints([INVOICE], { missing_requirements }), ['Wichtigste Lücke, fehlt im Brief: Studium (Anzeige: „abgeschlossenes Studium“)', ...others]);
+  const { draft } = check(answer([INVOICE], { missing_requirements: [{ requirement: '<b>x', posting_quote: 'y' }] }));
+  assert.match(renderDraftPage(pageRow(draft), sender), /fehlt im Brief: &lt;b&gt;x/);
+});
+
+test('the start stands in the letter when the posting wants somebody earlier', () => {
+  const last = (more, sentence = INVOICE, today = '2026-12-23') => checkDraftItem(buildDraftItem({ ...job, ...more }, config), response(answer([sentence])), config, today).record.draft.paragraphs.at(-1).at(-1);
+  const START = { text: 'Starten kann ich ab dem 1. April 2027.', evidence: [], notes: [] };
+  assert.deepEqual(last({ start_kind: 'asap' }), START);
+  assert.deepEqual(last({ start_kind: 'date_flexible', start_month: '2027-01' }), START);
+  for (const more of [{ start_kind: 'not_stated', start_month: null }, { start_kind: 'date_fixed', start_month: '2027-04' }, {}]) assert.notDeepEqual(last(more), START);
+  assert.notDeepEqual(last({ start_kind: 'asap' }, INVOICE, '2027-04-01'), START, 'the start has come');
+  assert.equal(last({ start_kind: 'asap' }, other('In der Buchhaltung beginne ich gern ab [Starttermin].')).text, 'In der Buchhaltung beginne ich gern ab 01.04.2027.', 'named once');
+  assert.deepEqual(last({}, other('Starten kann ich in der Buchhaltung ab dem 1. April 2027.')).notes, [], 'copied from a letter: known, so no mark');
+});
+
+test('salary: a yearly and a monthly figure from sender.json, on the page only', () => {
+  const { draft } = check(answer([INVOICE, other('Meine Gehaltsvorstellung liegt bei [Gehaltsvorstellung].')]));
+  const page = (value, more = {}) => renderDraftPage(pageRow({ ...draft, ...more }), { ...sender, salary_eur_per_year: value });
+  assert.match(page(60000), /liegt bei 60\.000 €\..*>60\.000 € brutto im Jahr<.*>5\.000 € brutto im Monat \(12 Gehälter\)</s);
+  for (const none of [undefined, 60, '60.000', 0]) assert.match(page(none), /liegt bei \[Gehaltsvorstellung\]\..*>\[Gehaltsvorstellung\] € brutto im Jahr<.*>\[Gehaltsvorstellung\] € brutto im Monat/s);
+  assert.match(page(60000, { language: 'en', address: 'en', answers: { ...draft.answers, salary: 'EUR [Gehaltsvorstellung] gross per year' } }), />EUR 60,000 gross per year<.*>EUR 5,000 gross per month/s);
+  const own = { ...config, criteria: { ...config.criteria, salary_eur_per_year: 60000 } };
+  assert.doesNotMatch(JSON.stringify([buildDraftItem(job, own), draft]), /60\.?000/);
 });

@@ -9,10 +9,20 @@ import { APPLICATION_STATUSES, safeUrl, TOKEN } from './jobs-page.js';
 import { escapeHtml } from './telegram.js';
 
 const LIST = '/webhook/stellen';
+// By the form of address of the posting (addressOf in draft.js); drafts from before 2026-12-23 11:00 have none.
 const TEXT = {
-  de: { subject: 'Bewerbung als', greeting: 'Guten Tag', closing: 'Mit freundlichen Grüßen' },
-  en: { subject: 'Application:', greeting: 'Dear', closing: 'Kind regards' },
+  du: { subject: 'Bewerbung als', greeting: (contact, team) => `Hallo ${contact || `${team}-Team`}`, closing: 'Viele Grüße' },
+  sie: { subject: 'Bewerbung als', greeting: (contact) => (contact ? `Guten Tag ${contact}` : 'Sehr geehrte Damen und Herren'), closing: 'Mit freundlichen Grüßen' },
+  en: { subject: 'Application:', greeting: (contact, team) => `Dear ${contact || `${team} team`}`, closing: 'Kind regards' },
 };
+const LEGAL_FORM = /[\s,]+(gGmbH|GmbH|mbH|AG|SE|KGaA|KG|OHG|UG|eG|e\.? ?V\.?|Ltd\.?|Limited|Inc\.?|LLC|B\.?V\.?|S\.?A\.?)( \(haftungsbeschränkt\))?( & Co\.? ?(KGaA|KG|OHG))?\s*$/;
+
+/** Yearly and monthly wish out of sender.json, a JSON number such as 60000; anything else ("60.000" is 60) counts as none. */
+function salaryTexts(value, language) {
+  if (typeof value !== 'number' || value < 10000 || value > 1000000) return null;
+  const figure = (n) => (language === 'en' ? `EUR ${Math.round(n).toLocaleString('en-US')}` : `${Math.round(n).toLocaleString('de-DE')} €`);
+  return { year: figure(value), month: figure(value / 12) };
+}
 
 function sentence({ text, evidence, notes }) {
   const list = Array.isArray(notes) ? notes : [];
@@ -116,7 +126,7 @@ check();
 
 /**
  * @param row     the row of draft-page.sql, or an empty item for an unknown id
- * @param sender  config/application/sender.json: { name, street, city, phone, email, links }
+ * @param sender  config/application/sender.json: { name, street, city, phone, email, links, salary_eur_per_year }
  * @param options { generatedAt (ISO), timeZone }
  * @returns the whole HTML document
  */
@@ -128,16 +138,21 @@ export function renderDraftPage(row, sender, { generatedAt = new Date().toISOStr
     return page('Job-Radar: Entwurf', `<header><h1>${escapeHtml(row?.title ?? 'Entwurf')}</h1><p>${why}</p><p>${back}</p></header>`);
   }
   const { draft } = row;
-  const words = TEXT[draft.language] ?? TEXT.de;
+  const words = TEXT[draft.address] ?? (draft.language === 'en' ? TEXT.en : TEXT.sie);
   const me = sender && typeof sender === 'object' ? sender : {};
   const name = me.name || '[Name]';
   const from = [name, me.street || '[Straße]', me.city || '[Ort]', me.phone, me.email, ...(Array.isArray(me.links) ? me.links : [])].filter(Boolean);
   const today = dateLabel(new Date(generatedAt).toLocaleDateString('sv-SE', { timeZone }), draft.language);
-  // "(m/w/d)" and its variants say nothing in a subject line.
-  const title = String(row.title ?? '').replace(/\s*[([](?:[mwfdxagn*]|all genders?|div)(?:\s*[/|,]\s*(?:[mwfdxagn*]|div))*[)\]]/gi, '').trim();
+  // A country code at the end says nothing in a subject line.
+  const title = String(row.title ?? '').replace(/[\s,|–-]+[([]?(GER|DEU?|AUT?|CHE?|DACH|EU|EMEA)[)\]]?\s*$/, '').trim();
   const url = safeUrl(row.url);
   const status = Object.fromEntries(APPLICATION_STATUSES)[row.application_status] ?? 'offen';
   const token = TOKEN.test(String(row.status_token ?? '')) ? row.status_token : '';
+  const team = String(row.company ?? '').replace(LEGAL_FORM, '').trim();
+  const salary = salaryTexts(me.salary_eur_per_year, draft.language);
+  // The model only ever writes the placeholder; the figure is filled in here.
+  const withSalary = (s) => (salary ? { ...s, text: s.text.replace(/(EUR |€ ?)?\[Gehaltsvorstellung\]( ?€| EUR| Euro)?/g, salary.year) } : s);
+  const perMonth = draft.language === 'en' ? `${salary?.month ?? 'EUR [Gehaltsvorstellung]'} gross per month (12 salaries)` : `${salary?.month ?? '[Gehaltsvorstellung] €'} brutto im Monat (12 Gehälter)`;
   const whyNotes = [...new Set(draft.answers.why.flatMap((s) => s.notes))];
   const answer = (id, label, value, rows) => `<p><label for="${id}">${label}</label> <button type="button" data-copy="${id}">Kopieren</button></p><textarea id="${id}" rows="${rows}">${escapeHtml(value)}</textarea>`;
   const detail = (label, value) => (value ? `<p><b>${label}:</b> ${escapeHtml(value)}</p>` : '');
@@ -155,17 +170,18 @@ ${back}
     `<p class="to">${escapeHtml(row.company)}</p>`,
     `<p class="date">${escapeHtml(today)}</p>`,
     `<p class="subject">${escapeHtml(`${words.subject} ${title}`)}</p>`,
-    `<p class="letter">${escapeHtml(`${words.greeting} ${draft.contact || '[Ansprechperson]'},`)}</p>`,
-    ...draft.paragraphs.map((p) => `<p class="letter">${joined(p)}</p>`),
+    `<p class="letter">${escapeHtml(`${words.greeting(draft.contact, team)},`)}</p>`,
+    ...draft.paragraphs.map((p) => `<p class="letter">${joined(p.map(withSalary))}</p>`),
     `<p class="letter closing">${escapeHtml(words.closing)}</p>`,
     `<p class="letter">${escapeHtml(name)}</p>`,
   ].join('') /* an editable plain-text element shows line breaks between its paragraphs */}</article>
 <aside>
-<section><h2>Vor dem Senden prüfen</h2><ul id="checks"></ul><p id="nochecks">Keine markierten Aussagen. Belegt heißt: Die genannte Stelle steht im Lebenslauf. Ob der Satz sie richtig wiedergibt, prüfst du.</p><p id="open"></p><p id="long" class="err" hidden>Der Brief ist länger als eine Seite.</p></section>
+<section><h2>Vor dem Senden prüfen</h2>${(draft.hints ?? []).length ? `<ul>${draft.hints.map((hint) => `<li>${escapeHtml(hint)}</li>`).join('')}</ul>` : ''}<ul id="checks"></ul><p id="nochecks">Keine markierten Aussagen. Belegt heißt: Die genannte Stelle steht im Lebenslauf. Ob der Satz sie richtig wiedergibt, prüfst du.</p><p id="open"></p><p id="long" class="err" hidden>Der Brief ist länger als eine Seite.</p></section>
 <section><h2>Antworten für Formulare</h2>
 ${answer('why', 'Warum diese Stelle?', plainText(draft.answers.why), 5)}${whyNotes.length ? `<p class="err">Prüfen: ${escapeHtml(whyNotes.join('; '))}</p>` : ''}
 ${answer('start', 'Frühester Start', draft.answers.start, 1)}
-${answer('salary', 'Gehaltsvorstellung', draft.answers.salary, 1)}</section>
+${answer('salary', 'Gehalt im Jahr', withSalary({ text: draft.answers.salary }).text, 1)}
+${answer('salarymonth', 'Gehalt im Monat', perMonth, 1)}</section>
 <section><h2>Aus der Bewertung</h2>${detail('Passt', row.reason)}${detail('Beleg', row.proof)}${detail('Lücke', row.gap)}</section>
 </aside>
 </main>`, SCRIPT);
