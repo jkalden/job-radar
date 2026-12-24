@@ -1,0 +1,58 @@
+{
+  "generated_at": "2026-12-22T11:30:00Z",
+  "jobs": [
+    {
+      "job_id": 101, "title": "AI Automation Engineer (m/w/d)", "company": "Musterwerk Automation GmbH", "location": "Remote, Deutschland",
+      "url": "https://musterwerk.example/jobs/101", "first_seen_at": "2026-12-22T09:14:00Z", "signal_at": "2026-12-22T09:14:00Z", "signal_basis": "feed",
+      "fit": 9, "result": "treffer", "has_draft": true,
+      "reason": "Baut interne Abläufe mit n8n, Python und LLMs, komplett remote.",
+      "proof": "Eigenes Projekt mit n8n, Postgres und Modellbewertung", "gap": "Erfahrung mit Kubernetes fehlt",
+      "exclusions": [], "review_points": [], "notes": ["Bewerbungsfrist 29.12."], "application_deadline": "2026-12-29",
+      "sources": ["Firmenfeeds"], "source_name": "Personio", "signal_hours": 2, "apply_by": "23.12. 10:14"
+    },
+    {
+      "job_id": 102, "title": "LLM Workflow Engineer", "company": "Beispiel Logistik AG", "location": "Berlin oder remote",
+      "url": "https://beispiel-logistik.example/karriere/102", "first_seen_at": "2026-12-22T09:02:00Z", "signal_at": "2026-12-22T09:02:00Z", "signal_basis": "feed",
+      "fit": 7, "result": "prueffall",
+      "reason": "Agenten und Schnittstellen für die Auftragsabwicklung, Python im Kern.",
+      "proof": "Projekt mit Claude API und Webhooks", "gap": "Logistik ist neu",
+      "exclusions": [], "review_points": ["Wie oft ist das Team im Quartal vor Ort?"], "notes": [],
+      "sources": ["Arbeitnow", "LinkedIn"], "source_name": "Arbeitnow", "signal_hours": 2, "apply_by": "23.12. 10:02"
+    },
+    {
+      "job_id": 103, "title": "KI-Prozessmanager (w/m/d)", "company": "Testhaus Versicherung", "location": "Deutschland",
+      "url": "https://testhaus.example/stellen/103", "first_seen_at": "2026-12-22T07:14:00Z", "signal_at": "2026-12-22T05:40:00Z", "signal_basis": "mail",
+      "fit": 5, "result": "anzeige_oeffnen", "title_only": true,
+      "reason": "Der Titel passt zur Automatisierung, die Aufgaben sind nicht bekannt.",
+      "exclusions": [], "review_points": [], "notes": [], "sources": ["StepStone"]
+    },
+    {
+      "job_id": 104, "title": "Senior Applied AI Engineer", "company": "Nordlicht Demo Labs", "location": "Remote (DE)",
+      "url": "https://nordlicht-demo.example/jobs/104", "first_seen_at": "2026-12-21T15:07:00Z", "signal_at": "2026-12-21T15:07:00Z", "signal_basis": "feed",
+      "fit": 8, "result": "treffer", "application_status": "beworben", "relevance": "ja",
+      "reason": "RAG und Agenten für Kundendaten, vollständig remote.", "proof": "Suche mit pgvector", "gap": "Teamleitung",
+      "exclusions": [], "review_points": [], "notes": ["Gehaltsangebot klären"], "sources": ["Firmenfeeds", "Jobicy"]
+    },
+    {
+      "job_id": 105, "title": "Workflow Automation Specialist (n8n)", "company": "Fantasia Software GmbH", "location": "Remote",
+      "url": "https://fantasia-software.example/jobs/105", "first_seen_at": "2026-12-20T13:07:00Z", "signal_at": "2026-12-20T13:07:00Z", "signal_basis": "feed",
+      "fit": 8, "result": "treffer", "application_status": "gespraech", "relevance": "ja",
+      "reason": "n8n und Schnittstellen als Hauptaufgabe.", "proof": "Mehrere produktive n8n-Abläufe", "gap": "Keine",
+      "exclusions": [], "review_points": [], "notes": [], "application_deadline": "2027-01-10", "sources": ["Jobicy"]
+    },
+    {
+      "job_id": 106, "title": "AI Operations Manager", "company": "Muster & Partner KG", "location": "Hamburg",
+      "url": "https://muster-partner.example/jobs/106", "first_seen_at": "2026-12-19T11:20:00Z", "signal_at": "2026-12-19T11:20:00Z", "signal_basis": "feed",
+      "fit": 6, "result": "prueffall", "relevance": "nein",
+      "reason": "Betreut KI-Werkzeuge im Unternehmen, wenig eigene Entwicklung.", "proof": "Betrieb eigener Dienste", "gap": "Einkauf und Verträge",
+      "exclusions": [], "review_points": ["Umfang des mobilen Arbeitens?"], "notes": [], "sources": ["Bundesagentur"]
+    },
+    {
+      "job_id": 107, "title": "Automation Engineer", "company": "Erfunden Maschinenbau GmbH", "location": "Kassel",
+      "url": "https://erfunden.example/jobs/107", "first_seen_at": "2026-12-19T09:07:00Z", "signal_at": "2026-12-19T09:07:00Z", "signal_basis": "feed",
+      "fit": 3, "result": "ausschluss", "reason": "Steuerungstechnik, fünf Tage vor Ort.",
+      "exclusions": ["vor Ort"], "review_points": [], "notes": [], "sources": ["Arbeitnow"]
+    }
+  ],
+  "instant": [101, 102]
+}

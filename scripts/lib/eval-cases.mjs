@@ -3,7 +3,7 @@
 // the model should read from the posting, as changes to DEFAULT_ANSWER) also
 // goes through classify.js: Treffer, Prüffall or Ausschluss (addendum 2).
 // Pure functions; whether the real model gives that answer is checked with
-// the model against the same cases (see README, "Eval").
+// the model against the same cases (see guide/measurements.md).
 
 const CATEGORIES = ['fit', 'rules', 'borderline', 'thin', 'injection', 'hidden_mismatch', 'addendum2', 'addendum4'];
 const RESULTS = ['treffer', 'prueffall', 'ausschluss', 'kein_treffer', 'anzeige_oeffnen'];

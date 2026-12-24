@@ -4,7 +4,7 @@ Step by step, from renting the server to switching over and back (addendum 9
 of the private `PLAN.md`). Placeholders: `radar-server` is the server's ssh name
 (a `Host` alias on your laptop and PC), `radar` the service user on the server,
 `/opt/job-radar` the checkout there, `<set>` a backup set such as
-`2027-01-15T0700Z`. Never write the real address, user name or any secret into
+`2026-12-01T0700Z`. Never write the real address, user name or any secret into
 this repository.
 
 PowerShell blocks run on the PC or laptop, `sh` blocks on the server.
@@ -39,9 +39,9 @@ until the other side is stopped.
   ssh-keygen -t ed25519 -C "job-radar"
   ```
 - A Tailscale account, Tailscale installed on laptop and PC.
-- Decided on 21.12.: Gmail stays in "Testing" (weekly reconnect, step 10); on the trip the agent search runs on the laptop (step 11).
+- Gmail stays in "Testing" (weekly reconnect, step 10); the agent search runs on the laptop (step 11).
 
-## 1. Rent (you, 12.01.)
+## 1. Rent (you)
 
 In the provider's console: Ubuntu 24.04, CX33, a German location, your public
 ssh key added at creation (no root password), backups on. Add a cloud firewall
@@ -180,7 +180,7 @@ docker compose config --quiet && docker compose pull && docker compose build emb
 cannot read its credentials. The n8n volume itself is not moved: it holds only
 event logs and binary data of old executions.
 
-## 7. Trial run with workflows off (12. to 14.01.)
+## 7. Trial run with workflows off
 
 On the PC (the radar keeps running there):
 
@@ -215,7 +215,7 @@ Afterwards throw the trial away (this deletes only the server's volumes):
 docker compose down -v
 ```
 
-## 8. Switch over (15.01.)
+## 8. Switch over
 
 On the PC:
 
@@ -289,7 +289,7 @@ Reconnect Gmail on the PC if n8n reports it.
 
 The Google app stays in "Testing", so its refresh token ends 7 days after each
 connect. The morning digest reminds you the day before and on the day it
-expires, with the time. Reconnect then, and once more right before departure.
+expires, with the time. Reconnect then.
 
 **How to tell it has expired:**
 
@@ -323,7 +323,7 @@ server; that is why the step works only through the tunnel.
 
 ## 11. Agent lists from the laptop
 
-On the trip the agent search runs on the laptop. `scripts/agent-push.ps1` copies
+Once the radar runs on the server, the agent search runs on the laptop. `scripts/agent-push.ps1` copies
 each new or changed list to the server, where the hourly timer imports it. It is
 self-contained: it needs only Windows' OpenSSH client (`ssh`, `scp`), the ssh key
 and Tailscale; no repository, Node.js, Docker or PC.

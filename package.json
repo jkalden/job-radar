@@ -29,6 +29,7 @@
     "measure": "node scripts/measure.mjs",
     "relevance": "node scripts/relevance.mjs",
     "backup": "node scripts/backup.mjs",
-    "restore": "node scripts/restore.mjs"
+    "restore": "node scripts/restore.mjs",
+    "showcase": "node scripts/showcase.mjs"
   }
 }
