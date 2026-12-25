@@ -59,6 +59,11 @@ differ. Every model call is stored with its cost, and a monthly budget stops sco
 exceeded. The full flow and the schedule are in [daily run](guide/daily-run.md), the reasons in
 [design decisions](guide/design-decisions.md).
 
+<img src="guide/images/n8n-workflow.png" alt="n8n canvas of the scoring workflow: triggers and config files on the left, the Haiku and Sonnet scoring steps on top, the cover letter draft steps below">
+
+*The workflow `09 Score Jobs` in n8n: Claude Haiku scores each posting, Sonnet steps in when
+needed, and the lower branch drafts cover letters.*
+
 ## Measured results
 
 From real runs against about 30 postings I labelled by hand. That set stays private, so one or two
