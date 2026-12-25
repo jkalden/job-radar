@@ -285,8 +285,10 @@ your documents; `config/application.example/` shows each file with invented data
   Marked sentences stay in the letter; you decide.
 - **The letter** opens with a task from the posting and names two or three projects, each
   with a figure from the CV. It states the most important requirement the CV does not
-  prove; the page lists the others. Code checks the opening, the figures and whether
-  a gap is named, and the page shows what is missing.
+  prove, together with what the candidate has instead. The page shows which gap was
+  chosen, the other gaps, and what only the candidate can decide, such as travel. Code
+  checks the opening, the figures, whether a gap is named and whether a missing degree
+  stands without the one the candidate has; the page lists what fails.
 - **Greeting:** the contact the posting names; else "Hallo … -Team" where the posting says "du",
   "Sehr geehrte Damen und Herren" where it says "Sie" or neither, "Dear … team" in English.
 - **Salary and start:** the page fills in the salary as a yearly and a monthly figure (a twelfth);
