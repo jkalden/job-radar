@@ -265,7 +265,7 @@ test('built draft nodes run inside the sandbox', async () => {
   nodes['Build draft request'] = (await runLikeN8n(bundle(resolve('src/nodes/build-draft-request.js')), { $input: { item: { json: job } }, $ })).json;
   assert.equal(nodes['Build draft request'].request_body.model, 'claude-sonnet-5-6');
   const sentences = [{ text: 'Ich arbeite mit n8n und Python.', about_candidate: true, evidence: ['Python, SQL, n8n'] }];
-  const answer = { injection_suspected: false, contact_name: '', paragraphs: [{ sentences }], why_this_job: sentences };
+  const answer = { injection_suspected: false, opening_task: job.title, missing_requirements: [], contact_name: '', paragraphs: [{ sentences }], why_this_job: sentences };
   const { record } = (await runLikeN8n(bundle(resolve('src/nodes/check-draft.js')), {
     $input: { item: { json: { type: 'message', model: 'claude-sonnet-5-6', content: [{ type: 'text', text: JSON.stringify(answer) }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 10 } } } }, $,
   })).json;
