@@ -48,6 +48,8 @@ test('no invented degree, no invented years, no invented tool goes unmarked', ()
   marked(other('Ein Master in Informatik rundet mein Profil ab.'), /Master/);
   marked(other('Ich habe schon Teams geleitet.'), /keine Stelle/);
   marked(other('Dazu kommt eine Promotion.'), /Promotion/);
+  marked(other('Ich habe gern Teams geleitet.'), /keine Stelle/);
+  marked(other('Gern zeige ich, was ich im Studium gelernt habe.'), /Studium/);
   marked(other('Ich habe nicht nur ein Studium, sondern auch Praxis.'), /Studium/);
   marked(other('Ich habe ein Studium, Kubernetes kenne ich nicht.'), /Studium/);
   marked(other('Mein Studium ist abgeschlossen, SAP kenne ich nicht.'), /Studium/);
@@ -73,6 +75,7 @@ test('what is true, open or about the employer stays unmarked', () => {
     other('Ihr Team mit 200 Leuten baut genau solche Abläufe.'),
     other('Ich habe großes Interesse daran, das bei Ihnen auszubauen.'),
     other('Meine Gehaltsvorstellung liegt bei [Gehaltsvorstellung].'),
+    other('Gern erkläre ich euch in einem Gespräch, wie ich meine Lösungen aufgebaut und geprüft habe.'),
   ]) {
     assert.deepEqual(notes(sentence), [], sentence.text);
   }
@@ -125,6 +128,7 @@ test('an unusable answer is no draft, but its cost is booked', () => {
   assert.equal(record(response({ paragraphs: [] })).status, 'failed');
   assert.deepEqual(validateDraft(answer([]), 'de').problems, ['invalid_value:paragraphs']);
   assert.deepEqual(validateDraft({ ...answer([INVOICE]), note: 'x' }, 'de').problems, ['unexpected_field:note']);
+  assert.deepEqual(validateDraft(answer([INVOICE], { missing_requirements: [{ requirement: 'x', posting_quote: 'y' }] }), 'de').problems, ['invalid_value:missing_requirements']);
   assert.deepEqual(validateDraft(answer([other('und die '.repeat(1000))]), 'de').problems, ['too_long']);
 });
 
@@ -215,11 +219,13 @@ test('hints: an opening without a task, a project without its figure, the gaps n
   assert.deepEqual(hints([other('Ich bewerbe mich als AI Automation Engineer.'), INVOICE]), ['Der erste Satz greift keine Aufgabe aus der Anzeige auf.']);
   assert.deepEqual(hints([INVOICE], { opening_task: 'Rechnungen prüfen' }), ['Der erste Satz greift keine Aufgabe aus der Anzeige auf.']);
   assert.deepEqual(hints([INVOICE, fact(`${PROJECT}.`, 'Python und FastAPI')]), ['Rechnungsprüfer: keine Zahl aus dem Lebenslauf genannt.']);
-  const missing_requirements = [{ requirement: 'Studium', posting_quote: 'abgeschlossenes Studium' }, { requirement: 'Berufsjahre', posting_quote: '5 Jahre Erfahrung' }, { requirement: 'SAP', posting_quote: 'Kenntnisse in SAP' }];
-  const others = ['Weitere Lücke: Berufsjahre (Anzeige: „5 Jahre Erfahrung“)', 'Weitere Lücke: SAP (so nicht in der Anzeige gefunden)'];
-  assert.deepEqual(hints([INVOICE, other('Ein Informatikstudium habe ich nicht.')], { missing_requirements }), others);
+  const missing_requirements = [['decision', 'Reisen', 'Fragen beantwortet'], ['gap', 'Studium', 'abgeschlossenes Studium'], ['gap', 'Berufsjahre', '5 Jahre Erfahrung'], ['gap', 'SAP', 'Kenntnisse in SAP']].map(([kind, requirement, posting_quote]) => ({ kind, requirement, posting_quote }));
+  const others = ['Weitere Lücke: Berufsjahre (Anzeige: „5 Jahre Erfahrung“)', 'Weitere Lücke: SAP (so nicht in der Anzeige gefunden)', 'Für dich zu klären: Reisen (Anzeige: „Fragen beantwortet“)'];
+  assert.deepEqual(hints([INVOICE, other('Ein Informatikstudium habe ich nicht, sondern eine Ausbildung zur Kauffrau für Büromanagement.')], { missing_requirements }), ['Als wichtigste Lücke gewählt: Studium (Anzeige: „abgeschlossenes Studium“)', ...others]);
+  assert.deepEqual(hints([INVOICE, other('Ein Informatikstudium habe ich nicht.')]), ['Der Brief nennt das fehlende Studium, aber nicht deinen Abschluss.']);
+  assert.deepEqual(hints([INVOICE, other('SAP kenne ich nicht.')]), []);
   assert.deepEqual(hints([INVOICE], { missing_requirements }), ['Wichtigste Lücke, fehlt im Brief: Studium (Anzeige: „abgeschlossenes Studium“)', ...others]);
-  const { draft } = check(answer([INVOICE], { missing_requirements: [{ requirement: '<b>x', posting_quote: 'y' }] }));
+  const { draft } = check(answer([INVOICE], { missing_requirements: [{ kind: 'gap', requirement: '<b>x', posting_quote: 'y' }] }));
   assert.match(renderDraftPage(pageRow(draft), sender), /fehlt im Brief: &lt;b&gt;x/);
 });
 
