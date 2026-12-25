@@ -39,7 +39,7 @@ chat window around it is a rebuilt view, not a screenshot of Telegram.*
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
   A[Job APIs, employer feeds,<br>career pages] --> N[Normalize and<br>merge duplicates]
   G[Job alert mails,<br>read-only] --> N
   S[List of a separate<br>agent search] --> N
